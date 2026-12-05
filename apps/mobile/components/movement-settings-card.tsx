@@ -20,8 +20,8 @@ function parseIncrement(value: string): number | null | "invalid" {
 		: "invalid";
 }
 
-// A library movement is shared and read-only: how the user does it (one side at a time) and the load
-// step they progress by are their own settings, saved as they change
+// A library movement is shared and read-only: how the user does it (one side at a time, with or without
+// a load) and the load step they progress by are their own settings, saved as they change
 export function MovementSettingsCard(props: {
 	movement: Movement;
 	setting: MovementSetting | null;
@@ -32,6 +32,8 @@ export function MovementSettingsCard(props: {
 	);
 
 	const unilateral = props.setting?.unilateral ?? props.movement.unilateral;
+	const loadType = props.setting?.load_type ?? props.movement.load_type;
+	const noLoad = loadType === "none";
 	const libraryIncrement = props.movement.increment_kg ?? DEFAULT_INCREMENT;
 
 	const save = (next: Omit<MovementSetting, "movement_id">) =>
@@ -56,6 +58,7 @@ export function MovementSettingsCard(props: {
 		save({
 			unilateral: props.setting?.unilateral ?? null,
 			increment_kg: parsed,
+			load_type: props.setting?.load_type ?? null,
 		});
 	};
 
@@ -77,6 +80,7 @@ export function MovementSettingsCard(props: {
 								// Back to the library value: no setting
 								unilateral: value === props.movement.unilateral ? null : value,
 								increment_kg: props.setting?.increment_kg ?? null,
+								load_type: props.setting?.load_type ?? null,
 							})
 						}
 					/>
@@ -84,24 +88,54 @@ export function MovementSettingsCard(props: {
 			</View>
 			<View className="flex-row items-center justify-between gap-4">
 				<View className="flex-1">
-					<Text className="text-base">Palier de charge (kg)</Text>
+					<Text className="text-base">Sans charge</Text>
 					<Text className="text-sm text-muted">
-						Ce qui s’ajoute quand l’objectif monte. Vide :{" "}
-						{libraryIncrement.toString().replace(".", ",")} kg.
+						Pas de charge à noter : la progression se fait sur les reps ou la
+						durée.
 					</Text>
 				</View>
-				<Input
-					className="w-20 text-center"
-					value={increment}
-					onChangeText={setIncrement}
-					onBlur={saveIncrement}
-					onSubmitEditing={saveIncrement}
-					placeholder={libraryIncrement.toString().replace(".", ",")}
-					keyboardType="decimal-pad"
-					returnKeyType="done"
-					accessibilityLabel="Palier de charge en kilos"
-				/>
+				<Host matchContents>
+					<Switch
+						value={noLoad}
+						onValueChange={(value: boolean) =>
+							save({
+								unilateral: props.setting?.unilateral ?? null,
+								increment_kg: props.setting?.increment_kg ?? null,
+								// Back to the library value: no setting
+								load_type: value
+									? props.movement.load_type === "none"
+										? null
+										: "none"
+									: props.movement.load_type === "none"
+										? "bodyweight_plus"
+										: null,
+							})
+						}
+					/>
+				</Host>
 			</View>
+			{!noLoad && (
+				<View className="flex-row items-center justify-between gap-4">
+					<View className="flex-1">
+						<Text className="text-base">Palier de charge (kg)</Text>
+						<Text className="text-sm text-muted">
+							Ce qui s’ajoute quand l’objectif monte. Vide :{" "}
+							{libraryIncrement.toString().replace(".", ",")} kg.
+						</Text>
+					</View>
+					<Input
+						className="w-20 text-center"
+						value={increment}
+						onChangeText={setIncrement}
+						onBlur={saveIncrement}
+						onSubmitEditing={saveIncrement}
+						placeholder={libraryIncrement.toString().replace(".", ",")}
+						keyboardType="decimal-pad"
+						returnKeyType="done"
+						accessibilityLabel="Palier de charge en kilos"
+					/>
+				</View>
+			)}
 		</View>
 	);
 }

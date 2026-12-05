@@ -11,6 +11,7 @@ const LOAD_TYPE_LABELS: Record<Movement["load_type"], string | null> = {
 	external: null,
 	bodyweight_plus: "Poids de corps + lest",
 	assisted: "Assisté",
+	none: "Sans charge",
 };
 
 export default function MovementCard(props: {

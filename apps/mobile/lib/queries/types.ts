@@ -44,6 +44,16 @@ export type ProgramDay = Tables<"program_days"> & { slots: Slot[] };
 
 export type Program = Tables<"programs"> & { program_days: ProgramDay[] };
 
+// A program as listed to pick one, or one of its days: no slots, only how many each day has
+export type ProgramListItem = Pick<
+	Tables<"programs">,
+	"id" | "name" | "created_at"
+> & {
+	program_days: (Pick<ProgramDay, "id" | "name" | "position"> & {
+		slots: { count: number }[];
+	})[];
+};
+
 export type Trophy = Tables<"trophies"> & {
 	movement: Pick<Movement, "name"> | null;
 };
@@ -68,6 +78,11 @@ export type SessionListItem = Pick<
 > & {
 	logged_exercises: { count: number }[];
 };
+
+// A movement done without any load: its sets are logged at 0 kg and have no load to enter or target
+export function hasNoLoad(movement: Pick<Movement, "load_type">) {
+	return movement.load_type === "none";
+}
 
 // Working sets as parallel arrays, ordered by set_order (shape the screens and charts use). A
 // unilateral set is logged once per side: the left side stands for the set.

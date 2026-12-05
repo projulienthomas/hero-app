@@ -1,6 +1,6 @@
 // Which program day comes next: the one after the day of the most recent session of the program, in the
-// program's order, wrapping around. Free sessions and sessions of other programs do not count. Pure,
-// unit-tested with `npm test`.
+// program's order, wrapping around. Free sessions and sessions of other programs do not count, so each
+// of a user's programs has its own next day. Pure, unit-tested with `npm test`.
 
 export type RotationDay = { id: string; position: number };
 export type RotationSession = { program_day_id: string | null; date_session: string };
@@ -42,4 +42,19 @@ export function lastSessionByDay(
 		}
 	}
 	return latest;
+}
+
+/** The active program first, then the others from the oldest to the newest */
+export function activeProgramFirst<P extends { id: string; created_at: string }>(
+	programs: P[],
+	activeProgramId: string | null,
+): P[] {
+	return [...programs].sort((a, b) => {
+		if (a.id === activeProgramId) return -1;
+		if (b.id === activeProgramId) return 1;
+		return (
+			new Date(a.created_at).getTime() - new Date(b.created_at).getTime() ||
+			a.id.localeCompare(b.id)
+		);
+	});
 }

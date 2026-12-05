@@ -31,6 +31,7 @@ const LOAD_TYPES: { value: LoadType; label: string }[] = [
 	{ value: "external", label: "Charge" },
 	{ value: "bodyweight_plus", label: "Poids de corps + lest" },
 	{ value: "assisted", label: "Assisté" },
+	{ value: "none", label: "Sans charge" },
 ];
 
 const MEASURES: { value: MovementMeasure; label: string }[] = [
@@ -109,7 +110,8 @@ export default function MovementDetail() {
 			notes: formState.notes.trim() || null,
 			load_type: formState.loadType,
 			measure: formState.measure,
-			increment_kg: increment,
+			// No load: no load step either
+			increment_kg: formState.loadType === "none" ? null : increment,
 			unilateral: formState.unilateral,
 		};
 
@@ -318,23 +320,25 @@ export default function MovementDetail() {
 					</View>
 				</View>
 
-				<View className="mb-4">
-					<Text className="text-sm font-medium mb-2">
-						Incrément (kg){" "}
-						<Text className="text-muted font-normal">
-							plus petit palier à ta salle, 2,5 par défaut
+				{formState.loadType !== "none" && (
+					<View className="mb-4">
+						<Text className="text-sm font-medium mb-2">
+							Incrément (kg){" "}
+							<Text className="text-muted font-normal">
+								plus petit palier à ta salle, 2,5 par défaut
+							</Text>
 						</Text>
-					</Text>
-					<Input
-						value={formState.increment}
-						onChangeText={(increment) =>
-							setFormState((prev) => ({ ...prev, increment }))
-						}
-						placeholder="2.5"
-						keyboardType="decimal-pad"
-						editable={!isReadOnly}
-					/>
-				</View>
+						<Input
+							value={formState.increment}
+							onChangeText={(increment) =>
+								setFormState((prev) => ({ ...prev, increment }))
+							}
+							placeholder="2.5"
+							keyboardType="decimal-pad"
+							editable={!isReadOnly}
+						/>
+					</View>
+				)}
 
 				<View className="mb-4 flex-row items-center justify-between">
 					<Text className="text-sm font-medium">

@@ -18,7 +18,7 @@ import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import { slotWithMovementSettings } from "@/lib/movement-settings";
 import { useMovementSettings, useMovements } from "@/lib/queries/movements";
-import { useActiveProgram, useSaveSlot } from "@/lib/queries/programs";
+import { useProgram, useSaveSlot } from "@/lib/queries/programs";
 import type {
 	FinisherKind,
 	LoadRule,
@@ -188,10 +188,14 @@ function Chip(props: {
 // Settings of a slot: its sets (rep range, load relative to the previous set, rest), the progression
 // rule, the rest, a superset partner, tempo and note. Terms follow GLOSSARY.md.
 export default function SlotSettings() {
-	const { id } = useLocalSearchParams<{ id: string }>();
+	const { id, programId } = useLocalSearchParams<{
+		id: string;
+		programId: string;
+	}>();
 	const router = useRouter();
 	const themeColors = useThemeColors();
-	const programQuery = useActiveProgram();
+	// The program being edited on the program screen, active or not
+	const programQuery = useProgram(programId ?? null);
 	const saveSlot = useSaveSlot();
 	const movementsQuery = useMovements();
 

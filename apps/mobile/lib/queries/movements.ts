@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { supabase } from "@/config/supabase";
 
-import type { MovementSetting } from "@/lib/movement-settings";
+import { isEmptySetting, type MovementSetting } from "@/lib/movement-settings";
 
 import { queryKeys, unwrap } from "./client";
 import type { Movement } from "./types";
@@ -54,7 +54,7 @@ export function useMovement(id: string, options: { enabled: boolean }) {
 	});
 }
 
-// The user's settings for library movements (one side at a time, load step), by movement id
+// The user's settings for library movements (one side at a time, load step, load type), by movement id
 export function useMovementSettings() {
 	return useQuery({
 		queryKey: queryKeys.movementSettings,
@@ -63,7 +63,7 @@ export function useMovementSettings() {
 			unwrap(
 				await supabase
 					.from("movement_settings")
-					.select("movement_id, unilateral, increment_kg"),
+					.select("movement_id, unilateral, increment_kg, load_type"),
 			),
 		select: (rows) =>
 			new Map(rows.map((row) => [row.movement_id, row] as const)),
@@ -76,7 +76,7 @@ export function useSaveMovementSetting() {
 
 	return useMutation({
 		mutationFn: async (setting: MovementSetting) => {
-			if (setting.unilateral === null && setting.increment_kg === null) {
+			if (isEmptySetting(setting)) {
 				unwrap(
 					await supabase
 						.from("movement_settings")
@@ -103,8 +103,7 @@ export function useSaveMovementSetting() {
 			const others = (previous ?? []).filter(
 				(row) => row.movement_id !== setting.movement_id,
 			);
-			const cleared =
-				setting.unilateral === null && setting.increment_kg === null;
+			const cleared = isEmptySetting(setting);
 			queryClient.setQueryData<MovementSetting[]>(
 				queryKeys.movementSettings,
 				cleared ? others : [...others, setting],

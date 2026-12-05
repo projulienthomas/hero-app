@@ -20,7 +20,7 @@ export type PerformedSet = { weight: number; reps: number };
 export type TargetReason =
 	/** the set reached the top of its rep range last time: load goes up */
 	| "increase"
-	/** same load as last time, aim for more reps */
+	/** same load as last time (or no load at all), aim for more reps */
 	| "repeat"
 	/** no history for this set: computed from the previous set's target */
 	| "derived"
@@ -82,6 +82,8 @@ function derive(
  * - all_sets: every set gets +increment once all sets are in the upper half of their range.
  * - manual: last loads are repeated.
  * Sets without history are derived from the previous set's target through their load rule.
+ * A movement done without a load has no load target: its sets only carry their rep range, and the
+ * progression stays on the repetitions (or seconds), whatever the rule.
  */
 export function computeTargets(input: {
 	prescriptions: SetPrescription[];
@@ -89,11 +91,24 @@ export function computeTargets(input: {
 	/** Working sets of the last performance on the movement, in order */
 	lastSets: PerformedSet[];
 	increment?: number;
+	/** The movement is done without any load (load type "none") */
+	noLoad?: boolean;
 }): SetTarget[] {
 	const increment = input.increment ?? DEFAULT_INCREMENT;
 	const prescriptions = [...input.prescriptions].sort(
 		(a, b) => a.position - b.position,
 	);
+
+	if (input.noLoad) {
+		return prescriptions.map((p) => ({
+			position: p.position,
+			weight: null,
+			repMin: p.repMin,
+			repMax: p.repMax,
+			// Calibration only before the first performance; a set added since has nothing to derive
+			reason: input.lastSets.length === 0 ? "calibration" : "repeat",
+		}));
+	}
 
 	if (input.lastSets.length === 0) {
 		return prescriptions.map((p) => ({

@@ -26,19 +26,27 @@ import { MovementPicker } from "@/components/movement-picker";
 import { SafeAreaView } from "@/components/safe-area-view";
 import { Button, Input } from "heroui-native";
 import { Text } from "@/components/ui/text";
+import { activeProgramFirst } from "@/lib/program/rotation";
 import { useMovements } from "@/lib/queries/movements";
+import { useProfile } from "@/lib/queries/profile";
 import {
-	useActiveProgram,
+	useCreateProgram,
 	useCreateProgramDay,
+	useDeleteProgram,
 	useDeleteProgramDay,
+	useProgram,
+	usePrograms,
+	useRenameProgram,
 	useRenameProgramDay,
 	useReorderProgramDays,
 	useSaveProgramDay,
+	useSetActiveProgram,
 } from "@/lib/queries/programs";
 import {
 	prescriptionLabels,
 	type Movement,
 	type ProgramDay,
+	type ProgramListItem,
 } from "@/lib/queries/types";
 import { sheetBackgroundStyle, useThemeColors } from "@/lib/theme";
 import { useColorScheme } from "@/lib/useColorScheme";
@@ -65,7 +73,23 @@ export default function ProgramPage() {
 	// Bottom sheet ref
 	const bottomSheetRef = useRef<BottomSheet>(null);
 
-	const programQuery = useActiveProgram();
+	// The user's programs, the active one first. The one shown here is edited without becoming active.
+	const profileQuery = useProfile();
+	const programsQuery = usePrograms();
+	const activeProgramId = profileQuery.data?.active_program_id ?? null;
+	const programs = activeProgramFirst(
+		programsQuery.data ?? [],
+		activeProgramId,
+	);
+	const [selectedProgramId, setSelectedProgramId] = useState<string | null>(
+		null,
+	);
+	const programId =
+		programs.find((p) => p.id === selectedProgramId)?.id ??
+		activeProgramId ??
+		programs[0]?.id ??
+		null;
+	const programQuery = useProgram(programId);
 	const days = programQuery.data?.program_days ?? [];
 	const [selectedDayId, setSelectedDayId] = useState<string | null>(null);
 	const day = days.find((d) => d.id === selectedDayId) ?? days[0] ?? null;
@@ -75,6 +99,10 @@ export default function ProgramPage() {
 	const renameDay = useRenameProgramDay();
 	const reorderDays = useReorderProgramDays();
 	const deleteDay = useDeleteProgramDay();
+	const createProgram = useCreateProgram();
+	const renameProgram = useRenameProgram();
+	const deleteProgram = useDeleteProgram();
+	const setActiveProgram = useSetActiveProgram();
 	// Local draft, edited until saved
 	const [exercises, setExercises] = useState<ExerciseProgram[]>([]);
 	const [targetExercise, setTargetExercise] = useState<number | null>(null);
@@ -83,22 +111,29 @@ export default function ProgramPage() {
 		id: string | null;
 		value: string;
 	} | null>(null);
+	// Program being named, the same way
+	const [programName, setProgramName] = useState<{
+		id: string | null;
+		value: string;
+	} | null>(null);
 
 	const availableExercises = exerciseTypesQuery.data ?? [];
-	const isLoading = programQuery.isLoading;
+	const isLoading =
+		profileQuery.isLoading || programsQuery.isLoading || programQuery.isLoading;
 	const isLoadingTypes = exerciseTypesQuery.isLoading;
 	const isSaving = saveProgramMutation.isPending;
 	const router = useRouter();
 
 	// Reset the draft from the saved day when it loads, is saved, or another day is selected
 	const [draftFrom, setDraftFrom] = useState<ProgramDay | null>(null);
-	if (day && draftFrom !== day) {
+	if (draftFrom !== day) {
 		setDraftFrom(day);
+		// No day while another program loads: its exercises replace the previous program's
 		setExercises(
-			day.slots.map((slot, index) => {
+			(day?.slots ?? []).map((slot, index, slots) => {
 				const labels = prescriptionLabels(slot);
 				const partners = slot.superset_group
-					? day.slots.filter(
+					? slots.filter(
 							(s) =>
 								s.id !== slot.id && s.superset_group === slot.superset_group,
 						)
@@ -140,7 +175,6 @@ export default function ProgramPage() {
 				{ onError: showError("Impossible de renommer le jour.") },
 			);
 		} else {
-			const programId = programQuery.data?.id;
 			if (!programId) return;
 			createDay.mutate(
 				{
@@ -156,6 +190,117 @@ export default function ProgramPage() {
 			);
 		}
 		setDayName(null);
+	};
+
+	// Shows another program: its first day, a fresh draft
+	const selectProgram = (id: string) => {
+		setSelectedProgramId(id);
+		setSelectedDayId(null);
+		setDayName(null);
+		setProgramName(null);
+	};
+
+	// Names a new program or renames one, from the inline field under the program chips
+	const submitProgramName = () => {
+		if (!programName) return;
+		const name = programName.value.trim();
+		if (!name) {
+			setProgramName(null);
+			return;
+		}
+		if (programName.id) {
+			renameProgram.mutate(
+				{ id: programName.id, name },
+				{ onError: showError("Impossible de renommer le programme.") },
+			);
+		} else {
+			// The new program is shown to be filled in; the active one stays
+			createProgram.mutate(
+				{ name, dayName: "Séance 1" },
+				{
+					onSuccess: (createdId) => selectProgram(createdId),
+					onError: showError("Impossible de créer le programme."),
+				},
+			);
+		}
+		setProgramName(null);
+	};
+
+	const activateProgram = (target: ProgramListItem) => {
+		const profileId = profileQuery.data?.id;
+		if (!profileId) return;
+		setActiveProgram.mutate(
+			{ profileId, programId: target.id },
+			{
+				// Still shown after the list is reordered around the new active program
+				onSuccess: () => setSelectedProgramId(target.id),
+				onError: showError("Impossible de changer de programme actif."),
+			},
+		);
+	};
+
+	const confirmDeleteProgram = (target: ProgramListItem) => {
+		const profileId = profileQuery.data?.id;
+		if (!profileId) return;
+		// Deleting the active program makes the next one active
+		const nextActiveId =
+			target.id === activeProgramId
+				? (programs.find((p) => p.id !== target.id)?.id ?? null)
+				: null;
+		Alert.alert(
+			`Supprimer « ${target.name} » ?`,
+			"Ses jours, leurs exercices et leurs réglages sont supprimés. Les séances déjà faites restent dans l’historique.",
+			[
+				{ text: "Annuler", style: "cancel" },
+				{
+					text: "Supprimer",
+					style: "destructive",
+					onPress: () =>
+						deleteProgram.mutate(
+							{ id: target.id, profileId, nextActiveId },
+							{
+								onSuccess: () => {
+									setSelectedProgramId(null);
+									setSelectedDayId(null);
+								},
+								onError: showError("Impossible de supprimer le programme."),
+							},
+						),
+				},
+			],
+		);
+	};
+
+	// Tapping the program shown opens its actions
+	const openProgramMenu = (target: ProgramListItem) => {
+		if (blockedByDraft()) return;
+		Alert.alert(target.name, undefined, [
+			{
+				text: "Renommer",
+				onPress: () => {
+					setDayName(null);
+					setProgramName({ id: target.id, value: target.name });
+				},
+			},
+			...(target.id !== activeProgramId
+				? [
+						{
+							text: "Définir comme programme actif",
+							onPress: () => activateProgram(target),
+						},
+					]
+				: []),
+			...(programs.length > 1
+				? [
+						{
+							text: "Supprimer",
+							style: "destructive" as const,
+							onPress: () => confirmDeleteProgram(target),
+						},
+					]
+				: []),
+			{ text: "Annuler", style: "cancel" },
+		]);
 	};
 
 	const moveDay = (dayId: string, offset: -1 | 1) => {
@@ -207,7 +352,10 @@ export default function ProgramPage() {
 		Alert.alert(target.name, undefined, [
 			{
 				text: "Renommer",
-				onPress: () => setDayName({ id: target.id, value: target.name }),
+				onPress: () => {
+					setProgramName(null);
+					setDayName({ id: target.id, value: target.name });
+				},
 			},
 			...(index > 0
 				? [{ text: "Déplacer avant", onPress: () => moveDay(target.id, -1) }]
@@ -247,7 +395,7 @@ export default function ProgramPage() {
 			);
 			return;
 		}
-		router.push(`/slot/${slotId}`);
+		router.push(`/slot/${slotId}?programId=${programId}`);
 	};
 
 	const openAddExercise = () => {
@@ -367,9 +515,107 @@ export default function ProgramPage() {
 				>
 					{/* Program days */}
 					<View className="mb-4">
-						<Text className="text-lg font-semibold text-foreground">
-							{programQuery.data?.name ?? "Programme"}
-						</Text>
+						{/* Programs: the one shown is edited; the active one is suggested first for a session */}
+						<Text className="text-sm text-muted mb-3">Programmes</Text>
+						<ScrollView
+							horizontal
+							showsHorizontalScrollIndicator={false}
+							className="mb-4"
+						>
+							<View className="flex-row gap-2">
+								{programs.map((p) => {
+									const shown = p.id === programId;
+									return (
+										<TouchableOpacity
+											key={p.id}
+											onPress={() => {
+												if (shown) {
+													openProgramMenu(p);
+													return;
+												}
+												if (blockedByDraft()) return;
+												selectProgram(p.id);
+											}}
+											accessibilityState={{ selected: shown }}
+											accessibilityHint={
+												shown
+													? "Renommer, rendre actif ou supprimer ce programme"
+													: undefined
+											}
+											className={`flex-row items-center gap-1 px-4 py-2 rounded-lg border ${
+												shown
+													? "bg-foreground border-foreground"
+													: "border-border bg-default/30"
+											}`}
+										>
+											<Text
+												className={
+													shown
+														? "text-background font-medium"
+														: "text-foreground"
+												}
+											>
+												{p.name}
+											</Text>
+											{programs.length > 1 && p.id === activeProgramId && (
+												<Text
+													className={
+														shown
+															? "text-xs text-background"
+															: "text-xs text-muted"
+													}
+												>
+													· actif
+												</Text>
+											)}
+											{shown && (
+												<ChevronDown size={14} color={themeColors.background} />
+											)}
+										</TouchableOpacity>
+									);
+								})}
+								<TouchableOpacity
+									onPress={() => {
+										if (blockedByDraft()) return;
+										setDayName(null);
+										setProgramName({ id: null, value: "" });
+									}}
+									className="px-4 py-2 rounded-lg border border-dashed border-border"
+								>
+									<Text className="text-muted">+ Programme</Text>
+								</TouchableOpacity>
+							</View>
+						</ScrollView>
+						{programName && (
+							<View className="mb-4 flex-row items-center gap-2">
+								<Input
+									className="flex-1"
+									value={programName.value}
+									onChangeText={(value) =>
+										setProgramName({ ...programName, value })
+									}
+									placeholder="Nom du programme"
+									autoFocus
+									selectTextOnFocus
+									clearButtonMode="while-editing"
+									returnKeyType="done"
+									onSubmitEditing={submitProgramName}
+								/>
+								<Button size="sm" onPress={submitProgramName}>
+									<Button.Label>
+										{programName.id ? "Renommer" : "Créer"}
+									</Button.Label>
+								</Button>
+								<TouchableOpacity
+									onPress={() => setProgramName(null)}
+									accessibilityRole="button"
+									accessibilityLabel="Annuler"
+									hitSlop={8}
+								>
+									<XIcon size={18} color={themeColors.mutedForeground} />
+								</TouchableOpacity>
+							</View>
+						)}
 						<Text className="text-sm text-muted mb-3">
 							Jours d&apos;entraînement
 						</Text>
@@ -413,6 +659,7 @@ export default function ProgramPage() {
 								<TouchableOpacity
 									onPress={() => {
 										if (blockedByDraft()) return;
+										setProgramName(null);
 										setDayName({ id: null, value: `Jour ${days.length + 1}` });
 									}}
 									className="px-4 py-2 rounded-lg border border-dashed border-border"

@@ -222,3 +222,95 @@ describe("helpers", () => {
 		assert.deepEqual(warmupRamp({ workingWeight: 20 }), []);
 	});
 });
+
+describe("computeTargets, movement done without a load", () => {
+	const lastAtTop = [
+		{ weight: 0, reps: 12 },
+		{ weight: 0, reps: 12 },
+		{ weight: 0, reps: 12 },
+	];
+
+	test("a loaded movement at 0 kg still goes up: the control case", () => {
+		const targets = computeTargets({
+			prescriptions: straight(8, 12),
+			progressionRule: "per_set",
+			lastSets: lastAtTop,
+		});
+		assert.deepEqual(
+			targets.map((t) => [t.weight, t.reason]),
+			[
+				[2.5, "increase"],
+				[2.5, "increase"],
+				[2.5, "increase"],
+			],
+		);
+	});
+
+	for (const progressionRule of ["per_set", "all_sets", "manual"] as const) {
+		test(`${progressionRule}: no load is ever proposed, even at the top of the range`, () => {
+			const targets = computeTargets({
+				prescriptions: straight(8, 12),
+				progressionRule,
+				lastSets: lastAtTop,
+				noLoad: true,
+			});
+			assert.deepEqual(
+				targets.map((t) => [t.weight, t.repMin, t.repMax, t.reason]),
+				[
+					[null, 8, 12, "repeat"],
+					[null, 8, 12, "repeat"],
+					[null, 8, 12, "repeat"],
+				],
+			);
+		});
+	}
+
+	test("load rules between sets are ignored", () => {
+		const targets = computeTargets({
+			prescriptions: topSetAndBackOffs,
+			progressionRule: "per_set",
+			lastSets: [{ weight: 0, reps: 6 }],
+			noLoad: true,
+		});
+		assert.deepEqual(
+			targets.map((t) => [t.position, t.weight, t.reason]),
+			[
+				[1, null, "repeat"],
+				[2, null, "repeat"],
+				[3, null, "repeat"],
+			],
+		);
+	});
+
+	test("a load logged before the movement was set without one is not carried over", () => {
+		const targets = computeTargets({
+			prescriptions: straight(8, 12, 2),
+			progressionRule: "all_sets",
+			lastSets: [
+				{ weight: 5, reps: 12 },
+				{ weight: 5, reps: 12 },
+			],
+			noLoad: true,
+		});
+		assert.deepEqual(
+			targets.map((t) => t.weight),
+			[null, null],
+		);
+	});
+
+	test("no history: calibration, with the rep range and no load", () => {
+		const targets = computeTargets({
+			prescriptions: straight(30, 45, 2),
+			progressionRule: "per_set",
+			lastSets: [],
+			noLoad: true,
+		});
+		assert.deepEqual(
+			targets.map((t) => [t.weight, t.repMin, t.repMax, t.reason]),
+			[
+				[null, 30, 45, "calibration"],
+				[null, 30, 45, "calibration"],
+			],
+		);
+	});
+});
