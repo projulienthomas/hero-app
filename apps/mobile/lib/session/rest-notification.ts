@@ -1,34 +1,13 @@
 // End-of-rest local notification, for when the app is in the background or killed. One fixed id: every
 // change to the timer replaces it, a skipped or finished rest cancels it. In the foreground the guided
-// session screen plays its own sound and haptics, so the banner is not shown.
+// session screen plays its own sound and haptics, so the banner is not shown (lib/notifications.ts).
 import * as Notifications from "expo-notifications";
+
+import { ensurePermission, notificationsAvailable } from "@/lib/notifications";
 
 import { restEndsAt, type RestTimer } from "./rest";
 
 const REST_NOTIFICATION_ID = "rest-timer";
-
-Notifications.setNotificationHandler({
-	handleNotification: async () => ({
-		shouldShowBanner: false,
-		shouldShowList: false,
-		shouldPlaySound: false,
-		shouldSetBadge: false,
-	}),
-});
-
-let permission: Promise<boolean> | null = null;
-
-// Asked once, the first time a rest starts
-function ensurePermission(): Promise<boolean> {
-	permission ??= (async () => {
-		const current = await Notifications.getPermissionsAsync();
-		if (current.granted) return true;
-		if (!current.canAskAgain) return false;
-		const asked = await Notifications.requestPermissionsAsync();
-		return asked.granted;
-	})();
-	return permission;
-}
 
 // Schedules run one after the other so only the latest timer survives
 let queue: Promise<void> = Promise.resolve();
@@ -39,6 +18,7 @@ export function scheduleRestNotification(
 ) {
 	queue = queue
 		.then(async () => {
+			if (!notificationsAvailable()) return;
 			await Notifications.cancelScheduledNotificationAsync(
 				REST_NOTIFICATION_ID,
 			);

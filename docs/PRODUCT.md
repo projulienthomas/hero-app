@@ -63,6 +63,11 @@ Its limits are the reason for [ADR-0001](adr/0001-programs-as-data.md): session 
 - The app proposes a **transition** (move on, step back, an alert); the user confirms it with a date and a note, or chooses "Plus tard". The last transition can be undone; a stage can be changed by hand at any time.
 - Pathways need a connection, like the journal. They are in the complete export, and a pathway written by the user (with its indicators, movements, programs and history) can be imported from a JSON file ([IMPORT.md](IMPORT.md)); importing the same file again creates nothing.
 
+### Reminders
+
+- Two reminders, each turned on with its time in Réglages → Rappels, kept on the phone: the sessions due today by the cadence of the program days, and the journal in the evening. Off by default; the permission is asked only when one is turned on.
+- No reminder on a day where nothing is due, or once it is done; the words only name the user's program days, without reproach. Local notifications only, planned by the app for the next seven days and planned again each time it is opened ([ADR-0005](adr/0005-local-reminders.md)).
+
 ### v2: body tracking
 
 - Daily body weight with a weekly average, measurements, progress photos.

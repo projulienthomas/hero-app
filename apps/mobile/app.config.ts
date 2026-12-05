@@ -2,7 +2,7 @@ import { ConfigContext, ExpoConfig } from "expo/config";
 import { ConfigPlugin, withEntitlementsPlist } from "expo/config-plugins";
 
 // expo-notifications declares the push entitlement; the app only schedules local notifications (end of
-// rest), which need none. Without it, a free Apple development profile can sign the app.
+// rest, reminders), which need none. Without it, a free Apple development profile can sign the app.
 const withoutPushEntitlement: ConfigPlugin = (config) =>
 	withEntitlementsPlist(config, (mod) => {
 		delete mod.modResults["aps-environment"];
@@ -52,7 +52,7 @@ const appConfig = ({ config }: ConfigContext): ExpoConfig => ({
 		"expo-router",
 		"expo-secure-store",
 		"expo-apple-authentication",
-		// Local notifications only (end of rest): no push
+		// Local notifications only (end of rest, reminders): no push
 		"expo-notifications",
 		[
 			"expo-splash-screen",
