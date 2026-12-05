@@ -199,6 +199,7 @@ export type Database = {
 			movement_settings: {
 				Row: {
 					increment_kg: number | null;
+					load_type: Database["public"]["Enums"]["load_type"] | null;
 					movement_id: string;
 					unilateral: boolean | null;
 					updated_at: string;
@@ -207,6 +208,7 @@ export type Database = {
 				ComputedFields: never;
 				Insert: {
 					increment_kg?: number | null;
+					load_type?: Database["public"]["Enums"]["load_type"] | null;
 					movement_id: string;
 					unilateral?: boolean | null;
 					updated_at?: string;
@@ -214,6 +216,7 @@ export type Database = {
 				};
 				Update: {
 					increment_kg?: number | null;
+					load_type?: Database["public"]["Enums"]["load_type"] | null;
 					movement_id?: string;
 					unilateral?: boolean | null;
 					updated_at?: string;
@@ -800,6 +803,10 @@ export type Database = {
 			[_ in never]: never;
 		};
 		Functions: {
+			create_program: {
+				Args: { p_day_name: string; p_name: string };
+				Returns: string;
+			};
 			ensure_profile: {
 				Args: Record<PropertyKey, never>;
 				Returns: {
@@ -849,7 +856,7 @@ export type Database = {
 			body_side: "left" | "right";
 			finisher_kind: "drop_sets" | "cheat_reps" | "switch" | "mini_sets";
 			load_rule: "none" | "same" | "percent" | "step";
-			load_type: "external" | "bodyweight_plus" | "assisted";
+			load_type: "external" | "bodyweight_plus" | "assisted" | "none";
 			movement_measure: "reps" | "duration";
 			progression_rule: "per_set" | "all_sets" | "manual";
 			session_type:
@@ -1008,7 +1015,7 @@ export const Constants = {
 			body_side: ["left", "right"],
 			finisher_kind: ["drop_sets", "cheat_reps", "switch", "mini_sets"],
 			load_rule: ["none", "same", "percent", "step"],
-			load_type: ["external", "bodyweight_plus", "assisted"],
+			load_type: ["external", "bodyweight_plus", "assisted", "none"],
 			movement_measure: ["reps", "duration"],
 			progression_rule: ["per_set", "all_sets", "manual"],
 			session_type: [

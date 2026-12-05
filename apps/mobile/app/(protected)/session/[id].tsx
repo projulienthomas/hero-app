@@ -19,7 +19,7 @@ import {
 import { Button } from "heroui-native";
 import { errorMessage } from "@/lib/errors";
 import { Text } from "@/components/ui/text";
-import { useActiveProgram } from "@/lib/queries/programs";
+import { useProgram } from "@/lib/queries/programs";
 import { prescriptionLabels } from "@/lib/queries/types";
 import {
 	useDeleteSession,
@@ -77,13 +77,15 @@ export default function SessionDetail() {
 
 	const sessionQuery = useSession(id);
 	const previousSessionQuery = usePreviousSession(id);
-	const programQuery = useActiveProgram();
+	const programQuery = useProgram(
+		sessionQuery.data?.program_day?.program_id ?? null,
+	);
 	const updateSession = useUpdateSession();
 	const deleteSession = useDeleteSession();
 
 	const session = sessionQuery.data ?? null;
 	const lastSession = previousSessionQuery.data ?? null;
-	// The session's day in the active program (null for a free session or another program's day)
+	// The session's day in its own program, active or not (null for a free session)
 	const day =
 		programQuery.data?.program_days.find(
 			(d) => d.id === sessionQuery.data?.program_day_id,
@@ -576,9 +578,12 @@ export default function SessionDetail() {
 																? `${set.duration_seconds} s`
 																: `${set.reps} reps`}
 														</Text>
-														<Text className="text-xs text-muted">
-															{set.weight} kg
-														</Text>
+														{/* Nothing to show for a set done without a load */}
+														{set.weight > 0 && (
+															<Text className="text-xs text-muted">
+																{set.weight} kg
+															</Text>
+														)}
 													</View>
 												);
 											})}

@@ -17,7 +17,7 @@ Whether a movement's sets count repetitions or seconds (a plank, a hang). For a 
 _Avoid_: exercise type, tracking type
 
 **Load type**:
-How a movement's load is counted: an external load, body weight plus an added load (weighted pull-ups, dips), or body weight minus an assistance.
+How a movement's load is counted: an external load, body weight plus an added load (weighted pull-ups, dips), body weight minus an assistance, or no load at all (a mobility drill, a hold). A movement with no load is logged at 0 kg and never gets a load target: it progresses on its repetitions or seconds. UI: "Sans charge".
 _Avoid_: lest (for the added load itself, say "added load")
 
 **Increment**:
@@ -33,6 +33,10 @@ _Avoid_: plan, routine
 **Program**:
 A user's own copy of a program template, with their choices made and free to edit.
 _Avoid_: programme
+
+**Active program**:
+The program whose next day is suggested first when starting a session. A user can keep several programs side by side and start a session from a day of any of them; a session always runs the program of its day.
+_Avoid_: current program, main program
 
 **Program day**:
 One of a program's training days, with its ordered slots.

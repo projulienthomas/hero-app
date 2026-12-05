@@ -10,7 +10,8 @@ import { queryClient, queryKeys } from "./client";
 
 const MAX_AGE_MS = 1000 * 60 * 60 * 24;
 
-// Key prefixes: profile (active program id), session detail, programs, last performance per movement
+// Key prefixes: profile, session detail (with the id of its program), programs (the session's own, active
+// or not, and the list), last performance per movement, movement settings
 const OFFLINE_QUERY_KEYS = [
 	queryKeys.profile,
 	[...queryKeys.sessions, "detail"],

@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { lastSessionByDay, nextProgramDay } from "./rotation.ts";
+import {
+	activeProgramFirst,
+	lastSessionByDay,
+	nextProgramDay,
+} from "./rotation.ts";
 
 const days = [
 	{ id: "b", position: 2 },
@@ -67,4 +71,58 @@ test("the next day compares dates across time zones", () => {
 		{ program_day_id: "a", date_session: "2026-10-12T22:00:00Z" },
 	];
 	assert.equal(nextProgramDay(days, sessions), "b");
+});
+
+test("two programs side by side each keep their own next day", () => {
+	const first = [
+		{ id: "a", position: 1 },
+		{ id: "b", position: 2 },
+		{ id: "c", position: 3 },
+	];
+	const second = [
+		{ id: "x", position: 1 },
+		{ id: "y", position: 2 },
+	];
+	// Sessions of both programs, interleaved, as the server returns them for the account
+	const sessions = [
+		{ program_day_id: "a", date_session: "2026-10-12T08:00:00Z" },
+		{ program_day_id: "x", date_session: "2026-10-12T18:00:00Z" },
+		{ program_day_id: "b", date_session: "2026-10-14T08:00:00Z" },
+		{ program_day_id: "y", date_session: "2026-10-15T18:00:00Z" },
+		{ program_day_id: "x", date_session: "2026-10-16T18:00:00Z" },
+	];
+	assert.equal(nextProgramDay(first, sessions), "c");
+	assert.equal(nextProgramDay(second, sessions), "y");
+	// The other program's last session does not show on this one's days
+	assert.deepEqual([...lastSessionByDay(first, sessions).keys()], ["a", "b"]);
+});
+
+test("a program never done starts at its first day, whatever the other one did", () => {
+	const second = [
+		{ id: "y", position: 2 },
+		{ id: "x", position: 1 },
+	];
+	const sessions = [
+		{ program_day_id: "c", date_session: "2026-10-16T10:00:00Z" },
+	];
+	assert.equal(nextProgramDay(second, sessions), "x");
+});
+
+test("the active program comes first, the others from the oldest", () => {
+	const programs = [
+		{ id: "p3", created_at: "2026-11-01T10:00:00Z" },
+		{ id: "p1", created_at: "2026-09-01T10:00:00Z" },
+		{ id: "p2", created_at: "2026-10-01T10:00:00Z" },
+	];
+	assert.deepEqual(
+		activeProgramFirst(programs, "p2").map((p) => p.id),
+		["p2", "p1", "p3"],
+	);
+	// No active program (it was deleted on another phone): by age only
+	assert.deepEqual(
+		activeProgramFirst(programs, null).map((p) => p.id),
+		["p1", "p2", "p3"],
+	);
+	// The list given is not reordered in place
+	assert.equal(programs[0].id, "p3");
 });

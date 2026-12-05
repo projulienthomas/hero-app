@@ -26,6 +26,7 @@ import { MovementThumbnail } from "@/components/movement-thumbnail";
 import { RestPanel } from "@/components/rest-panel";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
+import { hasNoLoad } from "@/lib/queries/types";
 import type { SetTarget } from "@/lib/progression/engine";
 import { currentIndex } from "@/lib/session/draft";
 import { restPhase } from "@/lib/session/rest";
@@ -56,8 +57,17 @@ function targetLabel(target: SetTarget | null, unit: "reps" | "s") {
 }
 
 // Why this target: the rule behind it, in a sentence
-function reasonLabel(step: QueueStep, target: SetTarget | null) {
+function reasonLabel(
+	step: QueueStep,
+	target: SetTarget | null,
+	noLoad: boolean,
+) {
 	if (!target) return null;
+	// Without a load, the progression is on the reps or the seconds only
+	if (noLoad)
+		return step.kind === "working"
+			? "Sans charge : vise le haut de la fourchette."
+			: null;
 	if (step.kind === "warmup")
 		return "Échauffement : monte progressivement vers ta première série.";
 	if (step.kind === "drop") return "Charge réduite, enchaîne sans repos.";
@@ -106,6 +116,9 @@ export default function GuidedSession() {
 	const step = guided.queue[index] ?? null;
 	const target = step ? guided.targetOf(step) : null;
 	const last = step ? guided.lastOf(step) : null;
+	const movement = step ? guided.movementOf(step) : null;
+	// Done without a load: nothing to enter, the set is logged at 0 kg
+	const noLoad = movement ? hasNoLoad(movement) : false;
 
 	// Fill the inputs once per step: what was logged, else the target load, else (calibration) the
 	// load of the slot's previous set in this session. Not before the target is known.
@@ -146,17 +159,19 @@ export default function GuidedSession() {
 
 	const handleDone = () => {
 		if (!step) return;
-		const w = parseNumber(weight);
+		const w = noLoad ? 0 : parseNumber(weight);
 		// A warm-up left empty counts its planned reps
 		const r =
 			parseNumber(reps) ??
 			(step.kind === "warmup" ? (target?.repMax ?? null) : null);
 		if (w === null || w < 0 || r === null || r < 0 || !Number.isInteger(r)) {
+			const count =
+				step.measure === "duration"
+					? "la durée en secondes (entier)"
+					: "un nombre entier de reps";
 			Alert.alert(
 				"Série",
-				step.measure === "duration"
-					? "Indique la charge et la durée en secondes (entier)."
-					: "Indique la charge et un nombre entier de reps.",
+				noLoad ? `Indique ${count}.` : `Indique la charge et ${count}.`,
 			);
 			return;
 		}
@@ -276,7 +291,6 @@ export default function GuidedSession() {
 		);
 	}
 
-	const movement = step ? guided.movementOf(step) : null;
 	const slot = step ? guided.slotOf(step) : null;
 	const unit = step?.measure === "duration" ? "s" : "reps";
 	const setCount = step
@@ -393,7 +407,7 @@ export default function GuidedSession() {
 							</View>
 						)}
 
-						{target?.reason === "calibration" ? (
+						{target?.reason === "calibration" && !noLoad ? (
 							<Text className="text-sm text-muted">
 								{unit === "s"
 									? "Pas d’historique : tiens le temps qui te va, la prochaine fois l’app partira de là."
@@ -410,9 +424,9 @@ export default function GuidedSession() {
 											<ArrowUpIcon size={16} color={themeColors.brand} />
 										)}
 									</View>
-									{reasonLabel(step, target) && (
+									{reasonLabel(step, target, noLoad) && (
 										<Text className="text-sm text-muted">
-											{reasonLabel(step, target)}
+											{reasonLabel(step, target, noLoad)}
 										</Text>
 									)}
 								</View>
@@ -448,17 +462,19 @@ export default function GuidedSession() {
 						)}
 
 						<View className="flex-row gap-3">
-							<View className="flex-1">
-								<Text className="text-sm text-muted mb-1">Charge (kg)</Text>
-								<Input
-									variant="secondary"
-									value={weight}
-									onChangeText={setWeight}
-									keyboardType="decimal-pad"
-									placeholder="0"
-									accessibilityLabel="Charge en kilos"
-								/>
-							</View>
+							{!noLoad && (
+								<View className="flex-1">
+									<Text className="text-sm text-muted mb-1">Charge (kg)</Text>
+									<Input
+										variant="secondary"
+										value={weight}
+										onChangeText={setWeight}
+										keyboardType="decimal-pad"
+										placeholder="0"
+										accessibilityLabel="Charge en kilos"
+									/>
+								</View>
+							)}
 							<View className="flex-1">
 								<Text className="text-sm text-muted mb-1">
 									{unit === "s" ? "Durée (s)" : "Reps"}
@@ -469,7 +485,9 @@ export default function GuidedSession() {
 									onChangeText={setReps}
 									keyboardType="number-pad"
 									placeholder={target?.repMax?.toString() ?? "0"}
-									accessibilityLabel="Répétitions"
+									accessibilityLabel={
+										unit === "s" ? "Durée en secondes" : "Répétitions"
+									}
 								/>
 							</View>
 						</View>
@@ -541,6 +559,8 @@ export default function GuidedSession() {
 					{guided.queue.map((s, i) => {
 						const logged = draft?.sets[s.key];
 						const skipped = draft?.skipped.includes(s.key);
+						const stepMovement = guided.movementOf(s);
+						const withoutLoad = stepMovement ? hasNoLoad(stepMovement) : false;
 						return (
 							<Pressable
 								key={s.key}
@@ -562,9 +582,11 @@ export default function GuidedSession() {
 								</Text>
 								<Text className="text-sm text-muted">
 									{logged
-										? s.measure === "duration"
-											? `${logged.weight} kg · ${logged.reps} s`
-											: `${logged.weight} × ${logged.reps}`
+										? withoutLoad
+											? `${logged.reps} ${s.measure === "duration" ? "s" : "reps"}`
+											: s.measure === "duration"
+												? `${logged.weight} kg · ${logged.reps} s`
+												: `${logged.weight} × ${logged.reps}`
 										: skipped
 											? "passée"
 											: ""}

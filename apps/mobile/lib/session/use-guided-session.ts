@@ -14,9 +14,10 @@ import { queryClient } from "@/lib/queries/client";
 import { useLastPerformances, useSaveExercise } from "@/lib/queries/exercises";
 import { slotWithMovementSettings } from "@/lib/movement-settings";
 import { useMovementSettings } from "@/lib/queries/movements";
-import { useActiveProgram } from "@/lib/queries/programs";
+import { useProgram } from "@/lib/queries/programs";
 import { useSession, useUpdateSession } from "@/lib/queries/sessions";
 import {
+	hasNoLoad,
 	setsToArrays,
 	type Movement,
 	type Slot,
@@ -140,7 +141,11 @@ function queueSlots(
  */
 export function useGuidedSession(sessionId: string) {
 	const sessionQuery = useSession(sessionId);
-	const programQuery = useActiveProgram();
+	// The program of the session's day, whichever program is active: a session of another program runs
+	// the same way, and resuming a draft does not depend on the profile
+	const programQuery = useProgram(
+		sessionQuery.data?.program_day?.program_id ?? null,
+	);
 	const settingsQuery = useMovementSettings();
 	const saveExercise = useSaveExercise();
 	const updateSession = useUpdateSession();
@@ -255,6 +260,8 @@ export function useGuidedSession(sessionId: string) {
 				: null;
 		}
 		if (step.kind === "drop") {
+			// Nothing to remove from a movement done without a load
+			if (hasNoLoad(movementFor(slot, swaps))) return null;
 			// Each drop removes the slot's step from the load just lifted (about 20 % without one)
 			const previous = [...queue.slice(0, queue.indexOf(step))]
 				.reverse()
@@ -486,8 +493,10 @@ export function useGuidedSession(sessionId: string) {
 	}, [day]);
 
 	const sessionReady = Boolean(sessionQuery.data);
-	const programReady =
-		!programQuery.isLoading && !(programQuery.isError && !programQuery.data);
+	// Loaded or read back from the device copy; null when the session has no program day (or the
+	// program is gone), undefined while it is unknown. A failed load with no device copy is ready too,
+	// so the screen can say the program is missing instead of loading forever
+	const programReady = programQuery.data !== undefined || programQuery.isError;
 	// The server says the session no longer exists (deleted, or another account's): the device copy is stale
 	const isGone =
 		(sessionQuery.error as { code?: string } | null)?.code === "PGRST116";

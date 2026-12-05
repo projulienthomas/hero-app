@@ -9,6 +9,7 @@ import type {
 	LoadRule,
 	Program,
 	ProgramDay,
+	ProgramListItem,
 	ProgressionRule,
 } from "./types";
 
@@ -33,11 +34,9 @@ function sortProgram(program: Program): Program {
 	};
 }
 
-// The program the user trains with, its days in order, each day's slots with their movement,
-// alternatives and set prescriptions
-export function useActiveProgram() {
-	const profile = useProfile();
-	const programId = profile.data?.active_program_id ?? null;
+// One of the user's programs, its days in order, each day's slots with their movement, alternatives
+// and set prescriptions. A session reads its own program this way, whichever one is active.
+export function useProgram(programId: string | null) {
 	const query = useQuery({
 		queryKey: queryKeys.program(programId ?? "none"),
 		enabled: Boolean(programId),
@@ -55,12 +54,120 @@ export function useActiveProgram() {
 			return program ? sortProgram(program) : null;
 		},
 	});
+	return { ...query, data: programId ? query.data : null };
+}
+
+// The program the user trains with: the one whose next day is suggested first
+export function useActiveProgram() {
+	const profile = useProfile();
+	const query = useProgram(profile.data?.active_program_id ?? null);
 	return {
 		...query,
 		isLoading: profile.isLoading || query.isLoading,
 		isError: profile.isError || query.isError,
-		data: programId ? query.data : null,
 	};
+}
+
+// Every program of the user with its days (no slots, only how many), to pick a program or one of its days
+export function usePrograms() {
+	return useQuery({
+		queryKey: [...queryKeys.programs, "list"],
+		queryFn: async (): Promise<ProgramListItem[]> => {
+			const programs = unwrap(
+				await supabase
+					.from("programs")
+					.select(
+						"id, name, created_at, program_days(id, name, position, slots(count))",
+					)
+					.order("created_at", { ascending: true }),
+			);
+			return programs.map((program) => ({
+				...program,
+				program_days: [...program.program_days].sort(byPosition),
+			}));
+		},
+	});
+}
+
+// A new program with its first day; the active program does not change
+export function useCreateProgram() {
+	const queryClient = useQueryClient();
+
+	return useMutation({
+		mutationFn: async (input: { name: string; dayName: string }) =>
+			unwrap(
+				await supabase.rpc("create_program", {
+					p_name: input.name,
+					p_day_name: input.dayName,
+				}),
+			),
+		onSuccess: () =>
+			queryClient.invalidateQueries({ queryKey: queryKeys.programs }),
+	});
+}
+
+export function useRenameProgram() {
+	const queryClient = useQueryClient();
+
+	return useMutation({
+		mutationFn: async (input: { id: string; name: string }) =>
+			unwrap(
+				await supabase
+					.from("programs")
+					.update({ name: input.name })
+					.eq("id", input.id),
+			),
+		onSuccess: () =>
+			queryClient.invalidateQueries({ queryKey: queryKeys.programs }),
+	});
+}
+
+// The program whose next day is suggested first when starting a session
+export function useSetActiveProgram() {
+	const queryClient = useQueryClient();
+
+	return useMutation({
+		mutationFn: async (input: { profileId: string; programId: string }) =>
+			unwrap(
+				await supabase
+					.from("profiles")
+					.update({ active_program_id: input.programId })
+					.eq("id", input.profileId),
+			),
+		onSuccess: () =>
+			queryClient.invalidateQueries({ queryKey: queryKeys.profile }),
+	});
+}
+
+// Deletes a program with its days and slots. Its sessions keep their label; their link to the day is
+// cleared. When it was the active one, `nextActiveId` becomes active first, so the profile never
+// points at nothing.
+export function useDeleteProgram() {
+	const queryClient = useQueryClient();
+
+	return useMutation({
+		mutationFn: async (input: {
+			id: string;
+			profileId: string;
+			nextActiveId: string | null;
+		}) => {
+			if (input.nextActiveId) {
+				unwrap(
+					await supabase
+						.from("profiles")
+						.update({ active_program_id: input.nextActiveId })
+						.eq("id", input.profileId),
+				);
+			}
+			unwrap(await supabase.from("programs").delete().eq("id", input.id));
+		},
+		// Also after a failure: the active program may have changed before the delete failed
+		onSettled: () => {
+			queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+			queryClient.invalidateQueries({ queryKey: queryKeys.programs });
+			queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+		},
+	});
 }
 
 export type SlotDraft = {

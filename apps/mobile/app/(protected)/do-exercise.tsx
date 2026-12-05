@@ -39,9 +39,10 @@ import {
 	withMovementSettings,
 } from "@/lib/movement-settings";
 import { useMovementSettings, useMovements } from "@/lib/queries/movements";
-import { useActiveProgram } from "@/lib/queries/programs";
+import { useProgram } from "@/lib/queries/programs";
 import { useSession } from "@/lib/queries/sessions";
 import {
+	hasNoLoad,
 	prescriptionLabels,
 	setsToArrays,
 	type Slot,
@@ -98,7 +99,9 @@ export default function DoExercise() {
 	const scrollViewRef = useRef<ScrollView>(null);
 
 	const sessionQuery = useSession(sessionId);
-	const programQuery = useActiveProgram();
+	const programQuery = useProgram(
+		sessionQuery.data?.program_day?.program_id ?? null,
+	);
 	const movementsQuery = useMovements();
 	const settingsQuery = useMovementSettings();
 	const saveExercise = useSaveExercise();
@@ -153,6 +156,8 @@ export default function DoExercise() {
 		: [];
 	const targets = movement ? targetsFor(slot, movement, lastSets) : [];
 	const rangeLabels = slot ? prescriptionLabels(slot) : [];
+	// Done without a load: no load column, the sets are logged at 0 kg
+	const noLoad = movement ? hasNoLoad(movement) : false;
 	const isLoading = saveExercise.isPending;
 
 	const [showPrefillButton, setShowPrefillButton] = useState(false);
@@ -210,11 +215,11 @@ export default function DoExercise() {
 						? {
 								reps: 0,
 								duration_seconds: Math.round(parseNumber(s.reps)),
-								weight: parseNumber(s.weight),
+								weight: noLoad ? 0 : parseNumber(s.weight),
 							}
 						: {
 								reps: Math.round(parseNumber(s.reps)),
-								weight: parseNumber(s.weight),
+								weight: noLoad ? 0 : parseNumber(s.weight),
 							},
 				),
 			},
@@ -247,7 +252,8 @@ export default function DoExercise() {
 	};
 
 	const notes = [movement?.notes, slot?.note].filter(Boolean).join("\n");
-	const hasCalibration = targets.some((t) => t.reason === "calibration");
+	const hasCalibration =
+		!noLoad && targets.some((t) => t.reason === "calibration");
 
 	return (
 		<SafeAreaView className="flex-1 bg-background" edges={["bottom"]}>
@@ -363,9 +369,11 @@ export default function DoExercise() {
 									<Text className="flex-1 max-w-[25%] text-sm text-muted text-center">
 										{movement?.measure === "duration" ? "Sec" : "Reps"}
 									</Text>
-									<Text className="flex-1 max-w-[35%] text-sm text-muted text-center">
-										KG
-									</Text>
+									{!noLoad && (
+										<Text className="flex-1 max-w-[35%] text-sm text-muted text-center">
+											KG
+										</Text>
+									)}
 									<Text className="flex-1 max-w-[20%] text-sm text-muted text-center">
 										Objectif
 									</Text>
@@ -392,22 +400,24 @@ export default function DoExercise() {
 													className="h-12 text-center text-3xl font-black"
 												/>
 											</View>
-											<View className="flex-1 max-w-[35%]">
-												<Input
-													value={set.weight}
-													onChangeText={(weight) =>
-														updateSet(index, { weight })
-													}
-													placeholder={
-														lastSets[index]?.weight.toString() || "0"
-													}
-													keyboardType="numeric"
-													returnKeyType="done"
-													blurOnSubmit
-													onSubmitEditing={Keyboard.dismiss}
-													className="h-12 text-center text-3xl font-black"
-												/>
-											</View>
+											{!noLoad && (
+												<View className="flex-1 max-w-[35%]">
+													<Input
+														value={set.weight}
+														onChangeText={(weight) =>
+															updateSet(index, { weight })
+														}
+														placeholder={
+															lastSets[index]?.weight.toString() || "0"
+														}
+														keyboardType="numeric"
+														returnKeyType="done"
+														blurOnSubmit
+														onSubmitEditing={Keyboard.dismiss}
+														className="h-12 text-center text-3xl font-black"
+													/>
+												</View>
+											)}
 											<View className="flex-1 max-w-[20%] h-12 flex-row items-center justify-center gap-1">
 												<Text className="text-gray-700 dark:text-gray-300 font-light">
 													{rangeLabels[index] ?? "–"}
