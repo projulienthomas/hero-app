@@ -1,0 +1,252 @@
+// Indicators of the journal (ADR-0003): what the user chooses to note, defined by them. This module
+// holds their shape, the neutral models offered when creating one, how they are grouped on screen and
+// the validation of the form that creates or edits one. Pure, unit-tested with `npm test`.
+
+export type IndicatorKind = "scale" | "number" | "yes_no" | "choice";
+export type IndicatorCadence = "daily" | "weekly";
+
+/** The columns of an indicator the journal reads (a database row fits) */
+export type Indicator = {
+	id: string;
+	name: string;
+	kind: IndicatorKind;
+	min_value: number | null;
+	max_value: number | null;
+	unit: string | null;
+	choices: string[];
+	group_name: string | null;
+	cadence: IndicatorCadence;
+	/** null: neither direction is better */
+	lower_is_better: boolean | null;
+	position: number;
+	archived_at: string | null;
+};
+
+/** What the user decides about an indicator: everything but its id, position and archive state */
+export type IndicatorValues = Pick<
+	Indicator,
+	| "name"
+	| "kind"
+	| "min_value"
+	| "max_value"
+	| "unit"
+	| "choices"
+	| "group_name"
+	| "cadence"
+	| "lower_is_better"
+>;
+
+/** The form of an indicator: every field as typed */
+export type IndicatorDraft = {
+	name: string;
+	kind: IndicatorKind;
+	min: string;
+	max: string;
+	unit: string;
+	choices: string[];
+	groupName: string;
+	cadence: IndicatorCadence;
+	lowerIsBetter: boolean | null;
+};
+
+export const KIND_LABELS: Record<IndicatorKind, string> = {
+	scale: "Note",
+	number: "Nombre",
+	yes_no: "Oui / Non",
+	choice: "Choix",
+};
+
+export const NAME_MAX_LENGTH = 60;
+export const UNIT_MAX_LENGTH = 12;
+export const GROUP_MAX_LENGTH = 40;
+export const MAX_CHOICES = 12;
+/** A scale is entered as one row of values: at most 21 of them (0 to 20) */
+export const MAX_SCALE_SPAN = 20;
+
+export function emptyDraft(kind: IndicatorKind = "scale"): IndicatorDraft {
+	return {
+		name: "",
+		kind,
+		min: kind === "scale" ? "0" : "",
+		max: kind === "scale" ? "10" : "",
+		unit: "",
+		choices: ["", ""],
+		groupName: "",
+		cadence: "daily",
+		lowerIsBetter: null,
+	};
+}
+
+// Neutral starting points, offered when the journal is empty or when creating an indicator. The user
+// renames and adjusts them freely; anything more specific is theirs to define.
+export const INDICATOR_TEMPLATES: IndicatorDraft[] = [
+	{ ...emptyDraft("scale"), name: "Douleur", lowerIsBetter: true },
+	{ ...emptyDraft("number"), name: "Sommeil", unit: "h", lowerIsBetter: false },
+	{ ...emptyDraft("scale"), name: "Stress", lowerIsBetter: true },
+	{ ...emptyDraft("scale"), name: "Énergie", lowerIsBetter: false },
+];
+
+export function draftFromIndicator(indicator: Indicator): IndicatorDraft {
+	const text = (value: number | null) =>
+		value === null ? "" : String(value).replace(".", ",");
+	return {
+		name: indicator.name,
+		kind: indicator.kind,
+		min: text(indicator.min_value),
+		max: text(indicator.max_value),
+		unit: indicator.unit ?? "",
+		choices: indicator.kind === "choice" ? [...indicator.choices] : ["", ""],
+		groupName: indicator.group_name ?? "",
+		cadence: indicator.cadence,
+		lowerIsBetter: indicator.lower_is_better,
+	};
+}
+
+// "7,5" and "7.5" are both accepted; empty is null
+function parseBound(value: string): number | null | "invalid" {
+	const trimmed = value.trim().replace(",", ".");
+	if (trimmed === "") return null;
+	const parsed = Number(trimmed);
+	return Number.isFinite(parsed) ? parsed : "invalid";
+}
+
+export type DraftResult =
+	| { ok: true; values: IndicatorValues }
+	| { ok: false; message: string };
+
+/** Checks the form and returns the columns to write, or the sentence to show */
+export function validateDraft(draft: IndicatorDraft): DraftResult {
+	const fail = (message: string): DraftResult => ({ ok: false, message });
+
+	const name = draft.name.trim();
+	if (name === "") return fail("Donne un nom à l’indicateur.");
+	if (name.length > NAME_MAX_LENGTH) {
+		return fail(`Le nom fait au plus ${NAME_MAX_LENGTH} caractères.`);
+	}
+	const groupName = draft.groupName.trim();
+	if (groupName.length > GROUP_MAX_LENGTH) {
+		return fail(`Le groupe fait au plus ${GROUP_MAX_LENGTH} caractères.`);
+	}
+
+	const values: IndicatorValues = {
+		name,
+		kind: draft.kind,
+		min_value: null,
+		max_value: null,
+		unit: null,
+		choices: [],
+		group_name: groupName === "" ? null : groupName,
+		cadence: draft.cadence,
+		lower_is_better: draft.kind === "choice" ? null : draft.lowerIsBetter,
+	};
+
+	if (draft.kind === "scale") {
+		const min = parseBound(draft.min);
+		const max = parseBound(draft.max);
+		if (typeof min !== "number" || typeof max !== "number") {
+			return fail("Une note a un minimum et un maximum.");
+		}
+		if (!Number.isInteger(min) || !Number.isInteger(max)) {
+			return fail("Les bornes d’une note sont des nombres entiers.");
+		}
+		if (max <= min) return fail("Le maximum doit dépasser le minimum.");
+		if (max - min > MAX_SCALE_SPAN) {
+			return fail(
+				`Une note couvre au plus ${MAX_SCALE_SPAN + 1} valeurs. Pour une plage plus large, choisis « Nombre ».`,
+			);
+		}
+		return { ok: true, values: { ...values, min_value: min, max_value: max } };
+	}
+
+	if (draft.kind === "number") {
+		const min = parseBound(draft.min);
+		const max = parseBound(draft.max);
+		if (min === "invalid" || max === "invalid") {
+			return fail("Les bornes doivent être des nombres.");
+		}
+		if (min !== null && max !== null && max <= min) {
+			return fail("Le maximum doit dépasser le minimum.");
+		}
+		const unit = draft.unit.trim();
+		if (unit.length > UNIT_MAX_LENGTH) {
+			return fail(`L’unité fait au plus ${UNIT_MAX_LENGTH} caractères.`);
+		}
+		return {
+			ok: true,
+			values: {
+				...values,
+				min_value: min,
+				max_value: max,
+				unit: unit === "" ? null : unit,
+			},
+		};
+	}
+
+	if (draft.kind === "choice") {
+		const choices = draft.choices
+			.map((choice) => choice.trim())
+			.filter(Boolean);
+		if (choices.length < 2) return fail("Propose au moins deux choix.");
+		if (choices.length > MAX_CHOICES) {
+			return fail(`Propose au plus ${MAX_CHOICES} choix.`);
+		}
+		const seen = new Set(choices.map((choice) => choice.toLowerCase()));
+		if (seen.size !== choices.length) {
+			return fail("Deux choix portent le même nom.");
+		}
+		return { ok: true, values: { ...values, choices } };
+	}
+
+	return { ok: true, values };
+}
+
+/** Indicators still entered in the journal, in their order */
+export function activeIndicators<T extends Indicator>(indicators: T[]): T[] {
+	return indicators
+		.filter((indicator) => indicator.archived_at === null)
+		.sort(byPosition);
+}
+
+export function byPosition(
+	a: Pick<Indicator, "position" | "name">,
+	b: Pick<Indicator, "position" | "name">,
+) {
+	return a.position - b.position || a.name.localeCompare(b.name);
+}
+
+export type IndicatorGroup<T extends Indicator> = {
+	/** null: indicators without a group */
+	name: string | null;
+	indicators: T[];
+};
+
+/**
+ * Indicators by group, each group placed where its first indicator stands and the indicators of a
+ * group kept in their order.
+ */
+export function groupIndicators<T extends Indicator>(
+	indicators: T[],
+): IndicatorGroup<T>[] {
+	const groups: IndicatorGroup<T>[] = [];
+	for (const indicator of [...indicators].sort(byPosition)) {
+		const name = indicator.group_name?.trim() || null;
+		const group = groups.find((g) => g.name === name);
+		if (group) group.indicators.push(indicator);
+		else groups.push({ name, indicators: [indicator] });
+	}
+	return groups;
+}
+
+/** Ids in a new order after moving one of them up (-1) or down (1); null when it cannot move */
+export function moveInOrder(
+	ids: string[],
+	id: string,
+	offset: -1 | 1,
+): string[] | null {
+	const from = ids.indexOf(id);
+	const to = from + offset;
+	if (from < 0 || to < 0 || to >= ids.length) return null;
+	const next = [...ids];
+	[next[from], next[to]] = [next[to], next[from]];
+	return next;
+}

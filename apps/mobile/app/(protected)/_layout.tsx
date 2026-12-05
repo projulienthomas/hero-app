@@ -118,6 +118,46 @@ export default function ProtectedLayout() {
 					}}
 				/>
 				<Stack.Screen
+					name="indicators"
+					options={{
+						presentation: "card",
+						headerShown: true,
+						headerTitle: "Indicateurs",
+						headerBackTitle: "Journal",
+						headerShadowVisible: true,
+					}}
+				/>
+				<Stack.Screen
+					name="indicator/[id]"
+					options={{
+						presentation: "card",
+						headerShown: true,
+						headerTitle: "Indicateur",
+						headerBackTitle: "Retour",
+						headerShadowVisible: true,
+					}}
+				/>
+				<Stack.Screen
+					name="journal-charts"
+					options={{
+						presentation: "card",
+						headerShown: true,
+						headerTitle: "Courbes",
+						headerBackTitle: "Journal",
+						headerShadowVisible: true,
+					}}
+				/>
+				<Stack.Screen
+					name="export"
+					options={{
+						presentation: "card",
+						headerShown: true,
+						headerTitle: "Exporter mes données",
+						headerBackTitle: "Settings",
+						headerShadowVisible: true,
+					}}
+				/>
+				<Stack.Screen
 					name="trophy"
 					options={{
 						presentation: "card",

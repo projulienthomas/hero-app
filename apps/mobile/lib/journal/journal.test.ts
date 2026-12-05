@@ -1,0 +1,853 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import {
+	choiceDistribution,
+	compareWindows,
+	seriesOf,
+	trendOf,
+	yesDaysByWeek,
+} from "./aggregates.ts";
+import { buildJournalCsv, csvField, UTF8_BOM } from "./csv.ts";
+import {
+	addDays,
+	dateOfDayKey,
+	dayKeyOf,
+	dayRange,
+	daysBetween,
+	isDayKey,
+	mondayOf,
+	periodStart,
+	weekOf,
+} from "./dates.ts";
+import {
+	buildExport,
+	exportFileName,
+	exportNames,
+	journalByDay,
+} from "./export.ts";
+import {
+	activeIndicators,
+	draftFromIndicator,
+	emptyDraft,
+	groupIndicators,
+	INDICATOR_TEMPLATES,
+	moveInOrder,
+	validateDraft,
+	type Indicator,
+} from "./indicators.ts";
+import {
+	displayValue,
+	entryDateFor,
+	formatNumber,
+	journalProgress,
+	normalizeValue,
+	parseNumberInput,
+	scaleSteps,
+	type Entry,
+} from "./values.ts";
+
+function indicator(overrides: Partial<Indicator> & { id: string }): Indicator {
+	return {
+		name: overrides.id,
+		kind: "scale",
+		min_value: 0,
+		max_value: 10,
+		unit: null,
+		choices: [],
+		group_name: null,
+		cadence: "daily",
+		lower_is_better: null,
+		position: 0,
+		archived_at: null,
+		...overrides,
+	};
+}
+
+const note = indicator({ id: "note", name: "Note", position: 1 });
+const amount = indicator({
+	id: "amount",
+	name: "Quantité",
+	kind: "number",
+	min_value: 0,
+	max_value: null,
+	unit: "h",
+	position: 2,
+});
+const done = indicator({
+	id: "done",
+	name: "Fait",
+	kind: "yes_no",
+	min_value: null,
+	max_value: null,
+	position: 3,
+});
+const mood = indicator({
+	id: "mood",
+	name: "Humeur",
+	kind: "choice",
+	min_value: null,
+	max_value: null,
+	choices: ["bas", "moyen", "haut"],
+	position: 4,
+});
+const weekly = indicator({
+	id: "weekly",
+	name: "Bilan",
+	cadence: "weekly",
+	position: 5,
+});
+
+const numberEntry = (id: string, date: string, value: number): Entry => ({
+	indicator_id: id,
+	entry_date: date,
+	value_number: value,
+	value_text: null,
+});
+const textEntry = (id: string, date: string, value: string): Entry => ({
+	indicator_id: id,
+	entry_date: date,
+	value_number: null,
+	value_text: value,
+});
+
+// Dates ---------------------------------------------------------------------------------------------
+
+test("the day of a moment is the local calendar day, whatever the time zone", () => {
+	// Built from local parts: late evening and just after midnight stay on their own day
+	assert.equal(dayKeyOf(new Date(2026, 2, 9, 23, 45)), "2026-03-09");
+	assert.equal(dayKeyOf(new Date(2026, 2, 10, 0, 5)), "2026-03-10");
+	assert.equal(dayKeyOf(new Date(2026, 11, 31, 23, 59, 59)), "2026-12-31");
+});
+
+test("the day of a UTC moment follows the device's time zone", () => {
+	// June: UTC+2 in Paris, UTC+12 in Auckland
+	const expected: Record<string, [string, string, string]> = {
+		UTC: ["2026-06-10", "2026-06-10", "2026-06-10"],
+		"Europe/Paris": ["2026-06-10", "2026-06-10", "2026-06-11"],
+		"Pacific/Auckland": ["2026-06-10", "2026-06-11", "2026-06-11"],
+	};
+	const days = expected[process.env.TZ ?? ""];
+	// Another time zone (a developer's machine): the cases above do not apply
+	if (!days) return;
+	assert.deepEqual(
+		[
+			dayKeyOf(new Date("2026-06-10T11:30:00Z")),
+			dayKeyOf(new Date("2026-06-10T13:30:00Z")),
+			dayKeyOf(new Date("2026-06-10T23:30:00Z")),
+		],
+		days,
+	);
+});
+
+test("a day key goes to local midnight and back", () => {
+	for (const key of ["2026-01-01", "2026-03-29", "2026-09-27", "2026-12-31"]) {
+		const date = dateOfDayKey(key);
+		assert.equal(date.getHours(), 0);
+		assert.equal(dayKeyOf(date), key);
+	}
+});
+
+test("adding days crosses months, years and daylight saving changes", () => {
+	assert.equal(addDays("2026-01-31", 1), "2026-02-01");
+	assert.equal(addDays("2026-12-31", 1), "2027-01-01");
+	assert.equal(addDays("2028-02-28", 1), "2028-02-29");
+	assert.equal(addDays("2026-03-01", -1), "2026-02-28");
+	// Europe: 29 March and 25 October 2026; New Zealand: 5 April and 27 September 2026
+	for (const start of [
+		"2026-03-28",
+		"2026-10-24",
+		"2026-04-04",
+		"2026-09-26",
+	]) {
+		const next = addDays(start, 1);
+		assert.equal(daysBetween(start, next), 1);
+		assert.equal(addDays(next, 1), addDays(start, 2));
+		assert.equal(dayRange(start, addDays(start, 2)).length, 3);
+	}
+	assert.equal(daysBetween("2026-03-01", "2026-04-01"), 31);
+	assert.equal(daysBetween("2026-04-01", "2026-03-01"), -31);
+});
+
+test("the Monday of a week, for every day of it", () => {
+	// 2 March 2026 is a Monday
+	for (const day of dayRange("2026-03-02", "2026-03-08")) {
+		assert.equal(mondayOf(day), "2026-03-02");
+	}
+	assert.equal(mondayOf("2026-03-09"), "2026-03-09");
+	// A week across a year end, and across a daylight saving change
+	assert.equal(mondayOf("2027-01-01"), "2026-12-28");
+	assert.equal(mondayOf("2026-03-29"), "2026-03-23");
+	assert.deepEqual(weekOf("2026-03-05"), {
+		from: "2026-03-02",
+		to: "2026-03-08",
+	});
+});
+
+test("day ranges include both ends and can be empty", () => {
+	assert.deepEqual(dayRange("2026-02-27", "2026-03-01"), [
+		"2026-02-27",
+		"2026-02-28",
+		"2026-03-01",
+	]);
+	assert.deepEqual(dayRange("2026-03-01", "2026-03-01"), ["2026-03-01"]);
+	assert.deepEqual(dayRange("2026-03-02", "2026-03-01"), []);
+});
+
+test("only real days are day keys", () => {
+	assert.equal(isDayKey("2026-02-28"), true);
+	assert.equal(isDayKey("2026-02-30"), false);
+	assert.equal(isDayKey("2026-2-3"), false);
+	assert.equal(isDayKey("demain"), false);
+});
+
+test("periods start on a Monday, whole weeks back", () => {
+	// Thursday 5 March 2026: this week and the five before
+	assert.equal(periodStart("6w", "2026-03-05"), "2026-01-26");
+	assert.equal(periodStart("3m", "2026-03-05"), "2025-12-08");
+	assert.equal(periodStart("all", "2026-03-05"), null);
+});
+
+// Values --------------------------------------------------------------------------------------------
+
+test("typed numbers accept a decimal comma", () => {
+	assert.equal(parseNumberInput("7,5"), 7.5);
+	assert.equal(parseNumberInput(" 7.5 "), 7.5);
+	assert.equal(parseNumberInput("7,"), 7);
+	assert.equal(parseNumberInput("-2"), -2);
+	assert.equal(parseNumberInput(""), null);
+	assert.equal(parseNumberInput("abc"), "invalid");
+	assert.equal(parseNumberInput("1,2,3"), "invalid");
+	assert.equal(formatNumber(7.5), "7,5");
+	assert.equal(formatNumber(0.1 + 0.2), "0,3");
+	assert.equal(formatNumber(8), "8");
+});
+
+test("a scale takes whole values within its bounds", () => {
+	assert.deepEqual(normalizeValue(note, 7), {
+		ok: true,
+		value: { value_number: 7, value_text: null },
+	});
+	assert.equal(normalizeValue(note, 0).ok, true);
+	assert.equal(normalizeValue(note, 10).ok, true);
+	assert.equal(normalizeValue(note, 11).ok, false);
+	assert.equal(normalizeValue(note, -1).ok, false);
+	assert.equal(normalizeValue(note, 6.5).ok, false);
+	assert.deepEqual(scaleSteps(note), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+	assert.deepEqual(scaleSteps({ min_value: 1, max_value: 5 }), [1, 2, 3, 4, 5]);
+});
+
+test("a number takes typed text, with its optional bounds", () => {
+	assert.deepEqual(normalizeValue(amount, "7,5"), {
+		ok: true,
+		value: { value_number: 7.5, value_text: null },
+	});
+	assert.equal(normalizeValue(amount, "-1").ok, false);
+	assert.equal(normalizeValue(amount, "beaucoup").ok, false);
+	// No maximum: any size
+	assert.equal(normalizeValue(amount, "12000").ok, true);
+});
+
+test("clearing a value is a valid result with nothing to write", () => {
+	for (const target of [note, amount, done, mood]) {
+		assert.deepEqual(normalizeValue(target, null), { ok: true, value: null });
+	}
+	assert.deepEqual(normalizeValue(amount, "  "), { ok: true, value: null });
+});
+
+test("yes / no is stored as 1 / 0, a choice as its text", () => {
+	assert.deepEqual(normalizeValue(done, true), {
+		ok: true,
+		value: { value_number: 1, value_text: null },
+	});
+	assert.deepEqual(normalizeValue(done, false), {
+		ok: true,
+		value: { value_number: 0, value_text: null },
+	});
+	assert.equal(normalizeValue(done, 2).ok, false);
+	assert.deepEqual(normalizeValue(mood, "moyen"), {
+		ok: true,
+		value: { value_number: null, value_text: "moyen" },
+	});
+	assert.equal(normalizeValue(mood, "ailleurs").ok, false);
+	assert.equal(normalizeValue(mood, 1).ok, false);
+});
+
+test("stored values read as text", () => {
+	assert.equal(displayValue(note, numberEntry("note", "2026-03-02", 7)), "7");
+	assert.equal(
+		displayValue(amount, numberEntry("amount", "2026-03-02", 7.5)),
+		"7,5 h",
+	);
+	assert.equal(displayValue(done, numberEntry("done", "2026-03-02", 1)), "Oui");
+	assert.equal(displayValue(done, numberEntry("done", "2026-03-02", 0)), "Non");
+	assert.equal(
+		displayValue(mood, textEntry("mood", "2026-03-02", "haut")),
+		"haut",
+	);
+});
+
+test("a weekly indicator is noted on the Monday of the week shown", () => {
+	assert.equal(entryDateFor(weekly, "2026-03-05"), "2026-03-02");
+	assert.equal(entryDateFor(weekly, "2026-03-02"), "2026-03-02");
+	assert.equal(entryDateFor(note, "2026-03-05"), "2026-03-05");
+});
+
+test("progress counts the indicators that have a value for the day", () => {
+	const entries = [
+		numberEntry("note", "2026-03-05", 4),
+		numberEntry("note", "2026-03-04", 6),
+		// The weekly value sits on Monday and counts all week
+		numberEntry("weekly", "2026-03-02", 8),
+	];
+	assert.deepEqual(
+		journalProgress([note, amount, weekly], entries, "2026-03-05"),
+		{
+			filled: 2,
+			total: 3,
+		},
+	);
+	assert.deepEqual(
+		journalProgress([note, amount, weekly], entries, "2026-03-09"),
+		{
+			filled: 0,
+			total: 3,
+		},
+	);
+	assert.deepEqual(journalProgress([], entries, "2026-03-05"), {
+		filled: 0,
+		total: 0,
+	});
+});
+
+// Indicators ----------------------------------------------------------------------------------------
+
+test("the models offered are valid, neutral indicators", () => {
+	assert.deepEqual(
+		INDICATOR_TEMPLATES.map((template) => template.name),
+		["Douleur", "Sommeil", "Stress", "Énergie"],
+	);
+	for (const template of INDICATOR_TEMPLATES) {
+		assert.equal(validateDraft(template).ok, true);
+	}
+});
+
+test("a scale needs whole bounds and a short span", () => {
+	const draft = { ...emptyDraft("scale"), name: " Note " };
+	const result = validateDraft(draft);
+	assert.equal(result.ok, true);
+	if (result.ok) {
+		assert.equal(result.values.name, "Note");
+		assert.equal(result.values.min_value, 0);
+		assert.equal(result.values.max_value, 10);
+		assert.equal(result.values.unit, null);
+		assert.deepEqual(result.values.choices, []);
+	}
+	assert.equal(validateDraft({ ...draft, max: "" }).ok, false);
+	assert.equal(validateDraft({ ...draft, min: "5", max: "5" }).ok, false);
+	assert.equal(validateDraft({ ...draft, max: "7,5" }).ok, false);
+	assert.equal(validateDraft({ ...draft, max: "100" }).ok, false);
+	assert.equal(validateDraft({ ...draft, max: "20" }).ok, true);
+	assert.equal(validateDraft({ ...draft, name: "  " }).ok, false);
+});
+
+test("a number keeps its unit and optional bounds", () => {
+	const result = validateDraft({
+		...emptyDraft("number"),
+		name: "Quantité",
+		unit: " h ",
+		min: "0",
+		groupName: " Nuit ",
+		lowerIsBetter: false,
+	});
+	assert.equal(result.ok, true);
+	if (result.ok) {
+		assert.equal(result.values.unit, "h");
+		assert.equal(result.values.min_value, 0);
+		assert.equal(result.values.max_value, null);
+		assert.equal(result.values.group_name, "Nuit");
+		assert.equal(result.values.lower_is_better, false);
+	}
+	assert.equal(
+		validateDraft({ ...emptyDraft("number"), name: "x", min: "3", max: "1" })
+			.ok,
+		false,
+	);
+	assert.equal(
+		validateDraft({ ...emptyDraft("number"), name: "x", min: "abc" }).ok,
+		false,
+	);
+});
+
+test("a choice needs two distinct choices and has no better direction", () => {
+	const draft = { ...emptyDraft("choice"), name: "Humeur" };
+	assert.equal(validateDraft(draft).ok, false);
+	assert.equal(validateDraft({ ...draft, choices: ["bas", " "] }).ok, false);
+	assert.equal(validateDraft({ ...draft, choices: ["bas", "Bas"] }).ok, false);
+	const result = validateDraft({
+		...draft,
+		choices: [" bas ", "", "haut"],
+		lowerIsBetter: true,
+	});
+	assert.equal(result.ok, true);
+	if (result.ok) {
+		assert.deepEqual(result.values.choices, ["bas", "haut"]);
+		assert.equal(result.values.lower_is_better, null);
+	}
+});
+
+test("an indicator fills its form and comes back unchanged", () => {
+	for (const source of [note, amount, done, mood, weekly]) {
+		const result = validateDraft(draftFromIndicator(source));
+		assert.equal(result.ok, true);
+		if (result.ok) {
+			assert.equal(result.values.kind, source.kind);
+			assert.equal(result.values.min_value, source.min_value);
+			assert.equal(result.values.max_value, source.max_value);
+			assert.deepEqual(result.values.choices, source.choices);
+			assert.equal(result.values.cadence, source.cadence);
+		}
+	}
+});
+
+test("groups stand where their first indicator is, archived ones are left out", () => {
+	const night = { ...amount, group_name: "Nuit", position: 1 };
+	const day = { ...note, group_name: null, position: 2 };
+	const night2 = { ...done, group_name: "Nuit", position: 3 };
+	const gone = { ...mood, archived_at: "2026-03-01T10:00:00Z", position: 0 };
+	const groups = groupIndicators(activeIndicators([night2, gone, day, night]));
+	assert.deepEqual(
+		groups.map((group) => [group.name, group.indicators.map((i) => i.id)]),
+		[
+			["Nuit", ["amount", "done"]],
+			[null, ["note"]],
+		],
+	);
+});
+
+test("moving an indicator swaps it with its neighbour", () => {
+	assert.deepEqual(moveInOrder(["a", "b", "c"], "b", -1), ["b", "a", "c"]);
+	assert.deepEqual(moveInOrder(["a", "b", "c"], "b", 1), ["a", "c", "b"]);
+	assert.equal(moveInOrder(["a", "b", "c"], "a", -1), null);
+	assert.equal(moveInOrder(["a", "b", "c"], "c", 1), null);
+	assert.equal(moveInOrder(["a", "b", "c"], "z", 1), null);
+});
+
+// Aggregates ----------------------------------------------------------------------------------------
+
+test("a series only holds the days that have a value", () => {
+	const entries = [
+		numberEntry("note", "2026-03-05", 4),
+		numberEntry("note", "2026-03-02", 6),
+		numberEntry("amount", "2026-03-03", 7.5),
+		textEntry("mood", "2026-03-03", "bas"),
+	];
+	assert.deepEqual(seriesOf(entries, "note", null), [
+		{ date: "2026-03-02", value: 6 },
+		{ date: "2026-03-05", value: 4 },
+	]);
+	assert.deepEqual(seriesOf(entries, "note", "2026-03-03"), [
+		{ date: "2026-03-05", value: 4 },
+	]);
+	assert.deepEqual(seriesOf(entries, "mood", null), []);
+});
+
+test("the last 7 days are compared to the 7 before, over the days noted", () => {
+	const today = "2026-03-15";
+	const points = [
+		// Before both windows: ignored
+		{ date: "2026-03-01", value: 100 },
+		// Previous window: 2 to 8 March
+		{ date: "2026-03-02", value: 6 },
+		{ date: "2026-03-08", value: 8 },
+		// Current window: 9 to 15 March, three days noted out of seven
+		{ date: "2026-03-09", value: 4 },
+		{ date: "2026-03-12", value: 5 },
+		{ date: "2026-03-15", value: 3 },
+	];
+	const comparison = compareWindows(points, today);
+	assert.equal(comparison.current, 4);
+	assert.equal(comparison.previous, 7);
+	assert.equal(comparison.delta, -3);
+	assert.equal(comparison.currentCount, 3);
+	assert.equal(comparison.previousCount, 2);
+});
+
+test("missing days are never zeros in an average", () => {
+	const comparison = compareWindows(
+		[{ date: "2026-03-15", value: 6 }],
+		"2026-03-15",
+	);
+	assert.equal(comparison.current, 6);
+	assert.equal(comparison.previous, null);
+	assert.equal(comparison.delta, null);
+	const empty = compareWindows([], "2026-03-15");
+	assert.equal(empty.current, null);
+	assert.equal(empty.delta, null);
+});
+
+test("a wider window compares weekly values", () => {
+	const points = [
+		{ date: "2026-02-02", value: 2 },
+		{ date: "2026-02-09", value: 4 },
+		{ date: "2026-03-02", value: 6 },
+		{ date: "2026-03-09", value: 8 },
+	];
+	const comparison = compareWindows(points, "2026-03-15", 28);
+	assert.equal(comparison.current, 7);
+	assert.equal(comparison.previous, 3);
+});
+
+test("the trend is colored by the indicator's direction", () => {
+	assert.deepEqual(trendOf(-1, true), { direction: "down", tone: "good" });
+	assert.deepEqual(trendOf(1, true), { direction: "up", tone: "bad" });
+	assert.deepEqual(trendOf(1, false), { direction: "up", tone: "good" });
+	assert.deepEqual(trendOf(-1, false), { direction: "down", tone: "bad" });
+	assert.deepEqual(trendOf(1, null), { direction: "up", tone: "neutral" });
+	assert.deepEqual(trendOf(0.01, true), { direction: "flat", tone: "neutral" });
+	assert.equal(trendOf(null, true), null);
+});
+
+test("yes days are counted per week, Monday to Sunday", () => {
+	const points = [
+		{ date: "2026-03-02", value: 1 },
+		{ date: "2026-03-03", value: 0 },
+		{ date: "2026-03-08", value: 1 },
+		{ date: "2026-03-09", value: 1 },
+	];
+	assert.deepEqual(yesDaysByWeek(points, "2026-03-04", "2026-03-22"), [
+		{ week: "2026-03-02", yes: 2, answered: 3 },
+		{ week: "2026-03-09", yes: 1, answered: 1 },
+		{ week: "2026-03-16", yes: 0, answered: 0 },
+	]);
+});
+
+test("choices are counted in their order, removed ones last", () => {
+	const entries = [
+		textEntry("mood", "2026-03-02", "haut"),
+		textEntry("mood", "2026-03-03", "haut"),
+		textEntry("mood", "2026-03-04", "bas"),
+		textEntry("mood", "2026-03-05", "ancien"),
+		textEntry("mood", "2026-02-01", "moyen"),
+		numberEntry("note", "2026-03-02", 3),
+	];
+	assert.deepEqual(choiceDistribution(entries, mood, "2026-03-01"), [
+		{ choice: "bas", count: 1, share: 0.25 },
+		{ choice: "moyen", count: 0, share: 0 },
+		{ choice: "haut", count: 2, share: 0.5 },
+		{ choice: "ancien", count: 1, share: 0.25 },
+	]);
+	assert.equal(
+		choiceDistribution([], mood, null).every((row) => row.share === 0),
+		true,
+	);
+});
+
+// CSV -----------------------------------------------------------------------------------------------
+
+test("fields are quoted as in RFC 4180", () => {
+	assert.equal(csvField("simple"), "simple");
+	assert.equal(csvField("a;b"), '"a;b"');
+	assert.equal(csvField('dit "oui"'), '"dit ""oui"""');
+	assert.equal(csvField("deux\nlignes"), '"deux\nlignes"');
+	assert.equal(csvField(" bord "), '" bord "');
+	assert.equal(csvField("7,5"), "7,5");
+	assert.equal(csvField(""), "");
+});
+
+test("the CSV has one line per day and one column per indicator", () => {
+	const tricky = { ...mood, name: 'Humeur; "ressentie"' };
+	const csv = buildJournalCsv(
+		[tricky, weekly, done, amount, note],
+		[
+			numberEntry("note", "2026-03-02", 4),
+			numberEntry("amount", "2026-03-02", 7.5),
+			numberEntry("weekly", "2026-03-02", 8),
+			numberEntry("done", "2026-03-04", 1),
+			textEntry("mood", "2026-03-04", "haut"),
+			numberEntry("done", "2026-03-05", 0),
+			// An entry of an indicator that no longer exists is left out
+			numberEntry("deleted", "2026-01-01", 1),
+		],
+	);
+	assert.equal(csv.startsWith(UTF8_BOM), true);
+	assert.deepEqual(csv.slice(1).split("\r\n"), [
+		'date;Note;Quantité;Fait;"Humeur; ""ressentie""";Bilan',
+		"2026-03-02;4;7,5;;;8",
+		// A day without any value keeps its line
+		"2026-03-03;;;;;",
+		"2026-03-04;;;oui;haut;",
+		"2026-03-05;;;non;;",
+		"",
+	]);
+});
+
+test("an empty journal is a CSV with its header only", () => {
+	assert.equal(
+		buildJournalCsv([note, amount], []),
+		`${UTF8_BOM}date;Note;Quantité\r\n`,
+	);
+	assert.equal(buildJournalCsv([], []), `${UTF8_BOM}date\r\n`);
+});
+
+// JSON export ---------------------------------------------------------------------------------------
+
+test("indicators are exported under distinct names", () => {
+	const names = exportNames([
+		{ id: "a", name: "Note", position: 1 },
+		{ id: "b", name: "note", position: 2 },
+		{ id: "c", name: "Autre", position: 3 },
+	]);
+	assert.deepEqual(
+		[...names],
+		[
+			["a", "Note"],
+			["b", "note (2)"],
+			["c", "Autre"],
+		],
+	);
+});
+
+test("the journal is exported by day, values under the indicators' names", () => {
+	const journal = journalByDay(
+		[mood, done, amount, note],
+		[
+			numberEntry("done", "2026-03-04", 1),
+			numberEntry("note", "2026-03-02", 4),
+			textEntry("mood", "2026-03-04", "haut"),
+			numberEntry("amount", "2026-03-02", 7.5),
+			numberEntry("deleted", "2026-03-02", 1),
+		],
+	);
+	assert.deepEqual(journal, [
+		{ date: "2026-03-02", values: { Note: 4, Quantité: 7.5 } },
+		{ date: "2026-03-04", values: { Fait: true, Humeur: "haut" } },
+	]);
+	assert.deepEqual(Object.keys(journal[0].values), ["Note", "Quantité"]);
+});
+
+test("the export describes itself and carries no internal id", () => {
+	const data = buildExport({
+		exportedAt: new Date("2026-03-10T03:00:00Z"),
+		indicators: [
+			note,
+			{ ...amount, group_name: "Nuit", lower_is_better: false },
+			{ ...mood, archived_at: "2026-03-01T10:00:00Z" },
+		],
+		entries: [numberEntry("note", "2026-03-02", 4)],
+		activeProgramId: "program-1",
+		programs: [
+			{
+				id: "program-1",
+				name: "Programme A",
+				program_days: [
+					{ name: "Jour 2", position: 2, slots: [] },
+					{
+						name: "Jour 1",
+						position: 1,
+						slots: [
+							{
+								position: 1,
+								is_key_lift: true,
+								superset_group: null,
+								progression_rule: "per_set",
+								rest_seconds: 120,
+								rest_per_side: false,
+								tempo: null,
+								note: null,
+								finisher_kind: null,
+								finisher_count: null,
+								finisher_load_step: null,
+								finisher_rest_seconds: null,
+								movement: { name: "Mouvement 1" },
+								finisher_movement: null,
+								alternatives: [
+									{
+										position: 1,
+										reason: "equipment",
+										movement: { name: "Mouvement 2" },
+									},
+								],
+								set_prescriptions: [
+									{
+										position: 2,
+										rep_min: 8,
+										rep_max: 10,
+										load_rule: "percent",
+										load_value: 10,
+										rest_seconds: null,
+										label: null,
+									},
+									{
+										position: 1,
+										rep_min: 6,
+										rep_max: 8,
+										load_rule: "none",
+										load_value: null,
+										rest_seconds: null,
+										label: null,
+									},
+								],
+							},
+						],
+					},
+				],
+			},
+		],
+		sessions: [
+			{
+				// 03:00 UTC: the same calendar day in UTC, Paris and Auckland
+				date_session: "2026-03-10T03:00:00Z",
+				label: "Jour 1",
+				body_weight: 80,
+				comment: null,
+				is_done: true,
+				program_day: { name: "Jour 1", program: { name: "Programme A" } },
+				logged_exercises: [
+					{
+						created_at: "2026-03-10T03:10:00Z",
+						comment: "Facile",
+						movement: { name: "Mouvement 1" },
+						logged_sets: [
+							{
+								set_order: 2,
+								kind: "working",
+								side: null,
+								weight: 60,
+								reps: 8,
+								duration_seconds: null,
+								target_weight: 60,
+								target_rep_min: 6,
+								target_rep_max: 8,
+								target_reason: "same_load",
+							},
+							{
+								set_order: 1,
+								kind: "warmup",
+								side: "left",
+								weight: 0,
+								reps: 0,
+								duration_seconds: 30,
+								target_weight: null,
+								target_rep_min: null,
+								target_rep_max: null,
+								target_reason: null,
+							},
+						],
+					},
+				],
+			},
+			{
+				date_session: "2026-03-03T03:00:00Z",
+				label: null,
+				body_weight: 0,
+				comment: null,
+				is_done: false,
+				program_day: null,
+				logged_exercises: [],
+			},
+		],
+	});
+
+	assert.equal(Object.keys(data)[0], "description");
+	assert.equal(typeof data.description, "string");
+	assert.equal(data.exported_at, "2026-03-10T03:00:00.000Z");
+	assert.deepEqual(data.indicators, [
+		{ name: "Note", type: "scale", min: 0, max: 10, cadence: "daily" },
+		{
+			name: "Quantité",
+			type: "number",
+			min: 0,
+			unit: "h",
+			group: "Nuit",
+			cadence: "daily",
+			lower_is_better: false,
+		},
+		{
+			name: "Humeur",
+			type: "choice",
+			choices: ["bas", "moyen", "haut"],
+			cadence: "daily",
+			archived: true,
+		},
+	]);
+	assert.deepEqual(data.journal, [{ date: "2026-03-02", values: { Note: 4 } }]);
+	assert.deepEqual(data.programs, [
+		{
+			name: "Programme A",
+			active: true,
+			days: [
+				{
+					name: "Jour 1",
+					slots: [
+						{
+							movement: "Mouvement 1",
+							key_lift: true,
+							progression_rule: "per_set",
+							rest_seconds: 120,
+							alternatives: [{ movement: "Mouvement 2", reason: "equipment" }],
+							sets: [
+								{ rep_min: 6, rep_max: 8 },
+								{
+									rep_min: 8,
+									rep_max: 10,
+									load_rule: "percent",
+									load_value: 10,
+								},
+							],
+						},
+					],
+				},
+				{ name: "Jour 2", slots: [] },
+			],
+		},
+	]);
+	// Oldest session first; sets in order; a timed set has seconds and no reps
+	assert.deepEqual(data.sessions, [
+		{ date: "2026-03-03", done: false },
+		{
+			date: "2026-03-10",
+			label: "Jour 1",
+			program: "Programme A",
+			program_day: "Jour 1",
+			body_weight_kg: 80,
+			done: true,
+			exercises: [
+				{
+					movement: "Mouvement 1",
+					comment: "Facile",
+					sets: [
+						{ type: "warmup", side: "left", load_kg: 0, duration_seconds: 30 },
+						{
+							type: "working",
+							load_kg: 60,
+							reps: 8,
+							target: {
+								load_kg: 60,
+								rep_min: 6,
+								rep_max: 8,
+								reason: "same_load",
+							},
+						},
+					],
+				},
+			],
+		},
+	]);
+	const text = JSON.stringify(data);
+	assert.equal(text.includes("program-1"), false);
+	assert.equal(text.includes('"id"'), false);
+	// Round trip: the export is plain JSON
+	assert.deepEqual(JSON.parse(text), data);
+});
+
+test("export files are named after their day", () => {
+	assert.equal(
+		exportFileName("2026-03-10", "donnees"),
+		"hero-app-donnees-2026-03-10.json",
+	);
+	assert.equal(
+		exportFileName("2026-03-10", "journal"),
+		"hero-app-journal-2026-03-10.csv",
+	);
+});

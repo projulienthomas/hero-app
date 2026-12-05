@@ -10,6 +10,12 @@ export type SetKind = Enums<"set_kind">;
 export type FinisherKind = Enums<"finisher_kind">;
 export type MovementMeasure = Enums<"movement_measure">;
 export type SetPrescriptionRow = Tables<"set_prescriptions">;
+export type IndicatorRow = Tables<"indicators">;
+// One value of the journal: an indicator on a calendar day ('yyyy-MM-dd')
+export type IndicatorEntry = Pick<
+	Tables<"indicator_entries">,
+	"indicator_id" | "entry_date" | "value_number" | "value_text"
+>;
 
 export type LoggedSet = Pick<
 	Tables<"logged_sets">,

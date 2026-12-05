@@ -1,6 +1,7 @@
 import {
 	Activity,
 	BarChart3,
+	FileDown,
 	LogOut,
 	LucidePencilRuler,
 	Star,
@@ -9,7 +10,7 @@ import {
 	UserCog,
 } from "lucide-react-native";
 import { useState } from "react";
-import { Alert, Pressable, View } from "react-native";
+import { Alert, Pressable, ScrollView, View } from "react-native";
 
 import { Text } from "@/components/ui/text";
 import { useAuth } from "@/context/supabase-provider";
@@ -45,7 +46,10 @@ export default function Settings() {
 	};
 
 	return (
-		<View className="flex-1 bg-background p-4 flex flex-col gap-4 justify-center">
+		<ScrollView
+			className="flex-1 bg-background"
+			contentContainerClassName="flex-grow justify-center gap-4 p-4"
+		>
 			<View className="flex-row flex-wrap">
 				<View className="w-1/2 pr-1 pb-2">
 					<Pressable
@@ -137,6 +141,18 @@ export default function Settings() {
 
 				<View className="w-1/2 pl-1 pb-2">
 					<Pressable
+						onPress={() => router.push("/(protected)/export")}
+						className="h-32 rounded-md border flex items-center justify-center border-border bg-background"
+					>
+						<View className="flex flex-col items-center gap-1">
+							<FileDown size={32} strokeWidth={1.1} color={iconColor} />
+							<Text>Exporter mes données</Text>
+						</View>
+					</Pressable>
+				</View>
+
+				<View className="w-1/2 pr-1 pb-2">
+					<Pressable
 						className="h-32 rounded-md border flex items-center justify-center border-border bg-background"
 						onPress={confirmSignOut}
 					>
@@ -152,6 +168,6 @@ export default function Settings() {
 				visible={feedbackModalVisible}
 				onClose={() => setFeedbackModalVisible(false)}
 			/>
-		</View>
+		</ScrollView>
 	);
 }

@@ -70,6 +70,118 @@ export type Database = {
 					},
 				];
 			};
+			indicator_entries: {
+				Row: {
+					created_at: string;
+					entry_date: string;
+					id: string;
+					indicator_id: string;
+					owner_id: string;
+					updated_at: string;
+					value_number: number | null;
+					value_text: string | null;
+				};
+				ComputedFields: never;
+				Insert: {
+					created_at?: string;
+					entry_date: string;
+					id?: string;
+					indicator_id: string;
+					owner_id?: string;
+					updated_at?: string;
+					value_number?: number | null;
+					value_text?: string | null;
+				};
+				Update: {
+					created_at?: string;
+					entry_date?: string;
+					id?: string;
+					indicator_id?: string;
+					owner_id?: string;
+					updated_at?: string;
+					value_number?: number | null;
+					value_text?: string | null;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "indicator_entries_indicator_id_fkey";
+						columns: ["indicator_id"];
+						isOneToOne: false;
+						referencedRelation: "indicators";
+						referencedColumns: ["id"];
+					},
+					{
+						foreignKeyName: "indicator_entries_owner_id_fkey";
+						columns: ["owner_id"];
+						isOneToOne: false;
+						referencedRelation: "profiles";
+						referencedColumns: ["id"];
+					},
+				];
+			};
+			indicators: {
+				Row: {
+					archived_at: string | null;
+					cadence: Database["public"]["Enums"]["indicator_cadence"];
+					choices: string[];
+					created_at: string;
+					group_name: string | null;
+					id: string;
+					kind: Database["public"]["Enums"]["indicator_kind"];
+					lower_is_better: boolean | null;
+					max_value: number | null;
+					min_value: number | null;
+					name: string;
+					owner_id: string;
+					position: number;
+					unit: string | null;
+					updated_at: string;
+				};
+				ComputedFields: never;
+				Insert: {
+					archived_at?: string | null;
+					cadence?: Database["public"]["Enums"]["indicator_cadence"];
+					choices?: string[];
+					created_at?: string;
+					group_name?: string | null;
+					id?: string;
+					kind: Database["public"]["Enums"]["indicator_kind"];
+					lower_is_better?: boolean | null;
+					max_value?: number | null;
+					min_value?: number | null;
+					name: string;
+					owner_id?: string;
+					position?: number;
+					unit?: string | null;
+					updated_at?: string;
+				};
+				Update: {
+					archived_at?: string | null;
+					cadence?: Database["public"]["Enums"]["indicator_cadence"];
+					choices?: string[];
+					created_at?: string;
+					group_name?: string | null;
+					id?: string;
+					kind?: Database["public"]["Enums"]["indicator_kind"];
+					lower_is_better?: boolean | null;
+					max_value?: number | null;
+					min_value?: number | null;
+					name?: string;
+					owner_id?: string;
+					position?: number;
+					unit?: string | null;
+					updated_at?: string;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "indicators_owner_id_fkey";
+						columns: ["owner_id"];
+						isOneToOne: false;
+						referencedRelation: "profiles";
+						referencedColumns: ["id"];
+					},
+				];
+			};
 			logged_exercises: {
 				Row: {
 					comment: string | null;
@@ -855,6 +967,8 @@ export type Database = {
 				| "connection";
 			body_side: "left" | "right";
 			finisher_kind: "drop_sets" | "cheat_reps" | "switch" | "mini_sets";
+			indicator_cadence: "daily" | "weekly";
+			indicator_kind: "scale" | "number" | "yes_no" | "choice";
 			load_rule: "none" | "same" | "percent" | "step";
 			load_type: "external" | "bodyweight_plus" | "assisted" | "none";
 			movement_measure: "reps" | "duration";
@@ -1014,6 +1128,8 @@ export const Constants = {
 			],
 			body_side: ["left", "right"],
 			finisher_kind: ["drop_sets", "cheat_reps", "switch", "mini_sets"],
+			indicator_cadence: ["daily", "weekly"],
+			indicator_kind: ["scale", "number", "yes_no", "choice"],
 			load_rule: ["none", "same", "percent", "step"],
 			load_type: ["external", "bodyweight_plus", "assisted", "none"],
 			movement_measure: ["reps", "duration"],
