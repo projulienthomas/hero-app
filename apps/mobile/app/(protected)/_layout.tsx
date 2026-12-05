@@ -138,6 +138,16 @@ export default function ProtectedLayout() {
 					}}
 				/>
 				<Stack.Screen
+					name="days"
+					options={{
+						presentation: "card",
+						headerShown: true,
+						headerTitle: "Jour par jour",
+						headerBackTitle: "Accueil",
+						headerShadowVisible: true,
+					}}
+				/>
+				<Stack.Screen
 					name="journal-charts"
 					options={{
 						presentation: "card",

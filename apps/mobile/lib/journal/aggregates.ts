@@ -75,6 +75,49 @@ export function compareWindows(
 	};
 }
 
+export type StartComparison = {
+	/** Average of the last `days` days, today included; null without a value */
+	current: number | null;
+	/** Average of the first values noted before those days; null without any */
+	start: number | null;
+	/** Days of the first and last of those first values */
+	startFrom: string | null;
+	startTo: string | null;
+	/** current - start, null when either is missing */
+	delta: number | null;
+};
+
+/**
+ * The average of the last `days` days compared to the beginning: the first `count` values noted (not
+ * the first calendar days, which may have none), all before the last `days` days. A weekly indicator
+ * compares 28 days to its first 4 values.
+ */
+export function compareToStart(
+	points: Point[],
+	today: string,
+	days = 7,
+	count = days,
+): StartComparison {
+	const currentFrom = addDays(today, -(days - 1));
+	const sorted = [...points].sort((a, b) => a.date.localeCompare(b.date));
+	const current = average(
+		sorted
+			.filter((point) => point.date >= currentFrom && point.date <= today)
+			.map((point) => point.value),
+	);
+	const first = sorted
+		.filter((point) => point.date < currentFrom)
+		.slice(0, count);
+	const start = average(first.map((point) => point.value));
+	return {
+		current,
+		start,
+		startFrom: first[0]?.date ?? null,
+		startTo: first[first.length - 1]?.date ?? null,
+		delta: current !== null && start !== null ? current - start : null,
+	};
+}
+
 export type Trend = {
 	direction: "up" | "down" | "flat";
 	/** good / bad follow the indicator's direction; neutral when it has none or nothing moved */

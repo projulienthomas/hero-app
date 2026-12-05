@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
 	choiceDistribution,
+	compareToStart,
 	compareWindows,
 	seriesOf,
 	trendOf,
@@ -11,12 +12,14 @@ import {
 import { buildJournalCsv, csvField, UTF8_BOM } from "./csv.ts";
 import {
 	addDays,
+	addMonths,
 	dateOfDayKey,
 	dayKeyOf,
 	dayRange,
 	daysBetween,
 	isDayKey,
 	mondayOf,
+	monthOf,
 	periodStart,
 	weekOf,
 } from "./dates.ts";
@@ -32,7 +35,9 @@ import {
 	emptyDraft,
 	groupIndicators,
 	INDICATOR_TEMPLATES,
+	MAX_PINNED,
 	moveInOrder,
+	pinnedIndicators,
 	validateDraft,
 	type Indicator,
 } from "./indicators.ts";
@@ -60,6 +65,7 @@ function indicator(overrides: Partial<Indicator> & { id: string }): Indicator {
 		lower_is_better: null,
 		position: 0,
 		archived_at: null,
+		pinned: false,
 		...overrides,
 	};
 }
@@ -192,6 +198,21 @@ test("day ranges include both ends and can be empty", () => {
 	]);
 	assert.deepEqual(dayRange("2026-03-01", "2026-03-01"), ["2026-03-01"]);
 	assert.deepEqual(dayRange("2026-03-02", "2026-03-01"), []);
+});
+
+test("months have their real length and follow each other across years", () => {
+	assert.deepEqual(monthOf("2026-02-14"), {
+		from: "2026-02-01",
+		to: "2026-02-28",
+	});
+	assert.deepEqual(monthOf("2028-02-01").to, "2028-02-29");
+	assert.deepEqual(monthOf("2026-03-31"), {
+		from: "2026-03-01",
+		to: "2026-03-31",
+	});
+	assert.equal(addMonths("2026-12-05", 1), "2027-01-01");
+	assert.equal(addMonths("2026-01-31", -1), "2025-12-01");
+	assert.equal(addMonths("2026-03-29", 0), "2026-03-01");
 });
 
 test("only real days are day keys", () => {
@@ -406,8 +427,25 @@ test("an indicator fills its form and comes back unchanged", () => {
 			assert.equal(result.values.max_value, source.max_value);
 			assert.deepEqual(result.values.choices, source.choices);
 			assert.equal(result.values.cadence, source.cadence);
+			assert.equal(result.values.pinned, source.pinned);
 		}
 	}
+	const pinned = validateDraft(draftFromIndicator({ ...note, pinned: true }));
+	assert.equal(pinned.ok && pinned.values.pinned, true);
+});
+
+test("two indicators at most are pinned, in their order, archived ones left out", () => {
+	assert.deepEqual(
+		pinnedIndicators([
+			{ ...weekly, pinned: true },
+			{ ...note, pinned: true, archived_at: "2026-03-01T10:00:00Z" },
+			{ ...amount, pinned: true },
+			{ ...done, pinned: false },
+			{ ...mood, pinned: true },
+		]).map((indicator) => indicator.id),
+		["amount", "mood"],
+	);
+	assert.equal(MAX_PINNED, 2);
 });
 
 test("groups stand where their first indicator is, archived ones are left out", () => {
@@ -496,6 +534,40 @@ test("a wider window compares weekly values", () => {
 	const comparison = compareWindows(points, "2026-03-15", 28);
 	assert.equal(comparison.current, 7);
 	assert.equal(comparison.previous, 3);
+});
+
+test("the last 7 days are compared to the first values noted", () => {
+	const points = [
+		// The beginning: the first 7 values noted, whatever the gaps between them
+		{ date: "2026-01-05", value: 6 },
+		{ date: "2026-01-09", value: 4 },
+		{ date: "2026-01-20", value: 5 },
+		{ date: "2026-01-21", value: 5 },
+		{ date: "2026-01-22", value: 6 },
+		{ date: "2026-01-25", value: 4 },
+		{ date: "2026-02-01", value: 5 },
+		// After the beginning: in no average
+		{ date: "2026-02-15", value: 100 },
+		// The last 7 days
+		{ date: "2026-03-10", value: 3 },
+		{ date: "2026-03-15", value: 2 },
+	];
+	const comparison = compareToStart(points, "2026-03-15");
+	assert.equal(comparison.current, 2.5);
+	assert.equal(comparison.start, 5);
+	assert.equal(comparison.startFrom, "2026-01-05");
+	assert.equal(comparison.startTo, "2026-02-01");
+	assert.equal(comparison.delta, -2.5);
+	// Everything noted this week: no beginning to compare to
+	const recent = compareToStart(points.slice(-2), "2026-03-15");
+	assert.equal(recent.start, null);
+	assert.equal(recent.delta, null);
+	assert.equal(compareToStart([], "2026-03-15").current, null);
+	// A weekly indicator: 28 days against its first 4 values
+	const weeklyStart = compareToStart(points, "2026-03-15", 28, 4);
+	assert.equal(weeklyStart.start, 5);
+	assert.equal(weeklyStart.startTo, "2026-01-21");
+	assert.equal(weeklyStart.current, 2.5);
 });
 
 test("the trend is colored by the indicator's direction", () => {
@@ -630,7 +702,7 @@ test("the export describes itself and carries no internal id", () => {
 	const data = buildExport({
 		exportedAt: new Date("2026-03-10T03:00:00Z"),
 		indicators: [
-			note,
+			{ ...note, pinned: true },
 			{ ...amount, group_name: "Nuit", lower_is_better: false },
 			{ ...mood, archived_at: "2026-03-01T10:00:00Z" },
 		],
@@ -641,10 +713,20 @@ test("the export describes itself and carries no internal id", () => {
 				id: "program-1",
 				name: "Programme A",
 				program_days: [
-					{ name: "Jour 2", position: 2, slots: [] },
+					{
+						name: "Jour 2",
+						position: 2,
+						cadence: "per_week",
+						cadence_count: 3,
+						min_gap_hours: 48,
+						slots: [],
+					},
 					{
 						name: "Jour 1",
 						position: 1,
+						cadence: "free",
+						cadence_count: null,
+						min_gap_hours: null,
 						slots: [
 							{
 								position: 1,
@@ -753,7 +835,14 @@ test("the export describes itself and carries no internal id", () => {
 	assert.equal(typeof data.description, "string");
 	assert.equal(data.exported_at, "2026-03-10T03:00:00.000Z");
 	assert.deepEqual(data.indicators, [
-		{ name: "Note", type: "scale", min: 0, max: 10, cadence: "daily" },
+		{
+			name: "Note",
+			type: "scale",
+			min: 0,
+			max: 10,
+			cadence: "daily",
+			pinned: true,
+		},
 		{
 			name: "Quantité",
 			type: "number",
@@ -798,7 +887,11 @@ test("the export describes itself and carries no internal id", () => {
 						},
 					],
 				},
-				{ name: "Jour 2", slots: [] },
+				{
+					name: "Jour 2",
+					cadence: { kind: "per_week", count: 3, min_gap_hours: 48 },
+					slots: [],
+				},
 			],
 		},
 	]);

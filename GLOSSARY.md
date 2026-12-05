@@ -50,6 +50,10 @@ _Avoid_: session type, séance type, split
 The program day suggested for the next session: the one after the day of the most recent session of the program, in the program's order, back to the first after the last.
 _Avoid_: next workout, rotation
 
+**Cadence**:
+How often a program day is meant to be done: free (it comes in the program's order, as the **next day**), n times a day, or n times a week (Monday to Sunday), with an optional minimum delay in hours between two of its sessions. A day with a cadence is listed under "Aujourd'hui" on the home screen. An **indicator** also has a cadence (daily or weekly): how often it is noted. UI: "Cadence", "2 fois par jour", "3 fois par semaine, 48 h entre deux".
+_Avoid_: frequency, schedule, routine (for the setting itself)
+
 **Slot**:
 A position in a program day that one movement fills, with the sets it prescribes.
 _Avoid_: program exercise, exercise
@@ -195,6 +199,24 @@ _Avoid_: diary, log, tracker, suivi
 Something a user chooses to note regularly, defined by them: a name, a kind (a bounded whole note, a free number with a unit, yes / no, or one choice among a list), and whether it is noted every day or every week. An archived indicator is no longer entered but keeps its history. The kind named `choice` in the data model is unrelated to a slot's **choice**. UI: "Indicateur".
 _Avoid_: metric, question, symptom, tracker
 
+**Pinned indicator**:
+An indicator shown on the home screen, entered there directly and compared to its beginning; two at most. UI: "Afficher sur l'accueil".
+_Avoid_: favorite, key metric
+
 **Entry**:
 The value of one indicator on one calendar day, the user's local day. There is at most one per indicator and day; a weekly indicator has its entry on the Monday of the week.
 _Avoid_: log, record, measurement, answer
+
+## Regularity
+
+**Active day**:
+A calendar day, the user's local day, with at least one done **session** or one value of a daily **indicator**. A day without either is only empty: it is never shown as missed. UI: "Jour actif", "24 jours actifs sur 30".
+_Avoid_: training day, workout day, completed day
+
+**Streak**:
+The number of active days in a row up to today. It counts up to yesterday until today is active, so it never breaks before the day is over, and it is always shown with the active days of the last 30. UI: "Série".
+_Avoid_: chain, combo
+
+**Adherence**:
+How many of the sessions a program day's cadence expected over a period were done, each day or week capped at what it expected, so an extra session never makes up for a missing one. UI: "12 sur 14 prévues".
+_Avoid_: compliance, observance

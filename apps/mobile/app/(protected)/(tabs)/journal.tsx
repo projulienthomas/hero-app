@@ -1,7 +1,7 @@
 import { format } from "date-fns";
 import { fr } from "date-fns/locale/fr";
 import * as Haptics from "expo-haptics";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Button } from "heroui-native";
 import {
 	ChevronLeft,
@@ -10,7 +10,7 @@ import {
 	PlusCircle,
 	SlidersHorizontal,
 } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
 	ActivityIndicator,
 	KeyboardAvoidingView,
@@ -24,7 +24,13 @@ import { Chip } from "@/components/chip";
 import { IndicatorInput } from "@/components/indicator-input";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
-import { addDays, dateOfDayKey, dayKeyOf, weekOf } from "@/lib/journal/dates";
+import {
+	addDays,
+	dateOfDayKey,
+	dayKeyOf,
+	isDayKey,
+	weekOf,
+} from "@/lib/journal/dates";
 import {
 	activeIndicators,
 	groupIndicators,
@@ -52,14 +58,24 @@ function dayTitle(day: string, today: string) {
 }
 
 // The journal (ADR-0003): the indicators the user defined, noted day by day. Each value is saved as
-// soon as it is entered. Weekly indicators are noted once for the week shown, on its Monday.
+// soon as it is entered. Weekly indicators are noted once for the week shown, on its Monday. The
+// day-by-day view opens it on a day with a `day` parameter ('yyyy-MM-dd').
 export default function Journal() {
 	const router = useRouter();
+	const params = useLocalSearchParams<{ day?: string }>();
 	const themeColors = useThemeColors();
 	// The user's local calendar day: the journal never reads a UTC date
 	const today = dayKeyOf(new Date());
 	// null follows today, so a journal left open overnight shows the new day
 	const [pickedDay, setPickedDay] = useState<string | null>(null);
+	// A day asked by another screen becomes the day shown
+	const [askedDay, setAskedDay] = useState<string | undefined>(undefined);
+	if (params.day !== askedDay) {
+		setAskedDay(params.day);
+		if (params.day && isDayKey(params.day)) {
+			setPickedDay(params.day < today ? params.day : null);
+		}
+	}
 	const day = pickedDay !== null && pickedDay < today ? pickedDay : today;
 	const week = weekOf(day);
 
@@ -143,6 +159,11 @@ export default function Journal() {
 			</Button>
 		</View>
 	);
+
+	// The parameter is cleared once applied, so asking for the same day again works too
+	useEffect(() => {
+		if (params.day) router.setParams({ day: undefined });
+	}, [params.day]);
 
 	if (indicatorsQuery.isLoading) {
 		return (

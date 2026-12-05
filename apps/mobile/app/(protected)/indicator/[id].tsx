@@ -1,3 +1,4 @@
+import { Host, Switch } from "@expo/ui";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { Button, Input } from "heroui-native";
 import {
@@ -28,7 +29,9 @@ import {
 	INDICATOR_TEMPLATES,
 	KIND_LABELS,
 	MAX_CHOICES,
+	MAX_PINNED,
 	NAME_MAX_LENGTH,
+	pinnedIndicators,
 	UNIT_MAX_LENGTH,
 	validateDraft,
 	type IndicatorCadence,
@@ -82,6 +85,8 @@ function IndicatorForm(props: {
 	nextPosition: number;
 	/** Groups already used, to pick one */
 	groups: string[];
+	/** Other indicators shown on the home screen (still entered) */
+	pinnedOthers: number;
 }) {
 	const router = useRouter();
 	const themeColors = useThemeColors();
@@ -162,6 +167,18 @@ function IndicatorForm(props: {
 				},
 			],
 		);
+	};
+
+	// Two indicators at most on the home screen: one has to be removed first
+	const setPinned = (pinned: boolean) => {
+		if (pinned && props.pinnedOthers >= MAX_PINNED) {
+			Alert.alert(
+				"Accueil",
+				`L’accueil affiche ${MAX_PINNED} indicateurs au plus. Retire d’abord l’un des autres.`,
+			);
+			return;
+		}
+		setDraft({ ...draft, pinned });
 	};
 
 	const setChoice = (index: number, value: string) =>
@@ -400,6 +417,21 @@ function IndicatorForm(props: {
 					)}
 				</View>
 
+				<View className="flex-row items-center justify-between gap-4">
+					<View className="flex-1">
+						<Text className="text-lg font-semibold">
+							Afficher sur l’accueil
+						</Text>
+						<Text className="text-sm text-muted">
+							À saisir directement depuis l’accueil et à comparer avec tes
+							débuts ({MAX_PINNED} indicateurs au plus).
+						</Text>
+					</View>
+					<Host matchContents>
+						<Switch value={draft.pinned} onValueChange={setPinned} />
+					</Host>
+				</View>
+
 				{existing && (
 					<View className="gap-2">
 						<Button
@@ -515,6 +547,9 @@ export default function IndicatorScreen() {
 			initial={initial}
 			nextPosition={Math.max(0, ...all.map((row) => row.position)) + 1}
 			groups={groups}
+			pinnedOthers={
+				pinnedIndicators(all).filter((row) => row.id !== indicator?.id).length
+			}
 		/>
 	);
 }

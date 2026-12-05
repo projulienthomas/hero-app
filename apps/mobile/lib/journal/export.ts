@@ -14,6 +14,9 @@ export type ExportProgram = {
 	program_days: {
 		name: string;
 		position: number;
+		cadence: "free" | "per_day" | "per_week";
+		cadence_count: number | null;
+		min_gap_hours: number | null;
 		slots: {
 			position: number;
 			is_key_lift: boolean;
@@ -86,9 +89,9 @@ export type ExportInput = {
 const DESCRIPTION = [
 	"Export complet des données d’un utilisateur de Hero App (carnet de musculation et journal quotidien).",
 	"Les clés absentes n’ont pas de valeur. Les dates sont des jours civils locaux (AAAA-MM-JJ) ; les charges sont en kilos, les repos et durées en secondes.",
-	"`indicators` : ce que l’utilisateur note dans son journal. `type` vaut scale (note entière de `min` à `max`), number (nombre libre, avec `unit`), yes_no (true / false) ou choice (une valeur parmi `choices`). `cadence` vaut daily ou weekly ; un indicateur weekly est noté une fois par semaine, à la date du lundi. `lower_is_better` dit dans quel sens une évolution est une amélioration ; absent, aucun sens n’est meilleur. `archived` : l’indicateur n’est plus saisi, son historique reste.",
+	"`indicators` : ce que l’utilisateur note dans son journal. `type` vaut scale (note entière de `min` à `max`), number (nombre libre, avec `unit`), yes_no (true / false) ou choice (une valeur parmi `choices`). `cadence` vaut daily ou weekly ; un indicateur weekly est noté une fois par semaine, à la date du lundi. `lower_is_better` dit dans quel sens une évolution est une amélioration ; absent, aucun sens n’est meilleur. `archived` : l’indicateur n’est plus saisi, son historique reste. `pinned` : l’indicateur est affiché sur l’accueil.",
 	"`journal` : un élément par jour ayant au moins une valeur, du plus ancien au plus récent ; `values` associe le nom de chaque indicateur à sa valeur ce jour-là. Un jour ou un indicateur absent signifie « non renseigné », pas zéro.",
-	"`programs` : les programmes d’entraînement. `days` → `slots` (un exercice du jour, avec `alternatives`) → `sets` (ce que chaque série demande : fourchette `rep_min`-`rep_max`, en secondes pour un exercice chronométré ; `load_rule` same / percent / step et `load_value` donnent la charge par rapport à la série précédente). `progression_rule` : per_set (chaque série monte seule), all_sets (toutes ensemble) ou manual. `superset_group` : les slots d’un même groupe s’enchaînent en superset.",
+	"`programs` : les programmes d’entraînement. `days` → `cadence` (absente : jour sans fréquence attendue ; `kind` per_day ou per_week, `count` séances attendues par jour ou par semaine du lundi au dimanche, `min_gap_hours` délai minimal entre deux séances du jour) et `slots` (un exercice du jour, avec `alternatives`) → `sets` (ce que chaque série demande : fourchette `rep_min`-`rep_max`, en secondes pour un exercice chronométré ; `load_rule` same / percent / step et `load_value` donnent la charge par rapport à la série précédente). `progression_rule` : per_set (chaque série monte seule), all_sets (toutes ensemble) ou manual. `superset_group` : les slots d’un même groupe s’enchaînent en superset.",
 	"`sessions` : les séances faites, de la plus ancienne à la plus récente, avec `exercises` et leurs `sets`. `type` vaut warmup, working, drop, cheat, switch ou mini ; `side` left / right pour un exercice fait un côté à la fois ; `load_kg`, puis `reps` ou `duration_seconds` ; `target` est ce que l’application proposait pour la série (`reason` dit pourquoi).",
 ].join("\n");
 
@@ -171,6 +174,7 @@ function exportIndicators(indicators: Indicator[]) {
 			cadence: indicator.cadence,
 			lower_is_better: indicator.lower_is_better,
 			archived: indicator.archived_at !== null ? true : null,
+			pinned: indicator.pinned ? true : null,
 		}),
 	);
 }
@@ -188,6 +192,16 @@ function exportPrograms(
 			active: program.id === activeProgramId ? true : null,
 			days: inOrder(program.program_days).map((day) => ({
 				name: day.name,
+				// Only a day with an expected frequency or a delay has a cadence
+				...(day.cadence !== "free" || day.min_gap_hours !== null
+					? {
+							cadence: compact({
+								kind: day.cadence,
+								count: day.cadence_count,
+								min_gap_hours: day.min_gap_hours,
+							}),
+						}
+					: {}),
 				slots: inOrder(day.slots).map((slot) =>
 					compact({
 						movement: slot.movement?.name,
