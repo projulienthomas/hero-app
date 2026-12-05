@@ -16,6 +16,7 @@ const TOKENS = {
 	brand: "--color-accent",
 	accentForeground: "--color-accent-foreground",
 	destructive: "--color-danger",
+	success: "--color-success",
 } as const;
 
 export type ThemeColors = Record<keyof typeof TOKENS, string>;
@@ -57,5 +58,7 @@ export function useNavigationTheme(): Theme {
  * stays transparent on top of it; Android's sheet takes the overlay color.
  */
 export function sheetBackgroundStyle(colors: ThemeColors) {
-	return Platform.OS === "ios" ? undefined : { backgroundColor: colors.popover };
+	return Platform.OS === "ios"
+		? undefined
+		: { backgroundColor: colors.popover };
 }

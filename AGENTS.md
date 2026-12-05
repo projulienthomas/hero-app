@@ -9,9 +9,9 @@ Hero App is a strength training logbook that runs a user's program: it proposes 
 - [docs/PRODUCT.md](docs/PRODUCT.md): who it is for, principles, scope.
 - [docs/FLOWS.md](docs/FLOWS.md): user flows, today and v1 target.
 - [GLOSSARY.md](GLOSSARY.md): canonical terms. Use them in code, UI copy and docs; update the glossary when a term is decided.
-- [docs/adr/](docs/adr/): architecture decisions. [ADR-0001](docs/adr/0001-programs-as-data.md) is the data model, [ADR-0002](docs/adr/0002-session-in-progress-on-device.md) the guided session.
+- [docs/adr/](docs/adr/): architecture decisions. [ADR-0001](docs/adr/0001-programs-as-data.md) is the data model, [ADR-0002](docs/adr/0002-session-in-progress-on-device.md) the guided session, [ADR-0003](docs/adr/0003-journal-indicators.md) the journal and the export.
 
-The app is generic: never commit a third-party program, its texts, technique names, videos or transcripts (seeds, fixtures, docs or tests). A user's program is their private data.
+The app is generic: never commit a third-party program, its texts, technique names, videos or transcripts (seeds, fixtures, docs or tests). A user's program is their private data. The same goes for the journal: indicators are defined by each user; no precise protocol or medical content in code, seeds, tests or docs, only the few neutral models offered when creating an indicator.
 
 ## Project Structure
 
@@ -64,6 +64,7 @@ Local test account: `test@hero.local` / `hero-local-test`. The movement library 
 - Every schema change is a new file in `supabase/migrations/`; never edit an applied migration. `20261014180000_baseline.sql` is the pre-migration snapshot and is never replayed on prod.
 - After a migration, regenerate `apps/mobile/types/database.ts`.
 - Model ([ADR-0001](docs/adr/0001-programs-as-data.md)): `movements` (owner null = shared library, from free-exercise-db: `library_key`, muscles, instructions, category, `image_paths` in the public `movement-images` bucket, plus a 160 px WebP list thumbnail at `thumbs/<id>/0.webp`; French names and `aliases` from `scripts/movement-library-overrides.json`; `measure` reps or duration; `load_type` includes `none` for a movement done without a load; a user's own `unilateral` / `increment_kg` / `load_type` for a library movement live in `movement_settings`, applied app-side by `lib/movement-settings.ts`), `programs` → `program_days` → `slots` → `set_prescriptions` / `slot_alternatives`, `profiles.active_program_id` (a user can own several programs; a session runs the program of its day, active or not), `sessions` (→ program day, `label` kept) → `logged_exercises` (→ movement, slot) → `logged_sets` (kind, side, `completed_at`, `duration_seconds` for timed sets, and the target the app proposed: `target_weight`, `target_rep_min/max`, `target_reason`), `trophies` (by movement, + `trophy_definitions`), `feedbacks`. `default_exercise_types` is the movement list new users get.
+- Journal ([ADR-0003](docs/adr/0003-journal-indicators.md)): `indicators` (owned by a user: `kind` scale / number / yes_no / choice with `min_value`, `max_value`, `unit`, `choices`; `group_name`, `cadence` daily or weekly, `lower_is_better`, `position`, `archived_at`; name unique per user) → `indicator_entries` (one per indicator and `entry_date`: `value_number` for scale, number and yes / no as 1 / 0, `value_text` for a choice). `entry_date` is the user's local calendar day, sent as `yyyy-MM-dd`, never derived from a UTC timestamp; a weekly indicator is noted on its week's Monday. The app upserts on `(indicator_id, entry_date)` and deletes the row to clear a value; a trigger checks the value against its indicator.
 - RLS on every table: a user only sees and writes rows they own; library movements are readable by everyone.
 - Sign-up: the `on_auth_user_created` trigger calls `private.setup_user` (profile, default movements, an empty program). `ensure_profile()` repairs accounts created without it.
 - Writes that span several tables go through RPCs: `save_exercise` (returns new trophies; idempotent on the id the app passes), `create_program` (a program and its first day), `save_program_day` (a day's slots and alternatives) and `save_slot` (a slot's settings, superset partner and set prescriptions).
@@ -78,6 +79,8 @@ Local test account: `test@hero.local` / `hero-local-test`. The movement library 
 - `context/supabase-provider.tsx`: auth state, Apple/Google/email sign-in.
 - `lib/queries/`: every data access, as TanStack Query hooks (`queryKeys`, `unwrap` in `client.ts`).
 - `lib/queries/persist.ts`: the device copy of the queries the guided session needs offline (profile, session detail, programs, last performances), restored by `PersistQueryClientProvider` in `app/_layout.tsx`, cleared on sign-out. A new query the guided session reads offline must be added to `OFFLINE_QUERY_KEYS`.
+- `lib/journal/`: the journal's pure logic ([ADR-0003](docs/adr/0003-journal-indicators.md)): day keys and weeks (`dates.ts`), indicators, their neutral models and form validation (`indicators.ts`), value validation per kind (`values.ts`), averages and weekly counts (`aggregates.ts`), the CSV (`csv.ts`) and the JSON export (`export.ts`). Data access: `lib/queries/journal.ts` (entries are saved one by one, optimistically) and `lib/queries/export.ts` (paged reads). Screens: the `journal` tab, `indicators`, `indicator/[id]`, `journal-charts`, `export`. The journal is not kept on the device: it needs the server.
+- `lib/share-file.ts`: writes a text file to the cache (`expo-file-system`) and opens the share sheet on it (`expo-sharing`).
 - `lib/session/`: the guided session ([ADR-0002](docs/adr/0002-session-in-progress-on-device.md)): set queue (supersets, sides), rest timer from stored times, device draft and its storage, end-of-rest notification, and `useGuidedSession`. Screen: `app/(protected)/guided-session.tsx`.
 - `lib/color-scheme-preference.ts`, `lib/theme.ts`: light/dark/auto preference (`Uniwind.setTheme`), theme colors for non-className props (`useThemeColors`) and the navigation theme.
 - Styling: Uniwind (Tailwind v4) with HeroUI Native's semantic tokens (`background`, `foreground`, `surface`, `default`, `muted`, `accent` = brand teal, `danger`, `border`…), set in `global.css`. Never hardcode a color a token covers.
@@ -99,7 +102,7 @@ CI (`.github/workflows/ci.yml`) runs on every pull request: mobile typecheck, li
 - Movement library: `node scripts/audit-movement-library.js` (local) or `scripts/audit-movement-library-prod.sh` checks every library row against Storage (images and thumbnails served, decoded, right size; clean keys, names, aliases) and exits 1 on a problem. CI checks the French overrides against the pinned source (`import-movement-library.js --dry-run`).
 - Mongo → Supabase sync: `node --test scripts/sync-mongo-delta.test.js` (local Supabase + throwaway Mongo, see README).
 - Legacy API: Jest in `apps/api/test/`.
-- Mobile: `npm test` in `apps/mobile` runs the unit tests of the progression engine and the guided session modules (Node test runner; pure modules import each other with `.ts` extensions and no `@/` alias). Screens: verify on the iOS simulator against the local Supabase.
+- Mobile: `npm test` in `apps/mobile` runs the unit tests of the progression engine, the guided session modules and the journal (Node test runner; pure modules import each other with `.ts` extensions and no `@/` alias). Screens: verify on the iOS simulator against the local Supabase.
 
 ## Release
 

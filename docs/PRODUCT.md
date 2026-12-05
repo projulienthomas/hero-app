@@ -2,7 +2,9 @@
 
 Hero App is a strength training logbook that tells you what to lift today. You bring a program (written by you or by a coach), the app runs it session after session: it shows each set's target, logs what you actually did, and computes the next target from the program's progression rules.
 
-Words in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). User flows are in [FLOWS.md](FLOWS.md), the data model decision in [ADR-0001](adr/0001-programs-as-data.md).
+Beside the logbook, a **journal** lets the user note a few **indicators** of their own every day or every week and follow them over time, and everything they entered can be exported.
+
+Words in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). User flows are in [FLOWS.md](FLOWS.md), the data model decision in [ADR-0001](adr/0001-programs-as-data.md), the journal in [ADR-0003](adr/0003-journal-indicators.md).
 
 ## Who it is for
 
@@ -16,7 +18,7 @@ The app removes that bookkeeping. The lifter only lifts, types two numbers, and 
 2. **The app proposes, the lifter decides.** The **target** of each set is computed from the last **performance** and the **progression rule**. The lifter can always log something else; nothing is blocked.
 3. **Programs are data.** Any program the user can write on paper can be entered without a code change: number of days, set schemes, rep ranges, rest, supersets, finishers, choices and alternatives.
 4. **Progress is per movement.** History, records and trophies follow the **movement** (incline bench press), not the program slot it was done in.
-5. **Generic, no third-party content.** The app ships a neutral movement library. Coaches' programs, texts and technique names are never bundled; a user's program is private data on their account. An official template only comes from an agreement with its author, imported as data.
+5. **Generic, no third-party content.** The app ships a neutral movement library. Coaches' programs, texts and technique names are never bundled; a user's program is private data on their account. An official template only comes from an agreement with its author, imported as data. The journal follows the same rule: indicators are defined by each user, and the app only offers a few neutral models (pain, sleep, stress, energy), never a protocol or medical content.
 6. **Native and calm.** iOS-first, native controls (Expo UI) and HeroUI Native components, dark mode, no clutter mid-session.
 
 ## What exists today
@@ -42,6 +44,14 @@ Its limits are the reason for [ADR-0001](adr/0001-programs-as-data.md): session 
 - Neutral movement library with images (free-exercise-db, public domain).
 - Migration of existing accounts without losing history.
 
+### Journal and export
+
+- A **journal** of **indicators** the user defines: a bounded note, a number with a unit, yes / no, or a choice among a list, noted every day or every week, grouped and ordered as they wish. An indicator can be archived (history kept) or deleted.
+- Fast entry day by day, saved as each value is entered; weekly indicators are noted once for the week.
+- Charts per indicator over 6 weeks, 3 months or everything: the daily values, the average of the last 7 days against the 7 before with a trend colored by the indicator's direction, yes days per week, and how often each choice was picked. A day without a value is never a zero.
+- Export of the user's own data as files: a complete, self-describing JSON (indicators, journal, programs, sessions and their sets) that can be handed as is to a person or a language model, and the journal as a CSV for a spreadsheet.
+- The journal needs a connection in this step; it is not part of what the guided session keeps on the device.
+
 ### v2: body tracking
 
 - Daily body weight with a weekly average, measurements, progress photos.
@@ -56,7 +66,8 @@ Its limits are the reason for [ADR-0001](adr/0001-programs-as-data.md): session 
 ### Not planned
 
 - Meal plans, recipes, supplements.
-- Social feed, AI coach, cardio tracking.
+- Social feed, AI coach, cardio tracking. The export can be read by any assistant the user chooses; the app itself gives no advice and interprets nothing.
+- Medical content: the journal records what the user decides to note, it carries no protocol, diagnosis or recommendation.
 - Bundling any third-party program, text or video.
 
 ## Open questions

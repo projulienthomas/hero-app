@@ -3,7 +3,12 @@ import { Tabs } from "expo-router";
 import React from "react";
 
 import { useThemeColors } from "@/lib/theme";
-import { AlignJustifyIcon, HomeIcon, SettingsIcon } from "lucide-react-native";
+import {
+	AlignJustifyIcon,
+	HomeIcon,
+	NotebookPen,
+	SettingsIcon,
+} from "lucide-react-native";
 
 export default function TabsLayout() {
 	const themeColors = useThemeColors();
@@ -42,6 +47,15 @@ export default function TabsLayout() {
 					title: "Séances",
 					tabBarIcon: ({ color }) => (
 						<AlignJustifyIcon strokeWidth={1.7} size={26} color={color} />
+					),
+				}}
+			/>
+			<Tabs.Screen
+				name="journal"
+				options={{
+					title: "Journal",
+					tabBarIcon: ({ color }) => (
+						<NotebookPen strokeWidth={1.7} size={26} color={color} />
 					),
 				}}
 			/>

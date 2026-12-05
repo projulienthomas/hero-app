@@ -1,0 +1,298 @@
+// The complete export of a user's data as one JSON object, written to be handed as is to a person or
+// a language model: readable keys, names instead of internal ids, and a `description` first that
+// explains the structure. Built from the rows read by lib/queries/export.ts. Pure, unit-tested with
+// `npm test`.
+import { dayKeyOf } from "./dates.ts";
+import { byPosition, type Indicator } from "./indicators.ts";
+import { exportValue, type Entry } from "./values.ts";
+
+type Named = { name: string } | null;
+
+export type ExportProgram = {
+	id: string;
+	name: string;
+	program_days: {
+		name: string;
+		position: number;
+		slots: {
+			position: number;
+			is_key_lift: boolean;
+			superset_group: number | null;
+			progression_rule: string;
+			rest_seconds: number | null;
+			rest_per_side: boolean;
+			tempo: string | null;
+			note: string | null;
+			finisher_kind: string | null;
+			finisher_count: number | null;
+			finisher_load_step: number | null;
+			finisher_rest_seconds: number | null;
+			movement: Named;
+			finisher_movement: Named;
+			alternatives: {
+				position: number;
+				reason: string | null;
+				movement: Named;
+			}[];
+			set_prescriptions: {
+				position: number;
+				rep_min: number | null;
+				rep_max: number | null;
+				load_rule: string;
+				load_value: number | null;
+				rest_seconds: number | null;
+				label: string | null;
+			}[];
+		}[];
+	}[];
+};
+
+export type ExportSession = {
+	date_session: string;
+	label: string | null;
+	body_weight: number | null;
+	comment: string | null;
+	is_done: boolean;
+	program_day: { name: string; program: Named } | null;
+	logged_exercises: {
+		created_at: string;
+		comment: string | null;
+		movement: Named;
+		logged_sets: {
+			set_order: number;
+			kind: string;
+			side: string | null;
+			weight: number;
+			reps: number;
+			duration_seconds: number | null;
+			target_weight: number | null;
+			target_rep_min: number | null;
+			target_rep_max: number | null;
+			target_reason: string | null;
+		}[];
+	}[];
+};
+
+export type ExportInput = {
+	/** When the export is made */
+	exportedAt: Date;
+	indicators: Indicator[];
+	entries: Entry[];
+	programs: ExportProgram[];
+	activeProgramId: string | null;
+	sessions: ExportSession[];
+};
+
+const DESCRIPTION = [
+	"Export complet des données d’un utilisateur de Hero App (carnet de musculation et journal quotidien).",
+	"Les clés absentes n’ont pas de valeur. Les dates sont des jours civils locaux (AAAA-MM-JJ) ; les charges sont en kilos, les repos et durées en secondes.",
+	"`indicators` : ce que l’utilisateur note dans son journal. `type` vaut scale (note entière de `min` à `max`), number (nombre libre, avec `unit`), yes_no (true / false) ou choice (une valeur parmi `choices`). `cadence` vaut daily ou weekly ; un indicateur weekly est noté une fois par semaine, à la date du lundi. `lower_is_better` dit dans quel sens une évolution est une amélioration ; absent, aucun sens n’est meilleur. `archived` : l’indicateur n’est plus saisi, son historique reste.",
+	"`journal` : un élément par jour ayant au moins une valeur, du plus ancien au plus récent ; `values` associe le nom de chaque indicateur à sa valeur ce jour-là. Un jour ou un indicateur absent signifie « non renseigné », pas zéro.",
+	"`programs` : les programmes d’entraînement. `days` → `slots` (un exercice du jour, avec `alternatives`) → `sets` (ce que chaque série demande : fourchette `rep_min`-`rep_max`, en secondes pour un exercice chronométré ; `load_rule` same / percent / step et `load_value` donnent la charge par rapport à la série précédente). `progression_rule` : per_set (chaque série monte seule), all_sets (toutes ensemble) ou manual. `superset_group` : les slots d’un même groupe s’enchaînent en superset.",
+	"`sessions` : les séances faites, de la plus ancienne à la plus récente, avec `exercises` et leurs `sets`. `type` vaut warmup, working, drop, cheat, switch ou mini ; `side` left / right pour un exercice fait un côté à la fois ; `load_kg`, puis `reps` ou `duration_seconds` ; `target` est ce que l’application proposait pour la série (`reason` dit pourquoi).",
+].join("\n");
+
+// Drops the keys that hold nothing, so the file stays short and a missing key always means "no value"
+function compact<T extends Record<string, unknown>>(row: T): Partial<T> {
+	return Object.fromEntries(
+		Object.entries(row).filter(
+			([, value]) =>
+				value !== null &&
+				value !== undefined &&
+				value !== "" &&
+				!(Array.isArray(value) && value.length === 0),
+		),
+	) as Partial<T>;
+}
+
+/**
+ * The name each indicator is exported under. Names are unique per user in the database; should two
+ * ever collide, the later ones get a number so no value is lost.
+ */
+export function exportNames(
+	indicators: Pick<Indicator, "id" | "name" | "position">[],
+): Map<string, string> {
+	const names = new Map<string, string>();
+	const used = new Set<string>();
+	for (const indicator of [...indicators].sort(byPosition)) {
+		let name = indicator.name.trim();
+		for (let n = 2; used.has(name.toLowerCase()); n += 1) {
+			name = `${indicator.name.trim()} (${n})`;
+		}
+		used.add(name.toLowerCase());
+		names.set(indicator.id, name);
+	}
+	return names;
+}
+
+/** The journal by day, oldest first: each day's values under the indicators' names */
+export function journalByDay(indicators: Indicator[], entries: Entry[]) {
+	const names = exportNames(indicators);
+	const byId = new Map(
+		indicators.map((indicator) => [indicator.id, indicator]),
+	);
+	const order = new Map(
+		[...indicators].sort(byPosition).map((indicator, i) => [indicator.id, i]),
+	);
+	const days = new Map<string, Entry[]>();
+	for (const entry of entries) {
+		if (!byId.has(entry.indicator_id)) continue;
+		const day = days.get(entry.entry_date) ?? [];
+		day.push(entry);
+		days.set(entry.entry_date, day);
+	}
+	return [...days.keys()].sort().map((date) => ({
+		date,
+		values: Object.fromEntries(
+			(days.get(date) as Entry[])
+				.sort(
+					(a, b) =>
+						(order.get(a.indicator_id) ?? 0) - (order.get(b.indicator_id) ?? 0),
+				)
+				.map((entry) => [
+					names.get(entry.indicator_id) as string,
+					exportValue(byId.get(entry.indicator_id) as Indicator, entry),
+				]),
+		),
+	}));
+}
+
+function exportIndicators(indicators: Indicator[]) {
+	const names = exportNames(indicators);
+	return [...indicators].sort(byPosition).map((indicator) =>
+		compact({
+			name: names.get(indicator.id),
+			type: indicator.kind,
+			min: indicator.min_value,
+			max: indicator.max_value,
+			unit: indicator.unit,
+			choices: indicator.choices,
+			group: indicator.group_name,
+			cadence: indicator.cadence,
+			lower_is_better: indicator.lower_is_better,
+			archived: indicator.archived_at !== null ? true : null,
+		}),
+	);
+}
+
+const inOrder = <T extends { position: number }>(rows: T[]) =>
+	[...rows].sort((a, b) => a.position - b.position);
+
+function exportPrograms(
+	programs: ExportProgram[],
+	activeProgramId: string | null,
+) {
+	return programs.map((program) =>
+		compact({
+			name: program.name,
+			active: program.id === activeProgramId ? true : null,
+			days: inOrder(program.program_days).map((day) => ({
+				name: day.name,
+				slots: inOrder(day.slots).map((slot) =>
+					compact({
+						movement: slot.movement?.name,
+						key_lift: slot.is_key_lift ? true : null,
+						superset_group: slot.superset_group,
+						progression_rule: slot.progression_rule,
+						rest_seconds: slot.rest_seconds,
+						rest_per_side: slot.rest_per_side ? true : null,
+						tempo: slot.tempo,
+						note: slot.note,
+						finisher: slot.finisher_kind
+							? compact({
+									type: slot.finisher_kind,
+									count: slot.finisher_count,
+									load_step_kg: slot.finisher_load_step,
+									rest_seconds: slot.finisher_rest_seconds,
+									movement: slot.finisher_movement?.name,
+								})
+							: null,
+						alternatives: inOrder(slot.alternatives).map((alternative) =>
+							compact({
+								movement: alternative.movement?.name,
+								reason: alternative.reason,
+							}),
+						),
+						sets: inOrder(slot.set_prescriptions).map((set) =>
+							compact({
+								rep_min: set.rep_min,
+								rep_max: set.rep_max,
+								// 'none': the set has no load relative to the previous one
+								load_rule: set.load_rule === "none" ? null : set.load_rule,
+								load_value: set.load_value,
+								rest_seconds: set.rest_seconds,
+								label: set.label,
+							}),
+						),
+					}),
+				),
+			})),
+		}),
+	);
+}
+
+function exportSessions(sessions: ExportSession[]) {
+	return [...sessions]
+		.sort((a, b) => a.date_session.localeCompare(b.date_session))
+		.map((session) =>
+			compact({
+				// The local day the session was done on
+				date: dayKeyOf(new Date(session.date_session)),
+				label: session.label,
+				program: session.program_day?.program?.name,
+				program_day: session.program_day?.name,
+				body_weight_kg: session.body_weight || null,
+				comment: session.comment,
+				done: session.is_done,
+				exercises: [...session.logged_exercises]
+					.sort((a, b) => a.created_at.localeCompare(b.created_at))
+					.map((exercise) =>
+						compact({
+							movement: exercise.movement?.name,
+							comment: exercise.comment,
+							sets: [...exercise.logged_sets]
+								.sort((a, b) => a.set_order - b.set_order)
+								.map((set) => {
+									const timed = set.duration_seconds !== null;
+									const hasTarget =
+										set.target_weight !== null ||
+										set.target_rep_min !== null ||
+										set.target_rep_max !== null;
+									return compact({
+										type: set.kind,
+										side: set.side,
+										load_kg: set.weight,
+										reps: timed ? null : set.reps,
+										duration_seconds: set.duration_seconds,
+										target: hasTarget
+											? compact({
+													load_kg: set.target_weight,
+													rep_min: set.target_rep_min,
+													rep_max: set.target_rep_max,
+													reason: set.target_reason,
+												})
+											: null,
+									});
+								}),
+						}),
+					),
+			}),
+		);
+}
+
+/** The whole export, `description` first */
+export function buildExport(input: ExportInput) {
+	return {
+		description: DESCRIPTION,
+		exported_at: input.exportedAt.toISOString(),
+		indicators: exportIndicators(input.indicators),
+		journal: journalByDay(input.indicators, input.entries),
+		programs: exportPrograms(input.programs, input.activeProgramId),
+		sessions: exportSessions(input.sessions),
+	};
+}
+
+/** "hero-app-donnees-2026-12-05.json" or "hero-app-journal-2026-12-05.csv" */
+export function exportFileName(day: string, kind: "donnees" | "journal") {
+	return `hero-app-${kind}-${day}.${kind === "journal" ? "csv" : "json"}`;
+}

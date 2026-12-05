@@ -1,6 +1,6 @@
 # Hero App
 
-A strength training logbook that runs a user's program: it proposes each set's target, records what was lifted, and computes the next target. Terms in English are canonical; the French words lifters use are listed under _Avoid_ when they name the same thing.
+A strength training logbook that runs a user's program: it proposes each set's target, records what was lifted, and computes the next target. Beside it, a journal follows what the user chooses to note day after day. Terms in English are canonical; the French words lifters use are listed under _Avoid_ when they name the same thing.
 
 ## Movements
 
@@ -180,3 +180,17 @@ The lifter's weight, measured in the morning; it scales trophies and body-weight
 **Trophy**:
 A level reached on a key lift movement, defined as repetitions at a multiple of body weight.
 _Avoid_: achievement, badge
+
+## Journal
+
+**Journal**:
+The daily record of the user's indicators, entered day by day and read as charts. It is separate from sessions: a day of the journal needs no training. UI: "Journal".
+_Avoid_: diary, log, tracker, suivi
+
+**Indicator**:
+Something a user chooses to note regularly, defined by them: a name, a kind (a bounded whole note, a free number with a unit, yes / no, or one choice among a list), and whether it is noted every day or every week. An archived indicator is no longer entered but keeps its history. The kind named `choice` in the data model is unrelated to a slot's **choice**. UI: "Indicateur".
+_Avoid_: metric, question, symptom, tracker
+
+**Entry**:
+The value of one indicator on one calendar day, the user's local day. There is at most one per indicator and day; a weekly indicator has its entry on the Monday of the week.
+_Avoid_: log, record, measurement, answer
