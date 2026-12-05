@@ -218,6 +218,26 @@ export default function ProtectedLayout() {
 					}}
 				/>
 				<Stack.Screen
+					name="import"
+					options={{
+						presentation: "card",
+						headerShown: true,
+						headerTitle: "Importer un parcours",
+						headerBackTitle: "Settings",
+						headerShadowVisible: true,
+					}}
+				/>
+				<Stack.Screen
+					name="import-journal"
+					options={{
+						presentation: "card",
+						headerShown: true,
+						headerTitle: "Importer un journal",
+						headerBackTitle: "Settings",
+						headerShadowVisible: true,
+					}}
+				/>
+				<Stack.Screen
 					name="credits"
 					options={{
 						presentation: "card",

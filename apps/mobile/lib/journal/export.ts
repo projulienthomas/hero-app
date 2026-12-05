@@ -1,7 +1,15 @@
 // The complete export of a user's data as one JSON object, written to be handed as is to a person or
 // a language model: readable keys, names instead of internal ids, and a `description` first that
-// explains the structure. Built from the rows read by lib/queries/export.ts. Pure, unit-tested with
-// `npm test`.
+// explains the structure. Its indicators, movements, programs and pathways use the keys of the import
+// file (docs/IMPORT.md): an export reads back into an account. Built from the rows read by
+// lib/queries/export.ts. Pure, unit-tested with `npm test`.
+import { EXPORT_FORMAT, FORMAT_VERSION } from "../pathway/import.ts";
+import {
+	exportMovements,
+	exportPathways,
+	type MovementForExport,
+	type PathwayForExport,
+} from "../pathway/transfer.ts";
 import { dayKeyOf } from "./dates.ts";
 import { byPosition, type Indicator } from "./indicators.ts";
 import { exportValue, type Entry } from "./values.ts";
@@ -12,6 +20,7 @@ export type ExportProgram = {
 	id: string;
 	name: string;
 	program_days: {
+		id: string;
 		name: string;
 		position: number;
 		cadence: "free" | "per_day" | "per_week";
@@ -84,6 +93,9 @@ export type ExportInput = {
 	programs: ExportProgram[];
 	activeProgramId: string | null;
 	sessions: ExportSession[];
+	/** The user's own movements (not the library) */
+	movements: MovementForExport[];
+	pathways: PathwayForExport[];
 };
 
 const DESCRIPTION = [
@@ -91,7 +103,10 @@ const DESCRIPTION = [
 	"Les clés absentes n’ont pas de valeur. Les dates sont des jours civils locaux (AAAA-MM-JJ) ; les charges sont en kilos, les repos et durées en secondes.",
 	"`indicators` : ce que l’utilisateur note dans son journal. `type` vaut scale (note entière de `min` à `max`), number (nombre libre, avec `unit`), yes_no (true / false) ou choice (une valeur parmi `choices`). `cadence` vaut daily ou weekly ; un indicateur weekly est noté une fois par semaine, à la date du lundi. `lower_is_better` dit dans quel sens une évolution est une amélioration ; absent, aucun sens n’est meilleur. `archived` : l’indicateur n’est plus saisi, son historique reste. `pinned` : l’indicateur est affiché sur l’accueil.",
 	"`journal` : un élément par jour ayant au moins une valeur, du plus ancien au plus récent ; `values` associe le nom de chaque indicateur à sa valeur ce jour-là. Un jour ou un indicateur absent signifie « non renseigné », pas zéro.",
+	"`format` et `version` identifient le fichier : il se réimporte dans l’application (Réglages, Importer un parcours), qui lit `indicators`, `movements`, `programs` et `pathways` et laisse de côté `journal` et `sessions`.",
+	"`movements` : les mouvements créés par l’utilisateur (la bibliothèque partagée n’y est pas). `measure` vaut reps (répétitions) ou duration (secondes) ; `load_type` external (charge ajoutée), bodyweight_plus (poids du corps plus une charge), assisted (poids du corps avec assistance) ou none (sans charge) ; `unilateral` : fait un côté à la fois ; `increment_kg` : le pas de charge.",
 	"`programs` : les programmes d’entraînement. `days` → `cadence` (absente : jour sans fréquence attendue ; `kind` per_day ou per_week, `count` séances attendues par jour ou par semaine du lundi au dimanche, `min_gap_hours` délai minimal entre deux séances du jour) et `slots` (un exercice du jour, avec `alternatives`) → `sets` (ce que chaque série demande : fourchette `rep_min`-`rep_max`, en secondes pour un exercice chronométré ; `load_rule` same / percent / step et `load_value` donnent la charge par rapport à la série précédente). `progression_rule` : per_set (chaque série monte seule), all_sets (toutes ensemble) ou manual. `superset_group` : les slots d’un même groupe s’enchaînent en superset.",
+	"`pathways` : les parcours en étapes que l’utilisateur a écrits ou importés, du principal aux pistes. `baseline` : la période de référence (`from`, `to`). `stages` : les étapes dans l’ordre, avec `expected_days` (durée indicative, jamais lue pour décider), `note`, `days` (les jours de programme à faire pendant l’étape, par `program` et `day`), `criteria` (pour passer à la suite) et `watch` (points de vigilance de l’étape) ; `watch` au niveau du parcours vaut pour toutes ses étapes. Un critère a un `kind` : indicator (`indicator` lu sur les `window_days` derniers jours avec `aggregate` average, sum, min, max ou matching_days, comparé par `comparator` lte (≤) ou gte (≥) à `threshold` ; `reference` baseline compare la moyenne à celle de la période de référence ; matching_days compte les jours qui satisfont le seuil, entre `count_min` et `count_max` ; `min_entries` valeurs au moins pour conclure), sessions (`measure` sessions, active_days ou adherence en pourcentage, pour un jour `day` ou ceux de l’étape, `count_min` ou `threshold`, sur `window_days` jours ou depuis le début de l’étape), min_days (`count_min` jours dans l’étape au moins) ou manual (une phrase `label` que l’utilisateur confirme lui-même, `confirmed_on`). Un élément `kind` group demande au moins `min_met` de ses `criteria`. Un point de vigilance a une `action` : alert (alerte) ou retreat (proposer de revenir à l’étape précédente), et son message dans `label`. `history` : les passages confirmés, dans l’ordre, avec `kind` start, advance, retreat, jump ou finish, l’étape atteinte (`stage`) et le jour (`effective_on`). L’application applique ces règles telles qu’elles sont écrites et ne donne aucun avis.",
 	"`sessions` : les séances faites, de la plus ancienne à la plus récente, avec `exercises` et leurs `sets`. `type` vaut warmup, working, drop, cheat, switch ou mini ; `side` left / right pour un exercice fait un côté à la fois ; `load_kg`, puis `reps` ou `duration_seconds` ; `target` est ce que l’application proposait pour la série (`reason` dit pourquoi).",
 ].join("\n");
 
@@ -296,12 +311,26 @@ function exportSessions(sessions: ExportSession[]) {
 
 /** The whole export, `description` first */
 export function buildExport(input: ExportInput) {
+	const days = new Map(
+		input.programs.flatMap((program) =>
+			program.program_days.map(
+				(day) => [day.id, { program: program.name, day: day.name }] as const,
+			),
+		),
+	);
 	return {
 		description: DESCRIPTION,
+		format: EXPORT_FORMAT,
+		version: FORMAT_VERSION,
 		exported_at: input.exportedAt.toISOString(),
 		indicators: exportIndicators(input.indicators),
 		journal: journalByDay(input.indicators, input.entries),
+		movements: exportMovements(input.movements),
 		programs: exportPrograms(input.programs, input.activeProgramId),
+		pathways: exportPathways(input.pathways, {
+			indicators: exportNames(input.indicators),
+			days,
+		}),
 		sessions: exportSessions(input.sessions),
 	};
 }

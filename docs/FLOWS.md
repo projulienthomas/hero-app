@@ -78,6 +78,30 @@ flowchart TD
 - The day-by-day view gives the stage of each pathway on the chosen day and marks the days a stage changed.
 - Deleting the current stage is refused: change stage first.
 
+### Export and import
+
+```mermaid
+flowchart TD
+  settings[Settings] --> export["export<br/>JSON (everything) · CSV (journal)"]
+  export --> share[Share sheet: Files, mail, another app]
+  settings --> importJson["import<br/>Importer un parcours"]
+  settings --> importCsv["import-journal<br/>Importer un journal"]
+  importJson --> source{"File picker or pasted text"}
+  importCsv --> source
+  source -- JSON --> check["Shape checked<br/>errors with their path"]
+  check --> plan["Names resolved against the account<br/>plan: to create, already there, warnings"]
+  plan -- "nothing new" --> upToDate["Rien à importer"]
+  plan --> run["Importer: steps written one by one, progress"]
+  run --> pathways[Voir mes parcours]
+  source -- CSV --> columns["One card per column:<br/>an indicator, Créer un indicateur, Ignorer"]
+  columns --> preview["Values to write, already noted, kept,<br/>refused with line and reason"]
+  preview --> write["Importer: batches of 500 upserts"] --> journal[Ouvrir le journal]
+```
+
+- The JSON import reads the file format of [IMPORT.md](IMPORT.md), or the app's complete export. Names already in the account are reused; importing the same file again writes nothing. A run cut short is completed by importing the same file again.
+- The CSV import never clears a value; a value noted differently is kept unless "Remplacer" is chosen.
+- Choosing a file needs a build with `expo-document-picker`; pasting the text works in every build.
+
 ## v1 target
 
 ### Set up a program

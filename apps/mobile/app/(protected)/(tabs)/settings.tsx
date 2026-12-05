@@ -2,10 +2,12 @@ import {
 	Activity,
 	BarChart3,
 	FileDown,
+	FileUp,
 	Info,
 	LogOut,
 	LucidePencilRuler,
 	Route,
+	Sheet,
 	Star,
 	Timer,
 	Trophy,
@@ -161,6 +163,30 @@ export default function Settings() {
 						<View className="flex flex-col items-center gap-1">
 							<FileDown size={32} strokeWidth={1.1} color={iconColor} />
 							<Text>Exporter mes données</Text>
+						</View>
+					</Pressable>
+				</View>
+
+				<View className="w-1/2 pl-1 pb-2">
+					<Pressable
+						onPress={() => router.push("/(protected)/import")}
+						className="h-32 rounded-md border flex items-center justify-center border-border bg-background"
+					>
+						<View className="flex flex-col items-center gap-1">
+							<FileUp size={32} strokeWidth={1.1} color={iconColor} />
+							<Text>Importer un parcours</Text>
+						</View>
+					</Pressable>
+				</View>
+
+				<View className="w-1/2 pr-1 pb-2">
+					<Pressable
+						onPress={() => router.push("/(protected)/import-journal")}
+						className="h-32 rounded-md border flex items-center justify-center border-border bg-background"
+					>
+						<View className="flex flex-col items-center gap-1">
+							<Sheet size={32} strokeWidth={1.1} color={iconColor} />
+							<Text>Importer un journal</Text>
 						</View>
 					</Pressable>
 				</View>

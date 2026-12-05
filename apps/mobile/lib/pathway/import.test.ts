@@ -1,0 +1,883 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import type { Indicator } from "../journal/indicators.ts";
+import type { CriterionDraft, PathwayDocument } from "./document.ts";
+import {
+	checkImport,
+	errorText,
+	formatPath,
+	parseImport,
+	type ImportDocument,
+} from "./import.ts";
+import {
+	planImport,
+	type ExistingPathway,
+	type ImportContext,
+	type ImportStep,
+	type PlanResult,
+} from "./import-plan.ts";
+import type { Criterion } from "./model.ts";
+import { exportPathways, type PathwayForExport } from "./transfer.ts";
+
+// The neutral example of the documentation: it must stay a valid file
+const EXAMPLE = readFileSync(
+	new URL("../../../../docs/import-example.json", import.meta.url),
+	"utf8",
+);
+
+const TODAY = "2026-12-05";
+const NOW = "2026-12-05T10:00:00.000Z";
+
+function ids() {
+	let n = 0;
+	return () => `id-${(n += 1)}`;
+}
+
+function emptyContext(): ImportContext {
+	return {
+		userId: "user-1",
+		indicators: [],
+		movements: [
+			{
+				id: "lib-1",
+				name: "Mouvement de bibliothèque",
+				aliases: ["Alias 1"],
+				owner_id: null,
+			},
+			{
+				id: "own-1",
+				name: "Mouvement de bibliothèque",
+				aliases: [],
+				owner_id: "user-1",
+			},
+			{
+				id: "lib-2",
+				name: "Autre mouvement",
+				aliases: ["Alias 2"],
+				owner_id: null,
+			},
+		],
+		programs: [],
+		pathways: [],
+	};
+}
+
+function parsed(text: string): ImportDocument {
+	const result = parseImport(text);
+	if (!result.ok) assert.fail(result.errors.map(errorText).join("\n"));
+	return result.document;
+}
+
+function planned(result: PlanResult) {
+	if (!result.ok) assert.fail(result.errors.map(errorText).join("\n"));
+	return result;
+}
+
+// A small stand-in for the database: applies the steps of a plan to a context, as the writes would
+function apply(ctx: ImportContext, steps: ImportStep[]): ImportContext {
+	const next: ImportContext = structuredClone(ctx);
+	for (const step of steps) {
+		switch (step.kind) {
+			case "indicator":
+				next.indicators.push({ ...step.row } as Indicator);
+				break;
+			case "movement":
+				next.movements.push({
+					id: step.row.id,
+					name: step.row.name,
+					aliases: [],
+					owner_id: step.row.owner_id,
+				});
+				break;
+			case "program":
+				next.programs.push({
+					id: step.row.id,
+					name: step.row.name,
+					created_at: `2026-12-05T10:00:0${next.programs.length}Z`,
+					program_days: [],
+				});
+				break;
+			case "day": {
+				const program = next.programs.find((p) => p.id === step.row.program_id);
+				program?.program_days.push({ ...step.row, slots: [{ count: 0 }] });
+				break;
+			}
+			case "cadence":
+				for (const program of next.programs) {
+					for (const day of program.program_days) {
+						if (day.id === step.dayId) {
+							day.cadence = step.cadence;
+							day.cadence_count = step.cadence_count;
+							day.min_gap_hours = step.min_gap_hours;
+						}
+					}
+				}
+				break;
+			case "slots":
+				for (const program of next.programs) {
+					for (const day of program.program_days) {
+						if (day.id === step.dayId)
+							day.slots = [{ count: step.slots.length }];
+					}
+				}
+				break;
+			case "pathway": {
+				const saved = savedPathway(step.id, step.document, next.pathways);
+				const confirmed = new Map(
+					step.confirmations.map((c) => [c.criterionId, c.confirmedOn]),
+				);
+				for (const criterion of saved.criteria) {
+					criterion.confirmed_on =
+						confirmed.get(criterion.id) ?? criterion.confirmed_on;
+				}
+				next.pathways = [
+					...next.pathways.filter((p) => p.id !== step.id),
+					saved,
+				];
+				break;
+			}
+			case "history": {
+				const pathway = next.pathways.find((p) => p.id === step.pathwayId);
+				const stages = pathway?.stages ?? [];
+				for (const [i, transition] of step.transitions.entries()) {
+					pathway?.transitions.push({
+						...transition,
+						id: `${step.pathwayId}-t${i}`,
+						to_stage_name:
+							stages.find((s) => s.id === transition.to_stage_id)?.name ?? null,
+						created_at: `2026-12-05T10:00:${String(i).padStart(2, "0")}Z`,
+					});
+				}
+				break;
+			}
+		}
+	}
+	return next;
+}
+
+type FakePathway = ExistingPathway & PathwayForExport;
+
+// What save_pathway leaves in the tables for a document: positions by order, criteria with their stage
+function savedPathway(
+	id: string,
+	document: PathwayDocument,
+	pathways: ExistingPathway[],
+): FakePathway {
+	const before = pathways.find((p) => p.id === id) as FakePathway | undefined;
+	const row = (
+		c: CriterionDraft,
+		stageId: string | null,
+		position: number,
+	): Criterion => ({
+		...c,
+		stage_id: stageId,
+		position,
+		// save_pathway keeps a confirmation only for the same manual criterion with the same words
+		confirmed_on:
+			before?.criteria.find(
+				(old) =>
+					old.id === c.id && old.kind === "manual" && old.label === c.label,
+			)?.confirmed_on ?? null,
+	});
+	return {
+		id,
+		name: document.name,
+		note: document.note,
+		position: before?.position ?? pathways.length,
+		archived_at: null,
+		baseline_from: document.baseline_from,
+		baseline_to: document.baseline_to,
+		stages: document.stages.map((stage, i) => ({
+			id: stage.id,
+			position: i + 1,
+			name: stage.name,
+			expected_days: stage.expected_days,
+			note: stage.note,
+			day_ids: [...stage.program_day_ids].reverse(),
+		})),
+		groups: document.stages.flatMap((stage) =>
+			stage.groups.map((group, i) => ({
+				...group,
+				stage_id: stage.id,
+				position: i + 1,
+			})),
+		),
+		criteria: [
+			...document.stages.flatMap((stage) =>
+				stage.criteria.map((c, i) => row(c, stage.id, i + 1)),
+			),
+			...document.watch.map((c, i) => row(c, null, i + 1)),
+		],
+		transitions: before?.transitions ?? [],
+	} as FakePathway;
+}
+
+// Paths and messages ------------------------------------------------------------------------------
+
+test("a path reads as in the file", () => {
+	assert.equal(
+		formatPath(["pathways", 0, "stages", 2, "criteria", 1]),
+		"pathways[0].stages[2].criteria[1]",
+	);
+	assert.equal(formatPath([]), "");
+	assert.equal(
+		errorText({ path: "", message: "Fichier vide." }),
+		"Fichier vide.",
+	);
+	assert.equal(
+		errorText({ path: "indicators[0]", message: "valeur obligatoire" }),
+		"indicators[0] : valeur obligatoire",
+	);
+});
+
+test("the example of the documentation is a valid file", () => {
+	const doc = parsed(EXAMPLE);
+	assert.equal(doc.pathways?.length, 2);
+	assert.equal(doc.indicators?.length, 5);
+});
+
+test("a text that is not JSON says so", () => {
+	const result = parseImport("{ pas du json");
+	assert.equal(result.ok, false);
+	if (!result.ok) {
+		assert.equal(result.errors[0].path, "");
+		assert.match(
+			result.errors[0].message,
+			/^Le texte n’est pas un JSON valide/,
+		);
+	}
+});
+
+test("shape errors carry their path, in French", () => {
+	const doc = JSON.parse(EXAMPLE);
+	doc.version = 2;
+	doc.pathways[0].stages[0].criteria[0].window_days = 0;
+	doc.pathways[0].stages[1].criteria[0].min_met = 4;
+	doc.pathways[0].stages[2].criteria[0].kind = "autre";
+	doc.pathways[0].stages[0].extra = true;
+	// Checked once the pathway's own fields are right: on the second pathway
+	doc.pathways[1].history = [
+		{ kind: "start", stage: "Étape 1", effective_on: "2026-10-10" },
+		{ kind: "advance", stage: "Étape 2", effective_on: "2026-10-01" },
+	];
+	doc.indicators[1].type = "texte";
+	doc.programs[0].days[0].cadence.count = 20;
+	delete doc.movements[0].name;
+	doc.pathways[1].stages[1].name = "étape 1 ";
+	const result = checkImport(doc);
+	assert.equal(result.ok, false);
+	if (result.ok) return;
+	const lines = result.errors.map(errorText).sort();
+	assert.deepEqual(lines, [
+		"indicators[1].type : valeur « texte » inconnue ; valeurs permises : scale, number, yes_no, choice",
+		"movements[0].name : valeur obligatoire",
+		"pathways[0].stages[0] : clé inconnue : « extra »",
+		"pathways[0].stages[0].criteria[0].window_days : doit être supérieur ou égal à 1",
+		"pathways[0].stages[1].criteria[0].min_met : le groupe demande 4 critères remplis mais n’en contient que 3",
+		"pathways[0].stages[2].criteria[0].kind : « kind » doit valoir indicator, sessions, min_days, manual, group",
+		"pathways[1].history[1].effective_on : les passages sont dans l’ordre où ils ont eu lieu : ce jour précède le passage d’avant",
+		"pathways[1].stages[1].name : L’étape « étape 1 » apparaît deux fois",
+		"programs[0].days[0].cadence.count : « count » va de 1 à 12 séances par jour",
+		"version : doit valoir 1",
+	]);
+});
+
+test("an indicator is checked as the form checks it", () => {
+	const result = checkImport({
+		format: "hero-app.pathway",
+		version: 1,
+		indicators: [
+			{ name: "Indicateur A", type: "scale", min: 0, max: 30 },
+			{ name: "Indicateur B", type: "choice", choices: ["Seul"] },
+		],
+	});
+	assert.equal(result.ok, false);
+	if (!result.ok) {
+		assert.deepEqual(result.errors.map(errorText), [
+			"indicators[0] : Une note couvre au plus 21 valeurs. Pour une plage plus large, choisis « Nombre ».",
+			"indicators[1] : Propose au moins deux choix.",
+		]);
+	}
+});
+
+test("a watch rule needs its action, a duration cannot be one", () => {
+	const result = checkImport({
+		format: "hero-app.pathway",
+		version: 1,
+		pathways: [
+			{
+				name: "Parcours exemple",
+				stages: [
+					{
+						name: "Étape 1",
+						watch: [
+							{ kind: "manual", label: "Phrase." },
+							{ kind: "min_days", count_min: 3, action: "alert" },
+						],
+					},
+				],
+			},
+		],
+	});
+	assert.equal(result.ok, false);
+	if (!result.ok) {
+		assert.deepEqual(result.errors.map(errorText), [
+			"pathways[0].stages[0].watch[0].action : valeur obligatoire",
+			"pathways[0].stages[0].watch[1].kind : « kind » doit valoir indicator, sessions, manual",
+		]);
+	}
+});
+
+// Planning ----------------------------------------------------------------------------------------
+
+test("an empty account gets everything, in order, with the names resolved", () => {
+	const plan = planned(
+		planImport(parsed(EXAMPLE), emptyContext(), {
+			today: TODAY,
+			now: NOW,
+			newId: ids(),
+		}),
+	);
+	assert.deepEqual(
+		plan.steps.map((step) => step.kind),
+		[
+			"indicator",
+			"indicator",
+			"indicator",
+			"indicator",
+			"indicator",
+			"movement",
+			"movement",
+			"movement",
+			"program",
+			"day",
+			"slots",
+			"day",
+			"slots",
+			"day",
+			"pathway",
+			"history",
+			"pathway",
+		],
+	);
+	assert.deepEqual(plan.summary, {
+		indicators: {
+			created: [
+				"Indicateur A",
+				"Indicateur B",
+				"Indicateur C",
+				"Indicateur D",
+				"Indicateur E",
+			],
+			existing: [],
+		},
+		movements: {
+			created: ["Mouvement A", "Mouvement B", "Mouvement C"],
+			reused: 0,
+		},
+		programs: { created: ["Routine A"], existing: [] },
+		days: { created: 3, cadences: 0, slots: 2 },
+		pathways: {
+			created: ["Parcours exemple", "Piste exemple"],
+			updated: [],
+			unchanged: [],
+		},
+		transitions: 2,
+	});
+	assert.deepEqual(plan.warnings, []);
+
+	const day2 = plan.steps.find(
+		(step) => step.kind === "day" && step.row.name === "Jour 2",
+	);
+	assert.deepEqual(day2?.kind === "day" && day2.row, {
+		id: "id-11",
+		program_id: "id-9",
+		name: "Jour 2",
+		position: 2,
+		cadence: "per_week",
+		cadence_count: 3,
+		min_gap_hours: 48,
+	});
+	const slots = plan.steps.filter((step) => step.kind === "slots");
+	const superset = slots[1].kind === "slots" ? slots[1].slots : [];
+	assert.deepEqual(
+		superset.map((slot) => [slot.movement_id, slot.superset_group]),
+		[
+			["id-7", 1],
+			["id-8", 1],
+		],
+	);
+	assert.deepEqual(superset[0].alternatives, [
+		{ movement_id: "id-8", reason: "equipment" },
+	]);
+	// The first set never has a load rule relative to a previous one
+	assert.deepEqual(
+		superset[0].sets.map((set) => [set.load_rule, set.load_value]),
+		[
+			["none", null],
+			["percent", -10],
+		],
+	);
+	assert.equal(superset[1].settings.finisher_kind, "mini_sets");
+
+	const pathway = plan.steps.find((step) => step.kind === "pathway");
+	if (pathway?.kind !== "pathway") return assert.fail("no pathway step");
+	const [stage1, stage2] = pathway.document.stages;
+	assert.equal(stage1.criteria.filter((c) => c.role === "advance").length, 4);
+	assert.equal(stage1.criteria.filter((c) => c.role === "watch").length, 1);
+	assert.equal(stage2.groups.length, 1);
+	assert.equal(stage2.groups[0].min_met, 2);
+	assert.equal(
+		stage2.criteria.filter((c) => c.group_id === stage2.groups[0].id).length,
+		3,
+	);
+	assert.equal(pathway.document.watch.length, 2);
+	assert.deepEqual(stage1.program_day_ids, ["id-10"]);
+	const indicatorA = plan.steps.find(
+		(step) => step.kind === "indicator" && step.row.name === "Indicateur A",
+	);
+	assert.equal(
+		stage1.criteria[0].indicator_id,
+		indicatorA?.kind === "indicator" && indicatorA.row.id,
+	);
+
+	const history = plan.steps.find((step) => step.kind === "history");
+	assert.deepEqual(
+		history?.kind === "history" &&
+			history.transitions.map((t) => [
+				t.kind,
+				t.from_stage_id,
+				t.to_stage_id,
+				t.effective_on,
+			]),
+		[
+			["start", null, stage1.id, "2026-10-15"],
+			["advance", stage1.id, stage2.id, "2026-11-05"],
+		],
+	);
+});
+
+test("planning the same file again plans nothing", () => {
+	const doc = parsed(EXAMPLE);
+	const first = planned(
+		planImport(doc, emptyContext(), { today: TODAY, now: NOW, newId: ids() }),
+	);
+	const after = apply(emptyContext(), first.steps);
+	const second = planned(
+		planImport(doc, after, { today: TODAY, now: NOW, newId: ids() }),
+	);
+	assert.deepEqual(second.steps, []);
+	assert.deepEqual(second.summary.pathways, {
+		created: [],
+		updated: [],
+		unchanged: ["Parcours exemple", "Piste exemple"],
+	});
+	assert.equal(second.summary.movements.reused, 3);
+	assert.deepEqual(second.warnings, [
+		"Les exercices de « Routine A · Jour 1 » ne sont pas modifiés : ce jour existe déjà.",
+		"Les exercices de « Routine A · Jour 2 » ne sont pas modifiés : ce jour existe déjà.",
+		"L’historique du fichier n’est pas appliqué à « Parcours exemple » : ce parcours a déjà des passages.",
+	]);
+});
+
+test("an import cut short is completed by the same file", () => {
+	const doc = parsed(EXAMPLE);
+	const first = planned(
+		planImport(doc, emptyContext(), { today: TODAY, now: NOW, newId: ids() }),
+	);
+	// The run stopped after the first day: its exercises and everything after are missing
+	const cut = first.steps.findIndex((step) => step.kind === "slots");
+	const partial = apply(emptyContext(), first.steps.slice(0, cut));
+	const resumed = planned(
+		planImport(doc, partial, { today: TODAY, now: NOW, newId: ids() }),
+	);
+	assert.deepEqual(
+		resumed.steps.map((step) => step.kind),
+		["slots", "day", "slots", "day", "pathway", "history", "pathway"],
+	);
+	const done = apply(partial, resumed.steps);
+	assert.deepEqual(
+		planned(planImport(doc, done, { today: TODAY, now: NOW, newId: ids() }))
+			.steps,
+		[],
+	);
+});
+
+test("a changed file updates the pathway, keeps its ids and a confirmed manual criterion", () => {
+	const doc = parsed(EXAMPLE);
+	const first = planned(
+		planImport(doc, emptyContext(), { today: TODAY, now: NOW, newId: ids() }),
+	);
+	const after = apply(emptyContext(), first.steps);
+	const pathway = after.pathways.find(
+		(p) => p.name === "Parcours exemple",
+	) as ExistingPathway;
+	const manual = pathway.criteria.find(
+		(c) => c.kind === "manual" && c.role === "advance",
+	);
+	if (!manual) return assert.fail("no manual criterion");
+	manual.confirmed_on = "2026-10-20";
+
+	const changed = JSON.parse(EXAMPLE);
+	changed.pathways[0].stages[0].criteria[2].count_min = 10;
+	changed.pathways[0].stages.splice(2, 1);
+	changed.programs[0].days[0].cadence = null;
+	const plan = planned(
+		planImport(parsed(JSON.stringify(changed)), after, {
+			today: TODAY,
+			now: NOW,
+			newId: ids(),
+		}),
+	);
+	assert.deepEqual(
+		plan.steps.map((step) => step.kind),
+		["cadence", "pathway"],
+	);
+	assert.deepEqual(plan.summary.pathways.updated, ["Parcours exemple"]);
+	const step = plan.steps[1];
+	if (step.kind !== "pathway") return assert.fail("no pathway step");
+	assert.equal(step.id, pathway.id);
+	assert.equal(step.position, null);
+	// A stage missing from the file is kept, after the others
+	assert.deepEqual(
+		step.document.stages.map((s) => s.name),
+		["Étape 1", "Étape 2", "Étape 3"],
+	);
+	assert.deepEqual(
+		step.document.stages.map((s) => s.id),
+		pathway.stages.map((s) => s.id),
+	);
+	// The unchanged criteria keep their ids; the manual one keeps its confirmation through save_pathway
+	const before = pathway.criteria
+		.filter((c) => c.stage_id === pathway.stages[0].id)
+		.map((c) => c.id);
+	const now = step.document.stages[0].criteria.map((c) => c.id);
+	assert.deepEqual(
+		[now[0], now[1], now[3], now[4]],
+		[before[0], before[1], before[3], before[4]],
+	);
+	assert.notEqual(now[2], before[2]);
+	assert.equal(now[3], manual.id);
+	assert.ok(
+		plan.warnings.includes(
+			"L’étape « Étape 3 » de « Parcours exemple » n’est pas dans le fichier : elle est gardée telle quelle.",
+		),
+	);
+});
+
+test("names resolve in the account: own movements first, then the library by name or alias", () => {
+	const ctx = emptyContext();
+	ctx.indicators.push({
+		id: "ind-1",
+		name: "indicateur a",
+		kind: "scale",
+		min_value: 0,
+		max_value: 10,
+		unit: null,
+		choices: [],
+		group_name: null,
+		cadence: "daily",
+		lower_is_better: null,
+		position: 4,
+		archived_at: null,
+		pinned: false,
+	});
+	ctx.programs.push({
+		id: "prog-1",
+		name: "Routine B",
+		created_at: "2026-01-01T00:00:00Z",
+		program_days: [
+			{
+				id: "day-1",
+				name: "Jour 1",
+				position: 1,
+				cadence: "free",
+				cadence_count: null,
+				min_gap_hours: null,
+				slots: [{ count: 2 }],
+			},
+		],
+	});
+	const plan = planned(
+		planImport(
+			{
+				format: "hero-app.pathway",
+				version: 1,
+				indicators: [{ name: "Indicateur A", type: "scale" }],
+				movements: [{ name: "alias 2" }],
+				programs: [
+					{
+						name: "Routine C",
+						days: [
+							{
+								name: "Jour 1",
+								slots: [
+									{ movement: "MOUVEMENT DE BIBLIOTHÈQUE" },
+									{
+										movement: "Alias 1",
+										alternatives: [{ movement: "Autre mouvement" }],
+									},
+								],
+							},
+						],
+					},
+				],
+				pathways: [
+					{
+						name: "Parcours exemple",
+						stages: [
+							{
+								name: "Étape 1",
+								days: [{ program: "routine b", day: "jour 1" }],
+								criteria: [
+									{
+										kind: "indicator",
+										indicator: "INDICATEUR A",
+										aggregate: "average",
+										comparator: "lte",
+										threshold: 3,
+										window_days: 7,
+										min_entries: 5,
+									},
+								],
+							},
+						],
+					},
+				],
+			},
+			ctx,
+			{ today: TODAY, now: NOW, newId: ids() },
+		),
+	);
+	assert.deepEqual(plan.summary.indicators, {
+		created: [],
+		existing: ["indicateur a"],
+	});
+	assert.deepEqual(plan.summary.movements, { created: [], reused: 1 });
+	const slots = plan.steps.find((step) => step.kind === "slots");
+	assert.deepEqual(
+		slots?.kind === "slots" &&
+			slots.slots.map((s) => [
+				s.movement_id,
+				s.alternatives.map((a) => a.movement_id),
+			]),
+		[
+			["own-1", []],
+			["lib-1", ["lib-2"]],
+		],
+	);
+	const pathway = plan.steps.find((step) => step.kind === "pathway");
+	assert.equal(
+		pathway?.kind === "pathway" &&
+			pathway.document.stages[0].criteria[0].indicator_id,
+		"ind-1",
+	);
+	assert.deepEqual(
+		pathway?.kind === "pathway" && pathway.document.stages[0].program_day_ids,
+		["day-1"],
+	);
+});
+
+test("names that point nowhere, a choice read by a criterion and a changed kind are refused", () => {
+	const ctx = emptyContext();
+	ctx.indicators.push({
+		id: "ind-1",
+		name: "Indicateur D",
+		kind: "choice",
+		min_value: null,
+		max_value: null,
+		unit: null,
+		choices: ["Choix 1", "Choix 2"],
+		group_name: null,
+		cadence: "daily",
+		lower_is_better: null,
+		position: 1,
+		archived_at: null,
+		pinned: false,
+	});
+	const result = planImport(
+		{
+			format: "hero-app.pathway",
+			version: 1,
+			indicators: [{ name: "Indicateur D", type: "scale" }],
+			programs: [
+				{
+					name: "Routine A",
+					days: [{ name: "Jour 1", slots: [{ movement: "Mouvement X" }] }],
+				},
+			],
+			pathways: [
+				{
+					name: "Parcours exemple",
+					stages: [
+						{
+							name: "Étape 1",
+							days: [{ program: "Routine A", day: "Jour 9" }],
+							criteria: [
+								{
+									kind: "indicator",
+									indicator: "Indicateur D",
+									aggregate: "average",
+									comparator: "lte",
+									threshold: 1,
+									window_days: 7,
+									min_entries: 3,
+								},
+								{
+									kind: "indicator",
+									indicator: "Indicateur Z",
+									aggregate: "average",
+									comparator: "lte",
+									threshold: 1,
+									window_days: 7,
+									min_entries: 3,
+								},
+								{
+									kind: "sessions",
+									measure: "sessions",
+									day: { program: "Routine Z", day: "Jour 1" },
+									count_min: 2,
+								},
+								{
+									kind: "indicator",
+									indicator: "Indicateur D",
+									aggregate: "average",
+									comparator: "lte",
+									threshold: 1,
+									window_days: 7,
+									min_entries: 3,
+									count_min: 2,
+								},
+							],
+						},
+					],
+					history: [
+						{ kind: "start", stage: "Étape 9", effective_on: "2026-10-01" },
+						{ kind: "advance", stage: "Étape 1", effective_on: "2026-12-06" },
+					],
+				},
+			],
+		},
+		ctx,
+		{ today: TODAY, now: NOW, newId: ids() },
+	);
+	assert.equal(result.ok, false);
+	if (result.ok) return;
+	assert.deepEqual(result.errors.map(errorText), [
+		"indicators[0].type : « Indicateur D » existe déjà avec le type choice : le type d’un indicateur ne change pas",
+		"programs[0].days[0].slots[0].movement : mouvement inconnu « Mouvement X » : ni dans tes mouvements, ni dans la bibliothèque. Déclare-le dans « movements » pour le créer.",
+		"pathways[0].stages[0].criteria[0].indicator : « Indicateur D » est un indicateur à choix : un critère ne peut pas le lire",
+		"pathways[0].stages[0].criteria[1].indicator : indicateur inconnu « Indicateur Z » : ni dans ce fichier, ni dans ton journal",
+		"pathways[0].stages[0].criteria[2].day.program : programme inconnu « Routine Z »",
+		"pathways[0].stages[0].criteria[3].indicator : « Indicateur D » est un indicateur à choix : un critère ne peut pas le lire",
+		"pathways[0].stages[0].days[0].day : jour inconnu « Jour 9 » dans « Routine A »",
+		"pathways[0].history[0].stage : étape inconnue « Étape 9 » dans « Parcours exemple »",
+		"pathways[0].history[1].effective_on : un passage ne peut pas être daté après aujourd’hui",
+	]);
+});
+
+test("a criterion is checked against the database's rules once its indicator is known", () => {
+	const doc = parsed(EXAMPLE);
+	const stage = doc.pathways?.[0].stages[1];
+	const weekly = stage?.criteria?.[2];
+	if (weekly?.kind !== "indicator") return assert.fail();
+	weekly.window_days = 10;
+	const pathway = doc.pathways?.[0];
+	if (!pathway) return assert.fail();
+	pathway.baseline = null;
+	const result = planImport(doc, emptyContext(), {
+		today: TODAY,
+		now: NOW,
+		newId: ids(),
+	});
+	assert.equal(result.ok, false);
+	if (result.ok) return;
+	assert.deepEqual(result.errors.map(errorText), [
+		"pathways[0].stages[1].criteria[0].criteria[0] : Ce parcours n’a pas de période de référence.",
+		"pathways[0].stages[1].criteria[2] : Un indicateur noté chaque semaine se lit sur un nombre entier de semaines (7, 14, 28…).",
+	]);
+});
+
+test("a third pinned indicator is not pinned", () => {
+	const plan = planned(
+		planImport(
+			{
+				format: "hero-app.pathway",
+				version: 1,
+				indicators: ["A", "B", "C"].map((letter) => ({
+					name: `Indicateur ${letter}`,
+					type: "yes_no" as const,
+					pinned: true,
+				})),
+			},
+			emptyContext(),
+			{ today: TODAY, now: NOW, newId: ids() },
+		),
+	);
+	assert.deepEqual(
+		plan.steps.map((step) => step.kind === "indicator" && step.row.pinned),
+		[true, true, false],
+	);
+	assert.deepEqual(plan.warnings, [
+		"« Indicateur C » n’est pas affiché sur l’accueil : 2 indicateurs au plus.",
+	]);
+});
+
+// Export and back ---------------------------------------------------------------------------------
+
+function exportOf(ctx: ImportContext) {
+	const indicators = new Map(ctx.indicators.map((i) => [i.id, i.name]));
+	const days = new Map(
+		ctx.programs.flatMap((program) =>
+			program.program_days.map(
+				(day) => [day.id, { program: program.name, day: day.name }] as const,
+			),
+		),
+	);
+	return exportPathways(ctx.pathways as FakePathway[], { indicators, days });
+}
+
+test("the export of a pathway reads back into an empty account as the same pathway", () => {
+	const doc = parsed(EXAMPLE);
+	const first = planned(
+		planImport(doc, emptyContext(), { today: TODAY, now: NOW, newId: ids() }),
+	);
+	const account = apply(emptyContext(), first.steps);
+	const pathway = account.pathways[0];
+	const manual = pathway.criteria.find(
+		(c) => c.kind === "manual" && c.role === "advance",
+	);
+	if (manual) manual.confirmed_on = "2026-10-20";
+	const exported = exportOf(account);
+
+	// Every key of the example's pathways comes back, the confirmation of the manual criterion too
+	const expected = JSON.parse(EXAMPLE).pathways;
+	expected[0].stages[0].criteria[3].confirmed_on = "2026-10-20";
+	assert.deepEqual(exported, expected);
+
+	const again = parsed(
+		JSON.stringify({
+			format: "hero-app.export",
+			version: 1,
+			indicators: doc.indicators,
+			movements: doc.movements,
+			programs: doc.programs,
+			pathways: exported,
+		}),
+	);
+	const second = planned(
+		planImport(again, emptyContext(), { today: TODAY, now: NOW, newId: ids() }),
+	);
+	const copy = apply(emptyContext(), second.steps);
+	assert.deepEqual(exportOf(copy), exported);
+	// A confirmed manual criterion is confirmed again in the new account
+	assert.equal(
+		copy.pathways[0].criteria.find(
+			(c) => c.kind === "manual" && c.role === "advance",
+		)?.confirmed_on,
+		"2026-10-20",
+	);
+	assert.equal(copy.pathways[0].transitions.length, 2);
+});

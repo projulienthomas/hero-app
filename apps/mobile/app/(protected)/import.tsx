@@ -1,0 +1,308 @@
+import { randomUUID } from "expo-crypto";
+import { useRouter } from "expo-router";
+import { Button, TextArea } from "heroui-native";
+import { FileJson } from "lucide-react-native";
+import { useState } from "react";
+import {
+	ActivityIndicator,
+	KeyboardAvoidingView,
+	Platform,
+	ScrollView,
+	View,
+} from "react-native";
+
+import { Text } from "@/components/ui/text";
+import { errorMessage } from "@/lib/errors";
+import { dayKeyOf } from "@/lib/journal/dates";
+import { errorText, parseImport, type ImportError } from "@/lib/pathway/import";
+import {
+	planImport,
+	type ImportPlan,
+	type ImportSummary,
+} from "@/lib/pathway/import-plan";
+import {
+	FilePickerUnavailableError,
+	JSON_TYPES,
+	pickTextFile,
+} from "@/lib/pick-text-file";
+import { useImportContext, useRunImport } from "@/lib/queries/import";
+import { useThemeColors } from "@/lib/theme";
+
+// Errors shown at once: a file written by hand can have many, the first ones are the useful ones
+const ERRORS_SHOWN = 30;
+
+type Checked =
+	| { source: string; errors: ImportError[] }
+	| { source: string; plan: ImportPlan };
+
+const count = (n: number, singular: string, plural = `${singular}s`) =>
+	`${n} ${n > 1 ? plural : singular}`;
+
+const names = (list: string[]) =>
+	list.length > 0 ? ` (${list.map((name) => `« ${name} »`).join(", ")})` : "";
+
+// The plan in a few lines: what is created, what exists already
+function summaryLines(summary: ImportSummary): string[] {
+	const lines: string[] = [];
+	const { indicators, movements, programs, days, pathways } = summary;
+	if (indicators.created.length + indicators.existing.length > 0) {
+		lines.push(
+			`Indicateurs : ${indicators.created.length} à créer${names(indicators.created)}, ${indicators.existing.length} déjà présent${indicators.existing.length > 1 ? "s" : ""}.`,
+		);
+	}
+	if (movements.created.length + movements.reused > 0) {
+		lines.push(
+			`Mouvements : ${movements.created.length} à créer${names(movements.created)}, ${movements.reused} déjà présent${movements.reused > 1 ? "s" : ""}.`,
+		);
+	}
+	if (programs.created.length + programs.existing.length > 0) {
+		lines.push(
+			`Programmes : ${programs.created.length} à créer${names(programs.created)}, ${programs.existing.length} déjà présent${programs.existing.length > 1 ? "s" : ""}.`,
+		);
+	}
+	if (days.created + days.cadences + days.slots > 0) {
+		lines.push(
+			`Jours : ${count(days.created, "jour")} à créer, ${count(days.slots, "jour")} dont les exercices sont écrits, ${count(days.cadences, "cadence")} à mettre à jour.`,
+		);
+	}
+	if (pathways.created.length > 0) {
+		lines.push(`Parcours à créer${names(pathways.created)}.`);
+	}
+	if (pathways.updated.length > 0) {
+		lines.push(
+			`Parcours à mettre à jour${names(pathways.updated)} : étapes rapprochées par leur nom, critères remplacés par ceux du fichier.`,
+		);
+	}
+	if (pathways.unchanged.length > 0) {
+		lines.push(`Parcours déjà à jour${names(pathways.unchanged)}.`);
+	}
+	if (summary.transitions > 0) {
+		lines.push(
+			`Historique : ${count(summary.transitions, "passage")} à enregistrer.`,
+		);
+	}
+	return lines;
+}
+
+// Import of a pathway file (docs/IMPORT.md): a JSON chosen in Files or pasted, checked, shown as a
+// plan, then written step by step. The same file imported again writes nothing new.
+export default function Import() {
+	const router = useRouter();
+	const themeColors = useThemeColors();
+	const importContext = useImportContext();
+	const runImport = useRunImport();
+	const [pasted, setPasted] = useState("");
+	const [checked, setChecked] = useState<Checked | null>(null);
+	const [busy, setBusy] = useState(false);
+	const [progress, setProgress] = useState<{
+		done: number;
+		total: number;
+		label: string;
+	} | null>(null);
+	const [failure, setFailure] = useState<string | null>(null);
+	const [done, setDone] = useState(false);
+
+	const check = async (text: string, source: string) => {
+		setFailure(null);
+		setDone(false);
+		setChecked(null);
+		const parsed = parseImport(text);
+		if (!parsed.ok) {
+			setChecked({ source, errors: parsed.errors });
+			return;
+		}
+		setBusy(true);
+		try {
+			const context = await importContext.mutateAsync();
+			const plan = planImport(parsed.document, context, {
+				today: dayKeyOf(new Date()),
+				now: new Date().toISOString(),
+				newId: randomUUID,
+			});
+			setChecked(plan.ok ? { source, plan } : { source, errors: plan.errors });
+		} catch (error) {
+			setFailure(errorMessage(error, "Impossible de lire ton compte."));
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	const pick = async () => {
+		setFailure(null);
+		try {
+			const file = await pickTextFile(JSON_TYPES);
+			if (file) await check(file.text, `le fichier « ${file.name} »`);
+		} catch (error) {
+			setFailure(
+				error instanceof FilePickerUnavailableError
+					? "Le choix d’un fichier n’est pas disponible dans cette version de l’app. Mets-la à jour, ou colle le texte du fichier ci-dessous."
+					: errorMessage(error, "Impossible de lire ce fichier."),
+			);
+		}
+	};
+
+	const run = async () => {
+		if (!checked || !("plan" in checked) || busy) return;
+		setBusy(true);
+		setFailure(null);
+		// The step being written when a failure stops the run
+		let current = "";
+		try {
+			await runImport.mutateAsync({
+				steps: checked.plan.steps,
+				onProgress: (stepDone, total, label) => {
+					current = label;
+					setProgress({ done: stepDone, total, label });
+				},
+			});
+			setDone(true);
+			setChecked(null);
+			setPasted("");
+		} catch (error) {
+			setFailure(
+				`${errorMessage(error, `Import interrompu${current ? ` à « ${current} »` : ""}.`)} Ce qui précède est enregistré : importe le même fichier pour compléter.`,
+			);
+			setChecked(null);
+		} finally {
+			setBusy(false);
+			setProgress(null);
+		}
+	};
+
+	const plan = checked && "plan" in checked ? checked.plan : null;
+	const errors = checked && "errors" in checked ? checked.errors : null;
+
+	return (
+		<KeyboardAvoidingView
+			className="flex-1 bg-background"
+			behavior={Platform.OS === "ios" ? "padding" : undefined}
+			keyboardVerticalOffset={100}
+		>
+			<ScrollView
+				className="flex-1"
+				contentContainerClassName="gap-4 p-4 pb-32"
+				keyboardShouldPersistTaps="handled"
+				keyboardDismissMode="on-drag"
+			>
+				<Text className="text-muted">
+					Importe un fichier JSON qui décrit tes indicateurs, tes mouvements,
+					tes programmes et tes parcours, ou un export complet de l’app. Les
+					noms déjà présents dans ton compte sont repris tels quels : importer
+					deux fois le même fichier ne crée rien de plus.
+				</Text>
+
+				<View className="gap-3 rounded-xl border border-border bg-surface p-4">
+					<View className="flex-row items-center gap-3">
+						<FileJson
+							size={28}
+							strokeWidth={1.3}
+							color={themeColors.foreground}
+						/>
+						<Text className="flex-1 text-lg font-semibold">
+							Choisir un fichier
+						</Text>
+					</View>
+					<Button onPress={pick} isDisabled={busy}>
+						<Button.Label>Choisir un fichier JSON</Button.Label>
+					</Button>
+					<Text className="text-sm text-muted">Ou colle son texte :</Text>
+					<TextArea
+						value={pasted}
+						onChangeText={setPasted}
+						placeholder='{ "format": "hero-app.pathway", … }'
+						autoCapitalize="none"
+						autoCorrect={false}
+						className="min-h-[120px] font-mono text-xs"
+					/>
+					<Button
+						variant="secondary"
+						onPress={() => check(pasted, "le texte collé")}
+						isDisabled={busy || pasted.trim() === ""}
+					>
+						<Button.Label>Vérifier le texte</Button.Label>
+					</Button>
+				</View>
+
+				{busy && (
+					<View className="flex-row items-center justify-center gap-3">
+						<ActivityIndicator size="small" color={themeColors.foreground} />
+						{progress && (
+							<Text className="text-sm text-muted">
+								{progress.done} sur {progress.total} · {progress.label}
+							</Text>
+						)}
+					</View>
+				)}
+
+				{errors && checked && (
+					<View className="gap-2 rounded-xl border border-danger p-4">
+						<Text className="font-semibold text-danger">
+							{count(errors.length, "problème")} dans {checked.source} : rien
+							n’est importé.
+						</Text>
+						{errors.slice(0, ERRORS_SHOWN).map((error, i) => (
+							<Text key={i} className="text-sm">
+								{errorText(error)}
+							</Text>
+						))}
+						{errors.length > ERRORS_SHOWN && (
+							<Text className="text-sm text-muted">
+								Et {errors.length - ERRORS_SHOWN} autres.
+							</Text>
+						)}
+					</View>
+				)}
+
+				{plan && checked && (
+					<View className="gap-3 rounded-xl border border-border bg-surface p-4">
+						<Text className="text-lg font-semibold">
+							Ce que l’import va faire
+						</Text>
+						<Text className="text-sm text-muted">
+							D’après {checked.source}.
+						</Text>
+						{summaryLines(plan.summary).map((line) => (
+							<Text key={line} className="text-sm">
+								{line}
+							</Text>
+						))}
+						{plan.warnings.map((warning) => (
+							<Text key={warning} className="text-sm text-muted">
+								{warning}
+							</Text>
+						))}
+						{plan.steps.length === 0 ? (
+							<Text className="font-medium">
+								Rien à importer : tout est déjà dans ton compte.
+							</Text>
+						) : (
+							<Button onPress={run} isDisabled={busy}>
+								<Button.Label>
+									Importer ({count(plan.steps.length, "étape")})
+								</Button.Label>
+							</Button>
+						)}
+					</View>
+				)}
+
+				{failure && (
+					<Text className="text-center text-danger" accessibilityRole="alert">
+						{failure}
+					</Text>
+				)}
+
+				{done && (
+					<View className="gap-3 rounded-xl border border-border bg-surface p-4">
+						<Text className="font-semibold">Import terminé.</Text>
+						<Button
+							variant="secondary"
+							onPress={() => router.push("/(protected)/pathways")}
+						>
+							<Button.Label>Voir mes parcours</Button.Label>
+						</Button>
+					</View>
+				)}
+			</ScrollView>
+		</KeyboardAvoidingView>
+	);
+}

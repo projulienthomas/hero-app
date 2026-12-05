@@ -714,6 +714,7 @@ test("the export describes itself and carries no internal id", () => {
 				name: "Programme A",
 				program_days: [
 					{
+						id: "day-2",
 						name: "Jour 2",
 						position: 2,
 						cadence: "per_week",
@@ -722,6 +723,7 @@ test("the export describes itself and carries no internal id", () => {
 						slots: [],
 					},
 					{
+						id: "day-1",
 						name: "Jour 1",
 						position: 1,
 						cadence: "free",
@@ -829,9 +831,15 @@ test("the export describes itself and carries no internal id", () => {
 				logged_exercises: [],
 			},
 		],
+		movements: [],
+		pathways: [],
 	});
 
 	assert.equal(Object.keys(data)[0], "description");
+	assert.equal(data.format, "hero-app.export");
+	assert.equal(data.version, 1);
+	assert.deepEqual(data.movements, []);
+	assert.deepEqual(data.pathways, []);
 	assert.equal(typeof data.description, "string");
 	assert.equal(data.exported_at, "2026-03-10T03:00:00.000Z");
 	assert.deepEqual(data.indicators, [
@@ -929,6 +937,7 @@ test("the export describes itself and carries no internal id", () => {
 	]);
 	const text = JSON.stringify(data);
 	assert.equal(text.includes("program-1"), false);
+	assert.equal(text.includes("day-1"), false);
 	assert.equal(text.includes('"id"'), false);
 	// Round trip: the export is plain JSON
 	assert.deepEqual(JSON.parse(text), data);
