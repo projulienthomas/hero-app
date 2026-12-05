@@ -9,8 +9,9 @@ import type { DayStatus } from "@/lib/pathway/streaks";
 
 const WEEKDAY_LETTERS = ["L", "M", "M", "J", "V", "S", "D"];
 
-// A month as a calendar, Monday first: each day with its sessions and journal (see DayMark). Days
-// after today are shown faded and cannot be picked; an empty day is never marked.
+// A month as a calendar, Monday first: each day with its sessions and journal, and the days a pathway
+// changed stage outlined (see DayMark). Days after today are shown faded and cannot be picked; an
+// empty day is never marked as missed.
 export function MonthGrid(props: {
 	/** First and last day of the month */
 	from: string;
@@ -18,6 +19,8 @@ export function MonthGrid(props: {
 	today: string;
 	selected: string;
 	statuses: DayStatus[];
+	/** Days a pathway changed stage, outlined */
+	markedDays?: Set<string>;
 	onSelect: (day: string) => void;
 }) {
 	const byDay = new Map(props.statuses.map((status) => [status.day, status]));
@@ -63,7 +66,7 @@ export function MonthGrid(props: {
 									selected: day === props.selected,
 									disabled: future,
 								}}
-								accessibilityLabel={`${format(date, "EEEE d MMMM", { locale: fr })}${future ? "" : ` : ${dayMarkLabel(status)}`}`}
+								accessibilityLabel={`${format(date, "EEEE d MMMM", { locale: fr })}${future ? "" : ` : ${dayMarkLabel(status)}`}${props.markedDays?.has(day) ? ", changement d’étape" : ""}`}
 								className="flex-1 items-center py-1"
 							>
 								<DayMark
@@ -73,6 +76,7 @@ export function MonthGrid(props: {
 									isToday={day === props.today}
 									isSelected={day === props.selected}
 									isFuture={future}
+									isMarked={props.markedDays?.has(day)}
 								/>
 							</Pressable>
 						);

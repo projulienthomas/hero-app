@@ -23,6 +23,8 @@ export const queryKeys = {
 	trophies: ["trophies"] as const,
 	programs: ["programs"] as const,
 	program: (id: string) => ["programs", id] as const,
+	pathways: ["pathways"] as const,
+	pathwaySnoozes: ["pathway-snoozes"] as const,
 	indicators: ["indicators"] as const,
 	indicatorEntries: ["indicator-entries"] as const,
 	// Entries from a day (null: the whole history) to another, both included

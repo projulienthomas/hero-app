@@ -24,9 +24,13 @@ import {
 	indexEntries,
 	journalProgress,
 } from "@/lib/journal/values";
+import { shortDay } from "@/lib/pathway/explain";
 import { sessionFacts } from "@/lib/pathway/model";
+import { currentPathways } from "@/lib/pathway/overview";
+import { pathwayState } from "@/lib/pathway/position";
 import { dayStatuses, streak } from "@/lib/pathway/streaks";
 import { useIndicatorEntries, useIndicators } from "@/lib/queries/journal";
+import { usePathways } from "@/lib/queries/pathways";
 import { useSessionsRange } from "@/lib/queries/sessions";
 import { useThemeColors } from "@/lib/theme";
 
@@ -63,6 +67,7 @@ export default function Days() {
 	const indicatorsQuery = useIndicators();
 	// From the Monday of the first week: a weekly value of the month's first days is noted there
 	const entriesQuery = useIndicatorEntries(mondayOf(month.from), month.to);
+	const pathwaysQuery = usePathways();
 
 	const allIndicators = indicatorsQuery.data ?? [];
 	const indicators = activeIndicators(allIndicators);
@@ -84,6 +89,37 @@ export default function Days() {
 	);
 	const daySessions = sessions.filter((session) => dayIds.has(session.id));
 	const progress = journalProgress(indicators, entries, selected);
+
+	// The stage each pathway was in that day, and the days a pathway changed stage
+	const followed = currentPathways(pathwaysQuery.data ?? []);
+	const markedDays = new Set(
+		followed.flatMap((pathway) =>
+			pathway.transitions.map((transition) => transition.effective_on),
+		),
+	);
+	const stagesOfDay = followed.flatMap((pathway) => {
+		const state = pathwayState(
+			pathway.id,
+			pathway.stages,
+			pathway.transitions,
+			selected,
+		);
+		const changes = pathway.transitions.filter(
+			(transition) => transition.effective_on === selected,
+		);
+		if (state.status === "not_started") return [];
+		return [
+			{
+				pathway,
+				stageId: state.stageId,
+				text:
+					state.status === "finished"
+						? `Parcours terminé le ${shortDay(state.finishedOn ?? selected)}`
+						: `${state.stageName ?? "Étape supprimée"}, jour ${state.daysInStage}`,
+				changed: changes.length > 0,
+			},
+		];
+	});
 
 	const goToMonth = (offset: -1 | 1) => {
 		const target = addMonths(month.from, offset);
@@ -167,6 +203,7 @@ export default function Days() {
 						today={today}
 						selected={selected}
 						statuses={statuses}
+						markedDays={markedDays}
 						onSelect={(day) => {
 							Haptics.selectionAsync();
 							setPickedDay(day);
@@ -181,6 +218,50 @@ export default function Days() {
 										locale: fr,
 									})}
 						</Text>
+
+						{stagesOfDay.length > 0 && (
+							<View className="gap-2">
+								<Text className="text-sm font-medium text-muted">Parcours</Text>
+								{stagesOfDay.map((item) => (
+									<Pressable
+										key={item.pathway.id}
+										onPress={() =>
+											router.push(
+												item.stageId
+													? `/stage/${item.stageId}`
+													: `/pathway/${item.pathway.id}`,
+											)
+										}
+										accessibilityRole="button"
+										className="flex-row items-center gap-3 rounded-xl bg-default px-3 py-2.5 active:opacity-70"
+									>
+										<View
+											className={
+												item.changed
+													? "h-2 w-2 rounded-full border border-accent"
+													: "h-2 w-2 rounded-full bg-accent"
+											}
+										/>
+										<View className="flex-1">
+											{followed.length > 1 && (
+												<Text className="text-xs text-muted" numberOfLines={1}>
+													{item.pathway.name}
+												</Text>
+											)}
+											<Text className="text-base" numberOfLines={1}>
+												{item.text}
+											</Text>
+										</View>
+										{item.changed && (
+											<Text className="text-xs text-accent">
+												changement d’étape
+											</Text>
+										)}
+										<ChevronRight size={16} color={colors.mutedForeground} />
+									</Pressable>
+								))}
+							</View>
+						)}
 
 						<View className="gap-2">
 							<Text className="text-sm font-medium text-muted">Séances</Text>

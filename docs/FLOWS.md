@@ -49,6 +49,35 @@ flowchart TD
 - **Séances** tab: list of sessions, newest first.
 - **Settings** tab: Mes exercices (exercise library and editor), Stats, Trophées, Timer, Informations (profile), Programme (order and alternatives per session type, saved with `save_program`), feedback, theme, sign out.
 
+### Follow a pathway
+
+```mermaid
+flowchart TD
+  settings["Settings: Parcours tile"] --> list["pathways<br/>main pathway · tracks · archived"]
+  homeEmpty["Home: Suis un parcours en étapes"] --> create
+  list --> create["pathway-edit/new<br/>name · note · baseline period · stages"]
+  create --> stageEdit["stage-edit/[id]<br/>indicative length · program days · criteria · groups k of n · watch rules"]
+  stageEdit --> global
+  list --> global["pathway/[id]<br/>Jour N · timeline · current stage · every stage · tracks"]
+  home["Home: current stage of each pathway"] --> global
+  global --> start["Commencer: date, note"] --> global
+  global --> stage["stage/[id]<br/>each criterion with its value · groups · watch rules · history"]
+  stage --> proposal{"Proposal"}
+  proposal -- "move on" --> sheet["Transition sheet: summary, date, note"]
+  proposal -- "manual criteria left" --> confirm["Confirmer a criterion"] --> stage
+  proposal -- "step back or alert" --> later["Plus tard: silenced 7 days"]
+  proposal -- "step back" --> sheet
+  stage --> manual["Change stage by hand"] --> sheet
+  sheet --> transition["Transition saved, dated"] --> global
+  stage --> undo["Annuler le dernier passage"] --> stage
+```
+
+- The app evaluates the current stage's criteria from the journal and the sessions since the stage was entered, and shows each one in the user's words with its value ("11 jours sur 14 à 6 ou plus", "6 valeurs sur 10 nécessaires"). A manual criterion is only checked by the user.
+- A proposal is never applied: moving on, stepping back and an alert all wait for the user. While a watch rule holds, nothing moves on.
+- The home screen shows the proposal of each pathway followed, then the main pathway's current stage with its criteria met, and its tracks. Program days linked to a stage leave "Aujourd'hui" when the stage is left.
+- The day-by-day view gives the stage of each pathway on the chosen day and marks the days a stage changed.
+- Deleting the current stage is refused: change stage first.
+
 ## v1 target
 
 ### Set up a program

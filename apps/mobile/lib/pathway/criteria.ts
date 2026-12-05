@@ -1,0 +1,461 @@
+// Evaluating the criteria of the current stage (ADR-0004). Each criterion reads a window ending
+// today, cut at the day the stage was entered: nothing from before the stage counts. A day without a
+// value is absent, never a zero, and a window with fewer values than the criterion asks for is
+// "insufficient data", never a failure. A manual criterion is only ever confirmed by the user. A
+// stage can be passed once each criterion outside a group is met and each "k of n" group is. Pure,
+// unit-tested with `npm test`.
+import { addDays, dayRange, daysBetween, mondayOf } from "../journal/dates.ts";
+import type { Indicator } from "../journal/indicators.ts";
+import type { Entry } from "../journal/values.ts";
+import {
+	adherenceText,
+	aggregateText,
+	groupText,
+	insufficientText,
+	matchingText,
+	minDaysText,
+	ruleText,
+	sessionsText,
+	shortDay,
+} from "./explain.ts";
+import type {
+	ActiveDay,
+	Criterion,
+	CriterionGroup,
+	DayKey,
+	SessionFact,
+} from "./model.ts";
+import { adherence } from "./streaks.ts";
+
+export type CriterionStatus =
+	| "met"
+	| "not_met"
+	| "insufficient_data"
+	/** A manual advance criterion not confirmed since the stage was entered */
+	| "to_confirm"
+	| "confirmed"
+	/** A manual watch rule: a reminder shown, never triggered */
+	| "note";
+
+export type CriterionResult = {
+	criterion: Criterion;
+	status: CriterionStatus;
+	/** What was measured (an average, a count, a percentage); null when nothing was */
+	value: number | null;
+	/** What the rule asks for */
+	target: number | null;
+	/** Values or sessions retained */
+	counted: number;
+	/** Days (or expected sessions) of the effective window */
+	possible: number;
+	/** 0 to 1, for a bar; null when a bar would not mean anything */
+	progress: number | null;
+	/** The rule in the user's terms */
+	rule: string;
+	/** What the evaluation counts: "12 jours sur 14 à 3 ou moins" */
+	text: string;
+};
+
+export type EvalContext = {
+	today: DayKey;
+	/** The day the stage was entered */
+	enteredOn: DayKey;
+	indicators: Pick<Indicator, "id" | "name" | "kind" | "unit" | "cadence">[];
+	entries: Entry[];
+	sessions: SessionFact[];
+	/** Every program day with its cadence (activeDays without the stages), for adherence and names */
+	days: ActiveDay[];
+	/** The program days linked to the stage */
+	stageDayIds: string[];
+	baseline: { from: DayKey; to: DayKey } | null;
+};
+
+/** A criterion counts toward passing the stage */
+export const isDone = (status: CriterionStatus) =>
+	status === "met" || status === "confirmed";
+
+/** First day of the effective window: the window ending today, never before the stage */
+export function windowStart(
+	windowDays: number | null,
+	ctx: Pick<EvalContext, "today" | "enteredOn">,
+): DayKey {
+	if (windowDays === null) return ctx.enteredOn;
+	const start = addDays(ctx.today, -(windowDays - 1));
+	return start > ctx.enteredOn ? start : ctx.enteredOn;
+}
+
+const average = (values: number[]) =>
+	values.reduce((sum, value) => sum + value, 0) / values.length;
+
+const clamp = (value: number) => Math.max(0, Math.min(1, value));
+
+function evaluateIndicator(
+	c: Criterion,
+	ctx: EvalContext,
+	base: Pick<CriterionResult, "criterion" | "rule">,
+): CriterionResult {
+	const indicator =
+		ctx.indicators.find((item) => item.id === c.indicator_id) ?? null;
+	const start = windowStart(c.window_days, ctx);
+	const days = start > ctx.today ? [] : dayRange(start, ctx.today);
+	const weekly = indicator?.cadence === "weekly";
+	const possible = weekly
+		? days.filter((day) => mondayOf(day) === day).length
+		: days.length;
+	const values = ctx.entries
+		.filter(
+			(entry) =>
+				entry.indicator_id === c.indicator_id &&
+				entry.entry_date >= start &&
+				entry.entry_date <= ctx.today &&
+				entry.value_number !== null,
+		)
+		.map((entry) => entry.value_number as number);
+	const counted = values.length;
+	const needed = c.min_entries ?? 1;
+	const threshold = c.threshold ?? 0;
+	const holds = (value: number) =>
+		c.comparator === "lte" ? value <= threshold : value >= threshold;
+	const insufficient = (text: string, progress: number | null) => ({
+		...base,
+		status: "insufficient_data" as const,
+		value: null,
+		target: null,
+		counted,
+		possible,
+		progress,
+		text,
+	});
+
+	if (!indicator) return insufficient("Indicateur introuvable", null);
+	if (counted < needed) {
+		return insufficient(insufficientText(counted, needed), counted / needed);
+	}
+
+	if (c.aggregate === "matching_days") {
+		const matching = values.filter(holds).length;
+		const met =
+			(c.count_min === null || matching >= c.count_min) &&
+			(c.count_max === null || matching <= c.count_max);
+		return {
+			...base,
+			status: met ? "met" : "not_met",
+			value: matching,
+			target: c.count_min ?? c.count_max,
+			counted,
+			possible,
+			progress: c.count_min !== null ? clamp(matching / c.count_min) : null,
+			text: matchingText(matching, possible, c, indicator),
+		};
+	}
+
+	let value: number;
+	if (c.reference === "baseline") {
+		const baseline = ctx.baseline;
+		const reference = baseline
+			? ctx.entries
+					.filter(
+						(entry) =>
+							entry.indicator_id === c.indicator_id &&
+							entry.entry_date >= baseline.from &&
+							entry.entry_date <= baseline.to &&
+							entry.value_number !== null,
+					)
+					.map((entry) => entry.value_number as number)
+			: [];
+		if (reference.length === 0) {
+			return insufficient("Aucune valeur sur la période de référence", null);
+		}
+		value = average(values) - average(reference);
+	} else if (c.aggregate === "sum") {
+		value = values.reduce((sum, item) => sum + item, 0);
+	} else if (c.aggregate === "min") {
+		value = Math.min(...values);
+	} else if (c.aggregate === "max") {
+		value = Math.max(...values);
+	} else {
+		value = average(values);
+	}
+	const met = holds(value);
+	let progress: number | null = null;
+	if (c.reference !== "baseline") {
+		if (met) progress = 1;
+		else if (c.comparator === "gte" && threshold > 0 && value >= 0) {
+			progress = clamp(value / threshold);
+		} else if (c.comparator === "lte" && threshold >= 0 && value > 0) {
+			progress = clamp(threshold / value);
+		}
+	}
+	return {
+		...base,
+		status: met ? "met" : "not_met",
+		value,
+		target: threshold,
+		counted,
+		possible,
+		progress,
+		text: aggregateText(value, c, indicator),
+	};
+}
+
+function evaluateSessions(
+	c: Criterion,
+	ctx: EvalContext,
+	base: Pick<CriterionResult, "criterion" | "rule">,
+): CriterionResult {
+	const start = windowStart(c.window_days, ctx);
+	// One day, or the days of the stage; a stage without days counts every session
+	const dayIds = c.program_day_id ? [c.program_day_id] : ctx.stageDayIds;
+	const counts = (session: SessionFact) =>
+		session.done &&
+		session.day >= start &&
+		session.day <= ctx.today &&
+		(dayIds.length === 0 ||
+			(session.programDayId !== null && dayIds.includes(session.programDayId)));
+	const possible = start > ctx.today ? 0 : daysBetween(start, ctx.today) + 1;
+
+	if (c.session_measure === "adherence") {
+		let done = 0;
+		let expected = 0;
+		for (const id of dayIds) {
+			const day = ctx.days.find((item) => item.id === id);
+			if (!day) continue;
+			const result = adherence(
+				{ ...day, activeSince: null },
+				ctx.sessions,
+				start,
+				ctx.today,
+			);
+			done += result.done;
+			expected += result.expected;
+		}
+		const threshold = c.threshold ?? 100;
+		if (expected === 0) {
+			return {
+				...base,
+				status: "insufficient_data",
+				value: null,
+				target: threshold,
+				counted: 0,
+				possible: 0,
+				progress: null,
+				text: "Aucune séance prévue pour l’instant",
+			};
+		}
+		const rate = (done / expected) * 100;
+		return {
+			...base,
+			status: rate >= threshold ? "met" : "not_met",
+			value: rate,
+			target: threshold,
+			counted: done,
+			possible: expected,
+			progress: clamp(rate / threshold),
+			text: adherenceText(done, expected, threshold),
+		};
+	}
+
+	const retained = ctx.sessions.filter(counts);
+	const measure =
+		c.session_measure === "active_days" ? "active_days" : "sessions";
+	const count =
+		measure === "sessions"
+			? retained.length
+			: new Set(retained.map((session) => session.day)).size;
+	const required = c.count_min ?? 1;
+	return {
+		...base,
+		status: count >= required ? "met" : "not_met",
+		value: count,
+		target: required,
+		counted: count,
+		possible,
+		progress: clamp(count / required),
+		text: sessionsText(count, required, measure),
+	};
+}
+
+export function evaluateCriterion(
+	c: Criterion,
+	ctx: EvalContext,
+): CriterionResult {
+	const indicator =
+		ctx.indicators.find((item) => item.id === c.indicator_id) ?? null;
+	const dayName =
+		ctx.days.find((day) => day.id === c.program_day_id)?.name ?? null;
+	const base = { criterion: c, rule: ruleText(c, { indicator, dayName }) };
+
+	switch (c.kind) {
+		case "indicator":
+			return evaluateIndicator(c, ctx, base);
+		case "sessions":
+			return evaluateSessions(c, ctx, base);
+		case "min_days": {
+			const days = daysBetween(ctx.enteredOn, ctx.today) + 1;
+			const required = c.count_min ?? 1;
+			return {
+				...base,
+				status: days >= required ? "met" : "not_met",
+				value: days,
+				target: required,
+				counted: days,
+				possible: required,
+				progress: clamp(days / required),
+				text: minDaysText(Math.min(days, required), required),
+			};
+		}
+		case "manual": {
+			const none = {
+				...base,
+				value: null,
+				target: null,
+				counted: 0,
+				possible: 0,
+			};
+			if (c.role === "watch") {
+				return { ...none, status: "note", progress: null, text: "Repère" };
+			}
+			// A confirmation from an earlier visit of the stage does not count again
+			const confirmed =
+				c.confirmed_on !== null && c.confirmed_on >= ctx.enteredOn;
+			return confirmed
+				? {
+						...none,
+						status: "confirmed",
+						progress: 1,
+						text: `Confirmé le ${shortDay(c.confirmed_on as DayKey)}`,
+					}
+				: { ...none, status: "to_confirm", progress: 0, text: "À confirmer" };
+		}
+	}
+}
+
+export type GroupResult = {
+	group: CriterionGroup;
+	status: "met" | "not_met";
+	met: number;
+	total: number;
+	/** "3 sur 6 remplis, 3 requis" */
+	text: string;
+	results: CriterionResult[];
+};
+
+export type StageEvaluation = {
+	/** Advance criteria outside a group, in order */
+	advance: CriterionResult[];
+	groups: GroupResult[];
+	/** Watch rules of the stage and of the whole pathway */
+	watch: CriterionResult[];
+	/** Criteria outside a group plus groups, and how many of them are met */
+	met: number;
+	total: number;
+	/** Every criterion outside a group and every group is met (and there is at least one) */
+	passable: boolean;
+	/** Manual criteria whose confirmation would make the stage passable */
+	pending: CriterionResult[];
+};
+
+const byPosition = (a: { position: number }, b: { position: number }) =>
+	a.position - b.position;
+
+/** The criteria of a stage (and the pathway's watch rules) evaluated on a context */
+export function evaluateStage(
+	stageId: string,
+	criteria: Criterion[],
+	groups: CriterionGroup[],
+	ctx: EvalContext,
+): StageEvaluation {
+	const own = [...criteria].sort(byPosition);
+	const stageGroups = groups
+		.filter((group) => group.stage_id === stageId)
+		.sort(byPosition);
+	const groupIds = new Set(stageGroups.map((group) => group.id));
+	const advanceAll = own
+		.filter((c) => c.role === "advance" && c.stage_id === stageId)
+		.map((c) => evaluateCriterion(c, ctx));
+	const watch = own
+		.filter(
+			(c) =>
+				c.role === "watch" && (c.stage_id === stageId || c.stage_id === null),
+		)
+		.map((c) => evaluateCriterion(c, ctx));
+
+	const advance = advanceAll.filter(
+		(result) =>
+			result.criterion.group_id === null ||
+			!groupIds.has(result.criterion.group_id),
+	);
+	const groupResults: GroupResult[] = stageGroups.map((group) => {
+		const results = advanceAll.filter(
+			(result) => result.criterion.group_id === group.id,
+		);
+		const met = results.filter((result) => isDone(result.status)).length;
+		return {
+			group,
+			status: met >= group.min_met ? "met" : "not_met",
+			met,
+			total: results.length,
+			text: groupText(met, results.length, group.min_met),
+			results,
+		};
+	});
+
+	const met =
+		advance.filter((result) => isDone(result.status)).length +
+		groupResults.filter((group) => group.status === "met").length;
+	const total = advance.length + groupResults.length;
+
+	// What confirming every manual criterion still open would change
+	const pending: CriterionResult[] = advance.filter(
+		(result) => result.status === "to_confirm",
+	);
+	let blockedOtherwise = advance.some(
+		(result) => !isDone(result.status) && result.status !== "to_confirm",
+	);
+	for (const group of groupResults) {
+		if (group.status === "met") continue;
+		const open = group.results.filter(
+			(result) => result.status === "to_confirm",
+		);
+		if (group.met + open.length >= group.group.min_met) pending.push(...open);
+		else blockedOtherwise = true;
+	}
+
+	const passable = total > 0 && met === total;
+	return {
+		advance,
+		groups: groupResults,
+		watch,
+		met,
+		total,
+		passable,
+		pending: passable || blockedOtherwise ? [] : pending,
+	};
+}
+
+/** A watch rule whose condition holds (a manual one never does) */
+export const isTriggered = (result: CriterionResult) =>
+	result.criterion.role === "watch" && result.status === "met";
+
+/** A criterion of a stage that is not current: its rule only, nothing evaluated */
+export function ruleOnly(
+	c: Criterion,
+	names: Pick<EvalContext, "indicators" | "days">,
+): CriterionResult {
+	return {
+		criterion: c,
+		status: c.kind === "manual" && c.role === "watch" ? "note" : "not_met",
+		value: null,
+		target: null,
+		counted: 0,
+		possible: 0,
+		progress: null,
+		rule: ruleText(c, {
+			indicator:
+				names.indicators.find((item) => item.id === c.indicator_id) ?? null,
+			dayName:
+				names.days.find((day) => day.id === c.program_day_id)?.name ?? null,
+		}),
+		text: "",
+	};
+}

@@ -148,6 +148,56 @@ export default function ProtectedLayout() {
 					}}
 				/>
 				<Stack.Screen
+					name="pathways"
+					options={{
+						presentation: "card",
+						headerShown: true,
+						headerTitle: "Parcours",
+						headerBackTitle: "Retour",
+						headerShadowVisible: true,
+					}}
+				/>
+				<Stack.Screen
+					name="pathway/[id]"
+					options={{
+						presentation: "card",
+						headerShown: true,
+						headerTitle: "Parcours",
+						headerBackTitle: "Retour",
+						headerShadowVisible: true,
+					}}
+				/>
+				<Stack.Screen
+					name="stage/[id]"
+					options={{
+						presentation: "card",
+						headerShown: true,
+						headerTitle: "Étape",
+						headerBackTitle: "Parcours",
+						headerShadowVisible: true,
+					}}
+				/>
+				<Stack.Screen
+					name="pathway-edit/[id]"
+					options={{
+						presentation: "card",
+						headerShown: true,
+						headerTitle: "Parcours",
+						headerBackTitle: "Retour",
+						headerShadowVisible: true,
+					}}
+				/>
+				<Stack.Screen
+					name="stage-edit/[id]"
+					options={{
+						presentation: "card",
+						headerShown: true,
+						headerTitle: "Étape",
+						headerBackTitle: "Retour",
+						headerShadowVisible: true,
+					}}
+				/>
+				<Stack.Screen
 					name="journal-charts"
 					options={{
 						presentation: "card",

@@ -17,6 +17,7 @@ const TOKENS = {
 	accentForeground: "--color-accent-foreground",
 	destructive: "--color-danger",
 	success: "--color-success",
+	warning: "--color-warning",
 } as const;
 
 export type ThemeColors = Record<keyof typeof TOKENS, string>;

@@ -1,0 +1,364 @@
+// The document save_pathway takes (a transport, like the slots of save_program_day): a pathway with
+// its stages, their program days, groups and criteria, each with the id the app generated so that
+// sending it twice changes nothing. The editors build it from what is saved, change it, and send it
+// whole. Also the checks the form makes before sending, mirroring the database's constraints. Pure,
+// unit-tested with `npm test`.
+import type {
+	Criterion,
+	CriterionAggregate,
+	CriterionComparator,
+	CriterionGroup,
+	CriterionKind,
+	CriterionRole,
+	DayKey,
+	SessionMeasure,
+} from "./model.ts";
+
+export type CriterionDraft = {
+	id: string;
+	group_id: string | null;
+	role: CriterionRole;
+	kind: CriterionKind;
+	label: string | null;
+	indicator_id: string | null;
+	aggregate: CriterionAggregate | null;
+	comparator: CriterionComparator | null;
+	threshold: number | null;
+	reference: "value" | "baseline";
+	window_days: number | null;
+	count_min: number | null;
+	count_max: number | null;
+	min_entries: number | null;
+	program_day_id: string | null;
+	session_measure: SessionMeasure | null;
+	watch_action: "alert" | "retreat" | null;
+};
+
+export type GroupDraft = { id: string; label: string | null; min_met: number };
+
+export type StageDraft = {
+	id: string;
+	name: string;
+	expected_days: number | null;
+	note: string | null;
+	program_day_ids: string[];
+	groups: GroupDraft[];
+	criteria: CriterionDraft[];
+};
+
+export type PathwayDocument = {
+	name: string;
+	note: string | null;
+	baseline_from: DayKey | null;
+	baseline_to: DayKey | null;
+	stages: StageDraft[];
+	/** Watch rules of every stage */
+	watch: CriterionDraft[];
+};
+
+/** What a saved pathway reads like (a PathwayDetail fits) */
+export type SavedPathway = {
+	name: string;
+	note: string | null;
+	baseline_from: string | null;
+	baseline_to: string | null;
+	stages: {
+		id: string;
+		position: number;
+		name: string;
+		expected_days: number | null;
+		note: string | null;
+		day_ids: string[];
+	}[];
+	groups: CriterionGroup[];
+	criteria: Criterion[];
+};
+
+const byPosition = (a: { position: number }, b: { position: number }) =>
+	a.position - b.position;
+
+export function criterionDraft(c: Criterion): CriterionDraft {
+	return {
+		id: c.id,
+		group_id: c.group_id,
+		role: c.role,
+		kind: c.kind,
+		label: c.label,
+		indicator_id: c.indicator_id,
+		aggregate: c.aggregate,
+		comparator: c.comparator,
+		threshold: c.threshold,
+		reference: c.reference,
+		window_days: c.window_days,
+		count_min: c.count_min,
+		count_max: c.count_max,
+		min_entries: c.min_entries,
+		program_day_id: c.program_day_id,
+		session_measure: c.session_measure,
+		watch_action: c.watch_action,
+	};
+}
+
+/** The document of a saved pathway, in its order */
+export function documentOf(pathway: SavedPathway): PathwayDocument {
+	const criteria = [...pathway.criteria].sort(byPosition);
+	return {
+		name: pathway.name,
+		note: pathway.note,
+		baseline_from: pathway.baseline_from,
+		baseline_to: pathway.baseline_to,
+		stages: [...pathway.stages].sort(byPosition).map((stage) => ({
+			id: stage.id,
+			name: stage.name,
+			expected_days: stage.expected_days,
+			note: stage.note,
+			program_day_ids: [...stage.day_ids],
+			groups: pathway.groups
+				.filter((group) => group.stage_id === stage.id)
+				.sort(byPosition)
+				.map((group) => ({
+					id: group.id,
+					label: group.label,
+					min_met: group.min_met,
+				})),
+			criteria: criteria
+				.filter((c) => c.stage_id === stage.id)
+				.map(criterionDraft),
+		})),
+		watch: criteria.filter((c) => c.stage_id === null).map(criterionDraft),
+	};
+}
+
+export function emptyDocument(): PathwayDocument {
+	return {
+		name: "",
+		note: null,
+		baseline_from: null,
+		baseline_to: null,
+		stages: [],
+		watch: [],
+	};
+}
+
+/** A criterion of a kind with neutral starting values, ready to be adjusted */
+export function newCriterion(
+	id: string,
+	kind: CriterionKind,
+	role: CriterionRole,
+): CriterionDraft {
+	const base: CriterionDraft = {
+		id,
+		group_id: null,
+		role,
+		kind,
+		label: null,
+		indicator_id: null,
+		aggregate: null,
+		comparator: null,
+		threshold: null,
+		reference: "value",
+		window_days: null,
+		count_min: null,
+		count_max: null,
+		min_entries: null,
+		program_day_id: null,
+		session_measure: null,
+		watch_action: role === "watch" ? "alert" : null,
+	};
+	switch (kind) {
+		case "indicator":
+			return {
+				...base,
+				aggregate: "average",
+				comparator: "lte",
+				window_days: 7,
+				min_entries: 5,
+			};
+		case "sessions":
+			return { ...base, session_measure: "sessions", count_min: 1 };
+		case "min_days":
+			return { ...base, count_min: 7 };
+		case "manual":
+			return base;
+	}
+}
+
+export const NAME_MAX = 60;
+export const NOTE_MAX = 4000;
+export const LABEL_MAX = 200;
+
+/**
+ * The checks of the database's pathway_criteria_shape, in French, before a criterion is kept: null
+ * when it is coherent. `weekly` is whether the indicator read is noted every week.
+ */
+export function criterionProblem(
+	c: CriterionDraft,
+	options: { weekly: boolean; hasBaseline: boolean },
+): string | null {
+	const label = c.label?.trim() ?? "";
+	if (label.length > LABEL_MAX) {
+		return `Le texte fait ${LABEL_MAX} caractères au plus.`;
+	}
+	if (c.role === "watch" && c.kind === "min_days") {
+		return "Une durée minimale ne peut pas être un point de vigilance.";
+	}
+	const window = c.window_days;
+	const windowOk = (required: boolean) =>
+		window === null
+			? !required
+			: Number.isInteger(window) && window >= 1 && window <= 180;
+	switch (c.kind) {
+		case "manual":
+			return label === "" ? "Écris la phrase à confirmer." : null;
+		case "min_days":
+			return c.count_min !== null &&
+				Number.isInteger(c.count_min) &&
+				c.count_min >= 1 &&
+				c.count_min <= 730
+				? null
+				: "Indique un nombre de jours entre 1 et 730.";
+		case "indicator": {
+			if (!c.indicator_id) return "Choisis un indicateur.";
+			if (c.threshold === null || !Number.isFinite(c.threshold)) {
+				return "Indique une valeur.";
+			}
+			if (!windowOk(true)) return "La fenêtre va de 1 à 180 jours.";
+			if (options.weekly && (window as number) % 7 !== 0) {
+				return "Un indicateur noté chaque semaine se lit sur un nombre entier de semaines (7, 14, 28…).";
+			}
+			if (
+				c.min_entries === null ||
+				!Number.isInteger(c.min_entries) ||
+				c.min_entries < 1 ||
+				c.min_entries > (window as number)
+			) {
+				return "Le nombre de valeurs nécessaires va de 1 à la taille de la fenêtre.";
+			}
+			if (c.reference === "baseline") {
+				if (c.aggregate !== "average") {
+					return "La comparaison avec la référence se fait sur la moyenne.";
+				}
+				if (!options.hasBaseline) {
+					return "Ce parcours n’a pas de période de référence.";
+				}
+			}
+			if (c.aggregate === "matching_days") {
+				if (c.count_min === null && c.count_max === null) {
+					return "Indique un nombre de jours minimal ou maximal.";
+				}
+				if (
+					c.count_min !== null &&
+					(c.count_min < 1 || c.count_min > (window as number))
+				) {
+					return "Le nombre de jours minimal va de 1 à la taille de la fenêtre.";
+				}
+				if (
+					c.count_max !== null &&
+					(c.count_max < 0 || c.count_max > (window as number))
+				) {
+					return "Le nombre de jours maximal va de 0 à la taille de la fenêtre.";
+				}
+				if (
+					c.count_min !== null &&
+					c.count_max !== null &&
+					c.count_max < c.count_min
+				) {
+					return "Le maximum ne peut pas être inférieur au minimum.";
+				}
+			}
+			return null;
+		}
+		case "sessions": {
+			if (c.session_measure === "adherence") {
+				if (c.threshold === null || c.threshold < 1 || c.threshold > 100) {
+					return "Indique un pourcentage entre 1 et 100.";
+				}
+				return windowOk(true) ? null : "La fenêtre va de 1 à 180 jours.";
+			}
+			if (
+				c.count_min === null ||
+				!Number.isInteger(c.count_min) ||
+				c.count_min < 1 ||
+				c.count_min > 730
+			) {
+				return "Indique un nombre entre 1 et 730.";
+			}
+			return windowOk(false) ? null : "La fenêtre va de 1 à 180 jours.";
+		}
+	}
+}
+
+/**
+ * Clears the columns a criterion's kind and measure do not use, so the row fits the database's
+ * shape whatever was typed before switching kind.
+ */
+export function cleanCriterion(c: CriterionDraft): CriterionDraft {
+	const label = c.label?.trim() ? c.label.trim() : null;
+	const cleared: CriterionDraft = {
+		...c,
+		label,
+		group_id: c.role === "advance" ? c.group_id : null,
+		watch_action: c.role === "watch" ? (c.watch_action ?? "alert") : null,
+	};
+	const none = {
+		indicator_id: null,
+		aggregate: null,
+		comparator: null,
+		threshold: null,
+		reference: "value" as const,
+		window_days: null,
+		count_min: null,
+		count_max: null,
+		min_entries: null,
+		program_day_id: null,
+		session_measure: null,
+	};
+	switch (c.kind) {
+		case "manual":
+			return { ...cleared, ...none };
+		case "min_days":
+			return { ...cleared, ...none, count_min: c.count_min };
+		case "indicator": {
+			const matching = c.aggregate === "matching_days";
+			return {
+				...cleared,
+				...none,
+				indicator_id: c.indicator_id,
+				aggregate: c.aggregate,
+				comparator: c.comparator,
+				threshold: c.threshold,
+				reference: matching ? "value" : c.reference,
+				window_days: c.window_days,
+				min_entries: c.min_entries,
+				count_min: matching ? c.count_min : null,
+				count_max: matching ? c.count_max : null,
+			};
+		}
+		case "sessions": {
+			const adherence = c.session_measure === "adherence";
+			return {
+				...cleared,
+				...none,
+				session_measure: c.session_measure,
+				program_day_id: c.program_day_id,
+				window_days: c.window_days,
+				threshold: adherence ? c.threshold : null,
+				count_min: adherence ? null : c.count_min,
+			};
+		}
+	}
+}
+
+/** A group must be able to be met: problems in French, or null */
+export function stageProblem(stage: StageDraft): string | null {
+	if (stage.name.trim() === "" || stage.name.trim().length > NAME_MAX) {
+		return `Le nom d’une étape fait de 1 à ${NAME_MAX} caractères.`;
+	}
+	for (const group of stage.groups) {
+		const count = stage.criteria.filter((c) => c.group_id === group.id).length;
+		if (group.min_met < 1 || group.min_met > count) {
+			return `Le groupe « ${group.label ?? "sans nom"} » demande ${group.min_met} critères remplis mais n’en contient que ${count}.`;
+		}
+	}
+	return null;
+}

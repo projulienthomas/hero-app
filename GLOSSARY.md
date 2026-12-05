@@ -1,6 +1,6 @@
 # Hero App
 
-A strength training logbook that runs a user's program: it proposes each set's target, records what was lifted, and computes the next target. Beside it, a journal follows what the user chooses to note day after day. Terms in English are canonical; the French words lifters use are listed under _Avoid_ when they name the same thing.
+A strength training logbook that runs a user's program: it proposes each set's target, records what was lifted, and computes the next target. Beside it, a journal follows what the user chooses to note day after day, and pathways follow the stages of a plan the user writes over weeks. Terms in English are canonical; the French words lifters use are listed under _Avoid_ when they name the same thing.
 
 ## Movements
 
@@ -220,3 +220,37 @@ _Avoid_: chain, combo
 **Adherence**:
 How many of the sessions a program day's cadence expected over a period were done, each day or week capped at what it expected, so an extra session never makes up for a missing one. UI: "12 sur 14 prévues".
 _Avoid_: compliance, observance
+
+## Pathways
+
+**Pathway**:
+An ordered series of **stages** a user follows over weeks or months, written or imported by them, with the rules to move from one stage to the next. A user can follow several: the first one is the main pathway, the others are parallel tracks. Its history is a list of **transitions**. UI: "Parcours", "Parcours principal", "Piste".
+_Avoid_: protocol, plan, program (a program is training days), phase
+
+**Stage**:
+One step of a pathway, with an indicative length, a note, the **program days** to do while it is current and its **criteria**. The current stage is the one the last transition went to. A program day linked to stages is only expected while one of them is current. UI: "Étape", "Étape en cours", "Jour 15 sur environ 21".
+_Avoid_: phase, level, palier, week
+
+**Criterion**:
+A rule of a stage the app evaluates exactly as the user wrote it: a value of an **indicator** over a window of days, a number of sessions or the **adherence** of program days, a minimum number of days in the stage, or a sentence the user confirms themselves (manual: never checked by the app). Its result is met, not met, insufficient data (too few values to conclude), to confirm or confirmed, with a sentence such as "11 jours sur 14 à 6 ou plus". Windows never reach back before the day the stage was entered. UI: "Critère", "Pour passer à la suite".
+_Avoid_: condition, goal, requirement, objective
+
+**Criterion group**:
+Criteria of a stage of which at least k must be met ("k of n"). A stage can be passed when every criterion outside a group and every group are met. UI: "Au moins 2 sur 3", "2 sur 3 remplis, 2 requis".
+_Avoid_: block, rule set
+
+**Watch rule**:
+A criterion read the other way: when it holds, the app shows the user's own message and either raises an alert or proposes to step back to the previous stage; nothing moves on while one holds. It applies to one stage or to every stage of the pathway. UI: "Point de vigilance".
+_Avoid_: warning, red flag, alarm, symptom
+
+**Transition**:
+A dated change of stage the user confirmed: start, move on, step back, jump to another stage, or finish. It keeps the stage's name and, when the app had proposed it, the reasons shown then. The last transition can be undone. UI: "Passage", "Commencer le parcours", "Passer à Étape 2", "Annuler le dernier passage".
+_Avoid_: promotion, progression (a **progression rule** is about loads), level up
+
+**Proposal**:
+What the app suggests from the evaluation of the current stage: move on, confirm the manual criteria left, step back, or an alert. It is computed on screen, never stored and never applied: the user confirms a transition or chooses "Plus tard". UI: the card on the stage screen, with "Plus tard".
+_Avoid_: recommendation, advice, decision
+
+**Baseline**:
+A period of days a pathway compares to: a criterion can compare the average of an indicator to its average over the baseline rather than to a fixed value. UI: "Période de référence".
+_Avoid_: reference values, normal, starting point
