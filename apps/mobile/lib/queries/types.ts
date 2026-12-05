@@ -2,6 +2,7 @@ import type { Enums, Tables } from "@/types/database";
 
 export type Profile = Tables<"profiles">;
 export type Movement = Tables<"movements">;
+export type MovementImageSource = Tables<"movement_image_sources">;
 export type Session = Tables<"sessions">;
 export type LoadType = Enums<"load_type">;
 export type ProgressionRule = Enums<"progression_rule">;

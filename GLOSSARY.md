@@ -9,8 +9,12 @@ A way of moving a load, independent of any program, such as "incline bench press
 _Avoid_: exercise type, exercice
 
 **Library movement**:
-A shared, read-only movement every user can pick, imported from a public domain source (free-exercise-db). A movement the user creates is a custom movement. UI: "Bibliothèque" / "Mes exercices".
+A shared, read-only movement every user can pick, imported mostly from free-exercise-db, with a few added alongside their illustrations. Its images have an **image source**. A movement the user creates is a custom movement. UI: "Bibliothèque" / "Mes exercices".
 _Avoid_: default exercise, preset
+
+**Image source**:
+Where a library movement's images come from, with its license (`movement_image_sources`): free-exercise-db photos, open-exercise-illustrations (CC0) or Wikimedia Commons (CC BY-SA, author credited). The app credits it with the images and lists every source in the credits screen. UI: "Crédits".
+_Avoid_: copyright, attribution (for the source itself)
 
 **Measure**:
 Whether a movement's sets count repetitions or seconds (a plank, a hang). For a timed movement, the rep range of its sets is a range of seconds.

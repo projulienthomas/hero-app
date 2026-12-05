@@ -4,7 +4,11 @@ import { test } from "node:test";
 
 import type { Movement } from "@/lib/queries/types";
 
-import { inMuscleGroup, matchesMovementSearch } from "./movement-library.ts";
+import {
+	inMuscleGroup,
+	matchesMovementSearch,
+	movementImageLayout,
+} from "./movement-library.ts";
 
 const movement = (extra: Partial<Movement>): Movement =>
 	({
@@ -67,4 +71,19 @@ test("apostrophes are ignored, typed straight or curly", () => {
 
 test("an unknown muscle group matches nothing", () => {
 	assert.equal(inMuscleGroup(movement({}), "neck"), false);
+});
+
+test("photos fill their frame, illustrations and drawings are shown whole on their background", () => {
+	const layout = (image_source: string | null) =>
+		movementImageLayout(movement({ image_source }));
+	assert.deepEqual(layout("free-exercise-db"), {
+		contentFit: "cover",
+		backgroundColor: undefined,
+	});
+	assert.deepEqual(layout("open-exercise-illustrations"), {
+		contentFit: "contain",
+		backgroundColor: "#08080a",
+	});
+	assert.equal(layout("wikimedia-commons").contentFit, "contain");
+	assert.equal(layout(null).contentFit, "cover");
 });

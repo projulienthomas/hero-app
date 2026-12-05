@@ -5,7 +5,7 @@ import { supabase } from "@/config/supabase";
 import { isEmptySetting, type MovementSetting } from "@/lib/movement-settings";
 
 import { queryKeys, unwrap } from "./client";
-import type { Movement } from "./types";
+import type { Movement, MovementImageSource } from "./types";
 
 export type MovementInput = Pick<
 	Movement,
@@ -18,6 +18,21 @@ const IMAGE_BUCKET = "movement-images";
 // Public URL of a library image (an object path in image_paths)
 export function movementImageUrl(path: string) {
 	return supabase.storage.from(IMAGE_BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+// Where the library images come from, with their license (a few fixed rows, changed by migrations)
+export function useMovementImageSources() {
+	return useQuery({
+		queryKey: queryKeys.movementImageSources,
+		staleTime: Infinity,
+		queryFn: async (): Promise<MovementImageSource[]> =>
+			unwrap(
+				await supabase
+					.from("movement_image_sources")
+					.select("*")
+					.order("name", { ascending: true }),
+			),
+	});
 }
 
 // The user's movements and the shared library, by name. Paged: the library alone is close to the
