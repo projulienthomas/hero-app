@@ -308,6 +308,37 @@ export type Database = {
 					},
 				];
 			};
+			movement_image_sources: {
+				Row: {
+					attribution_required: boolean;
+					id: string;
+					license: string;
+					license_url: string | null;
+					name: string;
+					note: string | null;
+					url: string;
+				};
+				ComputedFields: never;
+				Insert: {
+					attribution_required?: boolean;
+					id: string;
+					license: string;
+					license_url?: string | null;
+					name: string;
+					note?: string | null;
+					url: string;
+				};
+				Update: {
+					attribution_required?: boolean;
+					id?: string;
+					license?: string;
+					license_url?: string | null;
+					name?: string;
+					note?: string | null;
+					url?: string;
+				};
+				Relationships: [];
+			};
 			movement_settings: {
 				Row: {
 					increment_kg: number | null;
@@ -359,7 +390,10 @@ export type Database = {
 					definition_key: string | null;
 					equipment: string | null;
 					id: string;
+					image_author: string | null;
 					image_paths: string[];
+					image_source: string | null;
+					image_source_url: string | null;
 					increment_kg: number | null;
 					instructions: string[];
 					library_key: string | null;
@@ -381,7 +415,10 @@ export type Database = {
 					definition_key?: string | null;
 					equipment?: string | null;
 					id?: string;
+					image_author?: string | null;
 					image_paths?: string[];
+					image_source?: string | null;
+					image_source_url?: string | null;
 					increment_kg?: number | null;
 					instructions?: string[];
 					library_key?: string | null;
@@ -402,7 +439,10 @@ export type Database = {
 					definition_key?: string | null;
 					equipment?: string | null;
 					id?: string;
+					image_author?: string | null;
 					image_paths?: string[];
+					image_source?: string | null;
+					image_source_url?: string | null;
 					increment_kg?: number | null;
 					instructions?: string[];
 					library_key?: string | null;
@@ -423,6 +463,13 @@ export type Database = {
 						isOneToOne: false;
 						referencedRelation: "default_exercise_types";
 						referencedColumns: ["key"];
+					},
+					{
+						foreignKeyName: "movements_image_source_fkey";
+						columns: ["image_source"];
+						isOneToOne: false;
+						referencedRelation: "movement_image_sources";
+						referencedColumns: ["id"];
 					},
 					{
 						foreignKeyName: "movements_owner_id_fkey";

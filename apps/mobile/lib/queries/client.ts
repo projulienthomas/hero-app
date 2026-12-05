@@ -17,6 +17,7 @@ export const queryKeys = {
 	movements: ["movements"] as const,
 	movement: (id: string) => ["movements", "detail", id] as const,
 	movementSettings: ["movement-settings"] as const,
+	movementImageSources: ["movement-image-sources"] as const,
 	exercises: ["exercises"] as const,
 	exercise: (id: string) => ["exercises", "detail", id] as const,
 	trophies: ["trophies"] as const,

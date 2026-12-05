@@ -1,17 +1,22 @@
 import { Image as ExpoImage } from "expo-image";
+import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { AccessibilityInfo, Animated, Pressable, View } from "react-native";
 
 import { Image } from "@/components/image";
 import { Text } from "@/components/ui/text";
-import { movementImageUrl } from "@/lib/queries/movements";
-import type { Movement } from "@/lib/queries/types";
+import { movementImageLayout } from "@/lib/movement-library";
+import {
+	movementImageUrl,
+	useMovementImageSources,
+} from "@/lib/queries/movements";
+import type { Movement, MovementImageSource } from "@/lib/queries/types";
 import { cn } from "@/lib/utils";
 
 const FRAME_MS = 1200;
 const FADE_MS = 300;
 
-// A library movement's photos (start and end positions) played as a short loop. Every frame is its own
+// A library movement's images (start and end positions) played as a short loop, with their credit. Every frame is its own
 // image layer with its own opacity, so a fade never swaps an image source mid-animation (no flash). The
 // loop starts once the frames are cached; with reduced motion it stays still and a tap shows the next.
 // Keyed by the caller on the movement id, so the frame index never carries over to another movement.
@@ -19,7 +24,14 @@ export function MovementFrames(props: {
 	movement: Movement;
 	className?: string;
 }) {
+	const router = useRouter();
+	const sources = useMovementImageSources();
 	const paths = props.movement.image_paths;
+	const layout = movementImageLayout(props.movement);
+	const credit = imageCredit(
+		props.movement,
+		sources.data?.find((source) => source.id === props.movement.image_source),
+	);
 	const [index, setIndex] = useState(0);
 	const [ready, setReady] = useState(false);
 	const [reduceMotion, setReduceMotion] = useState(false);
@@ -96,6 +108,7 @@ export function MovementFrames(props: {
 				"aspect-[3/2] w-full overflow-hidden rounded-2xl bg-default",
 				props.className,
 			)}
+			style={{ backgroundColor: layout.backgroundColor }}
 		>
 			{paths.map((path, i) => (
 				<Animated.View
@@ -105,12 +118,12 @@ export function MovementFrames(props: {
 					<Image
 						source={{ uri: movementImageUrl(path) }}
 						cachePolicy="memory-disk"
-						contentFit="cover"
+						contentFit={layout.contentFit}
 						className="h-full w-full"
 					/>
 				</Animated.View>
 			))}
-			{/* Dark pill: the source photos mostly have light backgrounds */}
+			{/* Dark pill: readable on the light photos and on the dark illustrations */}
 			{paths.length > 1 && (
 				<View className="absolute bottom-2 right-2 flex-row gap-1 rounded-full bg-black/50 px-2 py-1">
 					{paths.map((path, i) => (
@@ -124,13 +137,17 @@ export function MovementFrames(props: {
 					))}
 				</View>
 			)}
-			{/* Library photos come from free-exercise-db (public domain), credited where they are shown */}
-			{props.movement.owner_id === null && (
-				<View className="absolute top-2 left-2 rounded-full bg-black/50 px-2 py-0.5">
-					<Text className="text-[10px] text-white/90">
-						Photos : free-exercise-db
-					</Text>
-				</View>
+			{/* Every image is credited where it is shown; the credits screen has the licenses and links */}
+			{credit && (
+				<Pressable
+					onPress={() => router.push("/(protected)/credits")}
+					accessibilityRole="link"
+					accessibilityHint="Ouvre les crédits des images"
+					hitSlop={8}
+					className="absolute top-2 left-2 rounded-full bg-black/50 px-2 py-0.5"
+				>
+					<Text className="text-[10px] text-white/90">{credit}</Text>
+				</Pressable>
 			)}
 			{canStep && (
 				<View className="absolute bottom-2 left-2 rounded-full bg-black/50 px-2 py-1">
@@ -141,4 +158,17 @@ export function MovementFrames(props: {
 			)}
 		</Pressable>
 	);
+}
+
+// The author and the license when the license asks for them (CC BY-SA), else the source's name
+function imageCredit(
+	movement: Movement,
+	source: MovementImageSource | undefined,
+) {
+	if (movement.image_author) {
+		return source
+			? `© ${movement.image_author} · ${source.license}`
+			: `© ${movement.image_author}`;
+	}
+	return source ? `Images : ${source.name}` : null;
 }

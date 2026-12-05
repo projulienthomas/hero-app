@@ -158,6 +158,16 @@ export default function ProtectedLayout() {
 					}}
 				/>
 				<Stack.Screen
+					name="credits"
+					options={{
+						presentation: "card",
+						headerShown: true,
+						headerTitle: "Crédits",
+						headerBackTitle: "Settings",
+						headerShadowVisible: true,
+					}}
+				/>
+				<Stack.Screen
 					name="trophy"
 					options={{
 						presentation: "card",

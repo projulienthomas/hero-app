@@ -107,6 +107,23 @@ export function thumbnailPath(imagePath: string) {
 	return `thumbs/${imagePath.replace(/\.[a-z]+$/i, "")}.webp`;
 }
 
+// How a library image fills its frame. The CC0 illustrations are drawn on a near-black background and the
+// Wikimedia Commons drawings on white, with captions: shown whole on that same color (the color is the
+// image's, not a theme token). The photos fill the frame.
+const IMAGE_BACKGROUNDS: Record<string, string> = {
+	"open-exercise-illustrations": "#08080a",
+	"wikimedia-commons": "#ffffff",
+};
+
+export function movementImageLayout(movement: Movement) {
+	const background = movement.image_source
+		? IMAGE_BACKGROUNDS[movement.image_source]
+		: undefined;
+	return background
+		? { contentFit: "contain" as const, backgroundColor: background }
+		: { contentFit: "cover" as const, backgroundColor: undefined };
+}
+
 // Library movements are shared (no owner) and read-only
 export function isLibraryMovement(movement: Movement) {
 	return movement.owner_id === null;

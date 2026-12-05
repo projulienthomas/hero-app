@@ -222,7 +222,7 @@ export default function MovementDetail() {
 							</Text>
 						)}
 						<Text className="text-sm text-muted">
-							Exercice de la bibliothèque (free-exercise-db) : lecture seule.
+							Exercice de la bibliothèque : lecture seule.
 						</Text>
 					</View>
 				)}

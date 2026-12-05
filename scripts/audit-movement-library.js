@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Audits the shared movement library against Storage: every image a row points to, and its list
-// thumbnail, must be served, decode, and have a sane size; library keys, names and aliases must be clean.
+// thumbnail, must be served, decode, and have a sane size; library keys, names and aliases must be clean;
+// images must name their source, and their author when its license asks to credit them.
 // Read-only: it reads rows with SQL and images over HTTP (the bucket is public).
 //
 // Usage (local by default):
@@ -69,8 +70,10 @@ async function main() {
   const pg = new Client({ connectionString: dbUrl });
   await pg.connect();
   const { rows } = await pg.query(
-    `select library_key, name, aliases, image_paths, measure, instructions
-     from public.movements where owner_id is null order by library_key`,
+    `select m.library_key, m.name, m.aliases, m.image_paths, m.measure, m.instructions,
+       m.image_source, m.image_author, m.image_source_url, s.attribution_required
+     from public.movements m left join public.movement_image_sources s on s.id = m.image_source
+     where m.owner_id is null order by m.library_key`,
   );
   await pg.end();
 
@@ -88,6 +91,8 @@ async function main() {
     if (row.aliases.some((a) => a.toLowerCase() === lower)) warnings.push(`${row.library_key}: an alias equals the name`);
     if (row.image_paths.length === 0) warnings.push(`${row.library_key}: no image`);
     if (row.instructions.length === 0) warnings.push(`${row.library_key}: no instructions`);
+    if (row.image_paths.length > 0 && !row.image_source_url) problems.push(`${row.library_key}: images without source page`);
+    if (row.attribution_required && !row.image_author) problems.push(`${row.library_key}: images without author`);
   }
 
   // Media: every image and the thumbnail of the first one

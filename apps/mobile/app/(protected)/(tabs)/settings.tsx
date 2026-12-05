@@ -2,6 +2,7 @@ import {
 	Activity,
 	BarChart3,
 	FileDown,
+	Info,
 	LogOut,
 	LucidePencilRuler,
 	Star,
@@ -152,6 +153,18 @@ export default function Settings() {
 				</View>
 
 				<View className="w-1/2 pr-1 pb-2">
+					<Pressable
+						onPress={() => router.push("/(protected)/credits")}
+						className="h-32 rounded-md border flex items-center justify-center border-border bg-background"
+					>
+						<View className="flex flex-col items-center gap-1">
+							<Info size={32} strokeWidth={1.1} color={iconColor} />
+							<Text>Crédits</Text>
+						</View>
+					</Pressable>
+				</View>
+
+				<View className="w-1/2 pl-1 pb-2">
 					<Pressable
 						className="h-32 rounded-md border flex items-center justify-center border-border bg-background"
 						onPress={confirmSignOut}

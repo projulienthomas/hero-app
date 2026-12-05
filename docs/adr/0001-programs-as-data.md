@@ -37,3 +37,12 @@ We decide to model programs as data, with the movement on one side and the presc
 - **Choices and finishers** are not modelled yet beyond the slot's `finisher_*` columns: the guided session that uses them is the next step.
 - **Progression engine**: `apps/mobile/lib/progression/engine.ts`, unit-tested with `npm test`. The logging screen prefills each set with its target.
 
+## Note (2026-12-05): library image sources
+
+The library was described above as "seeded from a public domain source". That was too strong: free-exercise-db is published under the Unlicense, but the repository does not document where its photos come from. Since migration `20261205160000_movement_image_sources`, each library movement records its image source (and author, when the license requires it), and the app credits it with the images and in a credits screen:
+
+- 184 movements show CC0 illustrations from [open-exercise-illustrations](https://github.com/hitmanrepo/open-exercise-illustrations) instead of their photos, and 21 movements were added with theirs. The illustrations are AI-generated and were not reviewed by a coach or a medical professional.
+- 552 movements keep their free-exercise-db photos, of uncertain origin.
+- Two movements were added with drawings from Wikimedia Commons by BruceBlaus, under CC BY-SA 4.0: author and license are shown with the image.
+
+The mapping lives in `scripts/movement-visuals.json`; the names, muscles and instructions still come from free-exercise-db.

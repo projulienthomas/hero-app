@@ -41,7 +41,7 @@ Its limits are the reason for [ADR-0001](adr/0001-programs-as-data.md): session 
 - Supersets, drop sets, cheat-then-switch finishers and rest-pause mini-sets are guided.
 - **Alternatives** with a reason (equipment, preference, pain, stagnation); **stagnation** is detected and an alternative suggested.
 - **Warm-up ramp** generated from the working weight; warm-up sets do not count in stats.
-- Neutral movement library with images (free-exercise-db, public domain).
+- Neutral movement library with images, each credited in the app: photos from free-exercise-db (origin undocumented), CC0 AI-generated illustrations not reviewed by a professional (open-exercise-illustrations), and two CC BY-SA 4.0 drawings from Wikimedia Commons.
 - Migration of existing accounts without losing history.
 
 ### Journal and export

@@ -49,14 +49,22 @@ To point the mobile app at it, create `apps/mobile/.env.local` (gitignored) with
 
 ### Movement library
 
-The shared, read-only movement library (`movements` with `owner_id` null) comes from [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (Unlicense), pinned to one commit in `scripts/import-movement-library.js`. The seed does not include it: run the import after `supabase db reset`.
+The shared, read-only movement library (`movements` with `owner_id` null) is imported by `scripts/import-movement-library.js` from three sources, each pinned (commit or SHA-256). The seed does not include it: run the import after `supabase db reset`.
+
+| Source                                                                                   | Used for                                                                     | License                                                                                                                 |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| [free-exercise-db](https://github.com/yuhonas/free-exercise-db)                          | movements, muscles, English instructions, and the photos of 552 movements    | Unlicense as declared by the repository; the origin of the photos is not documented, so treat their rights as uncertain |
+| [open-exercise-illustrations](https://github.com/hitmanrepo/open-exercise-illustrations) | illustrations of 205 movements (184 replace photos, 21 new movements)        | CC0 1.0; AI-generated, not reviewed by a coach or a medical professional                                                |
+| [Wikimedia Commons](https://commons.wikimedia.org)                                       | two drawings by BruceBlaus (supine punches, neck glide), each a new movement | CC BY-SA 4.0: author and license are shown with the image                                                               |
+
+Each library movement records its source in `image_source` (→ `movement_image_sources`, with the license), `image_author` and `image_source_url`; the app credits it under the images and lists the sources in Settings → Crédits. `scripts/movement-visuals.json` has one entry per illustrated exercise: the library movement it replaces the photos of, a new movement, or why it was skipped (no equivalent, a different movement, stretching, cardio…). Matches were checked by eye.
 
 ```bash
 SUPABASE_SERVICE_ROLE_KEY=$(supabase status -o json | jq -r .SERVICE_ROLE_KEY) node scripts/import-movement-library.js
 ```
 
-- Stretching and cardio entries are skipped (739 of 876 movements are kept). Names stay in English; the source id is `library_key`, the key the import upserts on, so the script can be re-run safely. Movements removed upstream are not deleted, since programs and logs may point to them.
-- Images are copied to the public `movement-images` Storage bucket (about 1,500 JPEGs, 84 MB) rather than hot-linked from GitHub; `image_paths` holds their object paths and the app shows the first one as a thumbnail. A movement's images are only uploaded when its `image_paths` change (`--refresh-images` forces it).
+- Stretching and cardio entries are skipped (739 of 876 free-exercise-db movements are kept, plus 23 added with their illustrations: 762 in all). Names stay in English; the source id is `library_key`, the key the import upserts on, so the script can be re-run safely. Movements removed upstream are not deleted, since programs and logs may point to them.
+- Images are copied to the public `movement-images` Storage bucket (JPEG photos, WebP illustrations as published, PNG drawings unchanged) rather than hot-linked from GitHub; `image_paths` holds their object paths and the app shows the first one as a thumbnail (`thumbs/…webp`, 160 px: cropped for photos, fitted on the image's background for illustrations and drawings). A movement's images are only uploaded when its `image_paths` change (`--refresh-images` forces it). The photos an illustration replaced are deleted from the bucket.
 - `--dry-run` prints the counts without writing. The target is the local stack unless `--url=https://…` is given, which also needs `--yes`; the root `.env` and `SUPABASE_URL` are never read.
 
 ### Final Mongo → Supabase sync (before the Supabase build ships)
