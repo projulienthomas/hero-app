@@ -16,6 +16,8 @@ import { queryClient } from "@/lib/queries/client";
 import { clearPersistedQueries } from "@/lib/queries/persist";
 import { clearAllDrafts } from "@/lib/session/draft-storage";
 import { clearSnoozes } from "@/lib/pathway/snooze-storage";
+import { cancelReminders } from "@/lib/reminders/schedule";
+import { clearReminderSettings } from "@/lib/reminders/storage";
 import { scheduleRestNotification } from "@/lib/session/rest-notification";
 
 import * as AppleAuthentication from "expo-apple-authentication";
@@ -304,6 +306,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
 					console.warn("Pathway snoozes:", error),
 				);
 				scheduleRestNotification(null, null);
+				cancelReminders();
+				clearReminderSettings().catch((error) =>
+					console.warn("Reminder settings:", error),
+				);
 				setSession(null);
 				setAuthenticated(false);
 			}

@@ -221,6 +221,10 @@ _Avoid_: chain, combo
 How many of the sessions a program day's cadence expected over a period were done, each day or week capped at what it expected, so an extra session never makes up for a missing one. UI: "12 sur 14 prévues".
 _Avoid_: compliance, observance
 
+**Reminder**:
+A local notification at a time the user chose, on a day where something is due: the sessions of the program days due that day, or the journal not yet complete. Never sent once it is done. UI: "Rappel".
+_Avoid_: alert (a pathway's watch rule), notification (the mechanism), nudge
+
 ## Pathways
 
 **Pathway**:

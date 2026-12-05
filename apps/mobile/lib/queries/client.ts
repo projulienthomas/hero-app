@@ -25,6 +25,9 @@ export const queryKeys = {
 	program: (id: string) => ["programs", id] as const,
 	pathways: ["pathways"] as const,
 	pathwaySnoozes: ["pathway-snoozes"] as const,
+	// Kept on the device: the reminder settings and the system permission
+	reminderSettings: ["reminder-settings"] as const,
+	notificationPermission: ["notification-permission"] as const,
 	indicators: ["indicators"] as const,
 	indicatorEntries: ["indicator-entries"] as const,
 	// Entries from a day (null: the whole history) to another, both included

@@ -78,6 +78,24 @@ flowchart TD
 - The day-by-day view gives the stage of each pathway on the chosen day and marks the days a stage changed.
 - Deleting the current stage is refused: change stage first.
 
+### Reminders
+
+```mermaid
+flowchart TD
+  settings["Settings: Rappels tile"] --> screen["reminders<br/>Séances du jour · Journal du soir<br/>on / off · time"]
+  screen -- "turn one on" --> permission{"System permission"}
+  permission -- refused --> denied["Notifications désactivées<br/>Ouvrir les réglages"]
+  permission -- given --> plan
+  change["Session done · journal value · stage · cadence · setting<br/>app opened · midnight"] --> plan["Plan the next 7 days<br/>nothing due or done: no reminder"]
+  plan --> scheduled["Local notifications reminder:*"]
+  scheduled -- "tap, sessions" --> home[Home]
+  scheduled -- "tap, journal" --> journal[Journal tab]
+```
+
+- The sessions reminder names the program days due that day ("« Jour A » : 1 sur 2 aujourd'hui."); a day waiting for its minimum delay moves the reminder to when it ends, the same day.
+- The journal reminder only comes when the day's journal is not complete.
+- An old build without the notifications module shows that an update is needed. Signing out cancels every reminder and forgets the settings.
+
 ### Export and import
 
 ```mermaid

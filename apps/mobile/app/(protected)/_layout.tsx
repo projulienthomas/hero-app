@@ -1,5 +1,6 @@
 import { Redirect, Stack } from "expo-router";
 
+import { ReminderSync } from "@/components/reminder-sync";
 import { ResumeGuidedSession } from "@/components/resume-guided-session";
 import { useAuth } from "@/context/supabase-provider";
 
@@ -17,6 +18,7 @@ export default function ProtectedLayout() {
 	return (
 		<>
 			<ResumeGuidedSession />
+			<ReminderSync />
 			<Stack
 				screenOptions={{
 					headerShown: false,
@@ -233,6 +235,16 @@ export default function ProtectedLayout() {
 						presentation: "card",
 						headerShown: true,
 						headerTitle: "Importer un journal",
+						headerBackTitle: "Settings",
+						headerShadowVisible: true,
+					}}
+				/>
+				<Stack.Screen
+					name="reminders"
+					options={{
+						presentation: "card",
+						headerShown: true,
+						headerTitle: "Rappels",
 						headerBackTitle: "Settings",
 						headerShadowVisible: true,
 					}}
