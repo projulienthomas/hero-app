@@ -4,12 +4,17 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { subDays } from "date-fns";
 
 import { supabase } from "@/config/supabase";
+import { addDays, dateOfDayKey } from "@/lib/journal/dates";
 
-import { queryKeys, unwrap, unwrapMaybe } from "./client";
-import type { Session, SessionListItem, SessionWithExercises } from "./types";
+import { fetchAllPages, queryKeys, unwrap, unwrapMaybe } from "./client";
+import type {
+	Session,
+	SessionListItem,
+	SessionRangeItem,
+	SessionWithExercises,
+} from "./types";
 
 const SESSIONS_PAGE_SIZE = 30;
 
@@ -101,15 +106,22 @@ export function usePreviousSession(currentId: string) {
 	});
 }
 
-export function useRecentSessions(days: number) {
+// The sessions from a local day to another, both included: their day, program day and whether they are
+// done, for what is due today, the streaks and the day-by-day view. Bounds are the device's local
+// midnights, so a session late in the evening stays on its day.
+export function useSessionsRange(from: string, to: string) {
 	return useQuery({
-		queryKey: [...queryKeys.sessions, "recent", days],
-		queryFn: async (): Promise<Pick<Session, "id" | "date_session">[]> =>
-			unwrap(
-				await supabase
+		queryKey: [...queryKeys.sessions, "range", from, to],
+		queryFn: (): Promise<SessionRangeItem[]> =>
+			fetchAllPages((first, last) =>
+				supabase
 					.from("sessions")
-					.select("id, date_session")
-					.gte("date_session", subDays(new Date(), days).toISOString()),
+					.select("id, program_day_id, date_session, ended_at, is_done, label")
+					.gte("date_session", dateOfDayKey(from).toISOString())
+					.lt("date_session", dateOfDayKey(addDays(to, 1)).toISOString())
+					.order("date_session", { ascending: true })
+					.order("id", { ascending: true })
+					.range(first, last),
 			),
 	});
 }

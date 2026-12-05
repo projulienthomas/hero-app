@@ -22,6 +22,7 @@ import {
 } from "react-native";
 
 import { errorMessage } from "@/lib/errors";
+import { DayCadenceCard } from "@/components/day-cadence-card";
 import { MovementPicker } from "@/components/movement-picker";
 import { SafeAreaView } from "@/components/safe-area-view";
 import { Button, Input } from "heroui-native";
@@ -682,7 +683,9 @@ export default function ProgramPage() {
 									onSubmitEditing={submitDayName}
 								/>
 								<Button size="sm" onPress={submitDayName}>
-									<Button.Label>{dayName.id ? "Renommer" : "Ajouter"}</Button.Label>
+									<Button.Label>
+										{dayName.id ? "Renommer" : "Ajouter"}
+									</Button.Label>
 								</Button>
 								<TouchableOpacity
 									onPress={() => setDayName(null)}
@@ -695,6 +698,15 @@ export default function ProgramPage() {
 							</View>
 						)}
 					</View>
+
+					{/* How often the day is meant to be done: a reload of the day would reset unsaved exercises */}
+					{day && (
+						<DayCadenceCard
+							key={`${day.id}:${day.cadence}:${day.cadence_count}:${day.min_gap_hours}`}
+							day={day}
+							canChange={() => !blockedByDraft()}
+						/>
+					)}
 
 					{/* Add Exercise Button */}
 					<Button onPress={openAddExercise} className="mb-4">

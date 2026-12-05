@@ -20,6 +20,8 @@ export type Indicator = {
 	lower_is_better: boolean | null;
 	position: number;
 	archived_at: string | null;
+	/** Shown on the home screen and the day-by-day view, two at most */
+	pinned: boolean;
 };
 
 /** What the user decides about an indicator: everything but its id, position and archive state */
@@ -34,6 +36,7 @@ export type IndicatorValues = Pick<
 	| "group_name"
 	| "cadence"
 	| "lower_is_better"
+	| "pinned"
 >;
 
 /** The form of an indicator: every field as typed */
@@ -47,6 +50,7 @@ export type IndicatorDraft = {
 	groupName: string;
 	cadence: IndicatorCadence;
 	lowerIsBetter: boolean | null;
+	pinned: boolean;
 };
 
 export const KIND_LABELS: Record<IndicatorKind, string> = {
@@ -62,6 +66,8 @@ export const GROUP_MAX_LENGTH = 40;
 export const MAX_CHOICES = 12;
 /** A scale is entered as one row of values: at most 21 of them (0 to 20) */
 export const MAX_SCALE_SPAN = 20;
+/** Indicators shown on the home screen: more would crowd it */
+export const MAX_PINNED = 2;
 
 export function emptyDraft(kind: IndicatorKind = "scale"): IndicatorDraft {
 	return {
@@ -74,6 +80,7 @@ export function emptyDraft(kind: IndicatorKind = "scale"): IndicatorDraft {
 		groupName: "",
 		cadence: "daily",
 		lowerIsBetter: null,
+		pinned: false,
 	};
 }
 
@@ -99,6 +106,7 @@ export function draftFromIndicator(indicator: Indicator): IndicatorDraft {
 		groupName: indicator.group_name ?? "",
 		cadence: indicator.cadence,
 		lowerIsBetter: indicator.lower_is_better,
+		pinned: indicator.pinned,
 	};
 }
 
@@ -138,6 +146,7 @@ export function validateDraft(draft: IndicatorDraft): DraftResult {
 		group_name: groupName === "" ? null : groupName,
 		cadence: draft.cadence,
 		lower_is_better: draft.kind === "choice" ? null : draft.lowerIsBetter,
+		pinned: draft.pinned,
 	};
 
 	if (draft.kind === "scale") {
@@ -205,6 +214,13 @@ export function activeIndicators<T extends Indicator>(indicators: T[]): T[] {
 	return indicators
 		.filter((indicator) => indicator.archived_at === null)
 		.sort(byPosition);
+}
+
+/** The indicators shown on the home screen: pinned and still entered, in their order, two at most */
+export function pinnedIndicators<T extends Indicator>(indicators: T[]): T[] {
+	return activeIndicators(indicators)
+		.filter((indicator) => indicator.pinned)
+		.slice(0, MAX_PINNED);
 }
 
 export function byPosition(

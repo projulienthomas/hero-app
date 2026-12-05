@@ -1,321 +1,359 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale/fr";
-import { Flame, Gauge, Plus, Trophy } from "lucide-react-native";
-import { useState } from "react";
+import { useNavigation, useRouter } from "expo-router";
+import { Flame, Gauge, Trophy } from "lucide-react-native";
+import { useEffect, useState } from "react";
 import {
+	AppState,
+	Pressable,
 	RefreshControl,
-	SafeAreaView,
 	ScrollView,
-	Text,
-	TouchableOpacity,
 	View,
 } from "react-native";
-import Svg, { Circle, Defs, LinearGradient, Stop } from "react-native-svg";
 
-import { TypeSessionBadge } from "@/components/ui/type-session-badge";
-import WeekActivityCarousel from "@/components/week-activity-carousel";
-import { useQueryClient } from "@tanstack/react-query";
-
+import { DayStrip } from "@/components/day-strip";
+import { ProgressRing } from "@/components/progress-ring";
+import { TodayCard } from "@/components/today-card";
+import { Text } from "@/components/ui/text";
+import { WeeklyBars } from "@/components/weekly-bars";
+import {
+	compareToStart,
+	seriesOf,
+	trendOf,
+	type StartComparison,
+} from "@/lib/journal/aggregates";
+import { addDays, dateOfDayKey, dayKeyOf } from "@/lib/journal/dates";
+import {
+	activeIndicators,
+	pinnedIndicators,
+	type Indicator,
+} from "@/lib/journal/indicators";
+import {
+	entryDateFor,
+	formatNumber,
+	indexEntries,
+	journalProgress,
+} from "@/lib/journal/values";
+import { dayRing, dueToday } from "@/lib/pathway/cadence";
+import { activeDays, sessionFacts } from "@/lib/pathway/model";
+import {
+	activeDayCount,
+	dayStatuses,
+	streak,
+	weeklyActiveDays,
+} from "@/lib/pathway/streaks";
+import { nextProgramDay } from "@/lib/program/rotation";
+import { useIndicatorEntries, useIndicators } from "@/lib/queries/journal";
 import { useProfile } from "@/lib/queries/profile";
-import { useLastSession, useSessionsCount } from "@/lib/queries/sessions";
+import { usePrograms } from "@/lib/queries/programs";
+import {
+	useLastSession,
+	useSessionsCount,
+	useSessionsRange,
+} from "@/lib/queries/sessions";
 import { useTrophies } from "@/lib/queries/trophies";
-import { useColorScheme } from "@/lib/useColorScheme";
-import { router } from "expo-router";
+import { useThemeColors } from "@/lib/theme";
 
-const CircularProgress = ({
-	progress,
-	size = 80,
-	strokeWidth = 8,
-}: {
-	progress: number;
-	size?: number;
-	strokeWidth?: number;
-}) => {
-	const { isDarkColorScheme } = useColorScheme();
-	const radius = (size - strokeWidth) / 2;
-	const circumference = radius * 2 * Math.PI; // Full circle
+// Streaks and weekly bars look back a year at most
+const HISTORY_DAYS = 365;
+const WEEKS_SHOWN = 8;
 
-	// Define colors based on color scheme
-	const backgroundStroke = isDarkColorScheme
-		? "rgb(51 65 85)" // slate-700
-		: "rgb(209 213 219)"; // gray-300
+const rounded = (value: number) => formatNumber(Math.round(value * 10) / 10);
 
-	const gradientStart = isDarkColorScheme ? "#2dd4bf" : "#38b2ac"; // teal-400 : teal-500
-	const gradientEnd = isDarkColorScheme ? "#5eead4" : "#4fd1c5"; // teal-300 : teal-400
+// A pinned indicator now against its beginning: "3,1 en moyenne sur 7 jours · 5,4 au début"
+function StartComparisonRow(props: {
+	indicator: Indicator;
+	comparison: StartComparison;
+}) {
+	const weekly = props.indicator.cadence === "weekly";
+	const span = weekly ? "4 semaines" : "7 jours";
+	const unit = props.indicator.unit ? ` ${props.indicator.unit}` : "";
+	const comparison = props.comparison;
+	const trend = trendOf(comparison.delta, props.indicator.lower_is_better);
 
 	return (
-		<View className="items-center">
-			<View className="relative">
-				<Svg width={size} height={size}>
-					<Defs>
-						<LinearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="0%">
-							<Stop offset="0%" stopColor={gradientStart} />
-							<Stop offset="100%" stopColor={gradientEnd} />
-						</LinearGradient>
-					</Defs>
-
-					{/* Background circle (gray) */}
-					<Circle
-						cx={size / 2}
-						cy={size / 2}
-						r={radius}
-						stroke={backgroundStroke}
-						strokeWidth={strokeWidth}
-						fill="transparent"
-						strokeDasharray={circumference}
-						strokeDashoffset={0}
-						strokeLinecap="round"
-						transform={`rotate(-90 ${size / 2} ${size / 2})`}
-					/>
-
-					{/* Progress circle (gradient) */}
-					<Circle
-						cx={size / 2}
-						cy={size / 2}
-						r={radius}
-						stroke="url(#gradient)"
-						strokeWidth={strokeWidth}
-						fill="transparent"
-						strokeDasharray={`${(progress / 100) * circumference} ${circumference}`}
-						strokeDashoffset={0}
-						strokeLinecap="round"
-						transform={`rotate(-90 ${size / 2} ${size / 2})`}
-					/>
-				</Svg>
-
-				{/* Percentage text centered inside circle */}
-				<View className="absolute inset-0 items-center justify-center">
-					<Text className="text-lg font-bold text-slate-700 dark:text-gray-300">
-						{progress.toFixed(0)}%
-					</Text>
-				</View>
-			</View>
+		<View className="gap-0.5">
+			<Text className="text-sm font-medium">{props.indicator.name}</Text>
+			{comparison.current === null ? (
+				<Text className="text-sm text-muted">
+					Aucune valeur sur les{" "}
+					{weekly ? "4 dernières semaines" : "7 derniers jours"}
+				</Text>
+			) : (
+				<Text className="text-sm text-muted">
+					<Text
+						className={
+							trend?.tone === "good"
+								? "text-sm font-semibold text-success"
+								: "text-sm font-semibold"
+						}
+					>
+						{rounded(comparison.current)}
+						{unit}
+					</Text>{" "}
+					en moyenne sur {span}
+					{comparison.start !== null &&
+						` · ${rounded(comparison.start)}${unit} au début`}
+				</Text>
+			)}
 		</View>
 	);
-};
+}
 
+// The home screen: today's sessions and journal first, then how the last days and weeks went
 export default function Home() {
-	const { isDarkColorScheme } = useColorScheme();
+	const router = useRouter();
+	const navigation = useNavigation();
 	const queryClient = useQueryClient();
+	const colors = useThemeColors();
+	// The moment the screen computes from: refreshed on focus, when the app comes back, at midnight and
+	// when a waiting day becomes available
+	const [now, setNow] = useState(() => new Date());
+	const today = dayKeyOf(now);
+	const since = addDays(today, -(HISTORY_DAYS - 1));
+
 	const profile = useProfile();
-	const lastSessionQuery = useLastSession();
+	const programs = usePrograms();
+	const sessionsRange = useSessionsRange(since, today);
+	const indicatorsQuery = useIndicators();
+	const entriesQuery = useIndicatorEntries(null, today);
 	const sessionsCount = useSessionsCount();
 	const trophiesQuery = useTrophies();
+	const lastSession = useLastSession();
 	const [refreshing, setRefreshing] = useState(false);
+
+	const facts = sessionFacts(sessionsRange.data ?? []);
+	const days = activeDays(programs.data ?? []);
+	const items = dueToday(days, facts, now);
+
+	const allIndicators = indicatorsQuery.data ?? [];
+	const indicators = activeIndicators(allIndicators);
+	const entries = entriesQuery.data ?? [];
+	const index = indexEntries(entries);
+	const journal =
+		indicators.length > 0 ? journalProgress(indicators, entries, today) : null;
+	const ring = dayRing(items, journal ?? { filled: 0, total: 0 });
+	const pinned = pinnedIndicators(allIndicators);
+
+	// The active program's next day, among its days without a cadence (those are listed above)
+	const activeProgram =
+		programs.data?.find(
+			(program) => program.id === profile.data?.active_program_id,
+		) ??
+		programs.data?.[0] ??
+		null;
+	const freeDays = (activeProgram?.program_days ?? []).filter(
+		(day) => day.cadence === "free",
+	);
+	const nextDayId = nextProgramDay(freeDays, sessionsRange.data ?? []);
+	const nextDayRow = freeDays.find((day) => day.id === nextDayId);
+	const nextDay =
+		nextDayRow && activeProgram
+			? {
+					id: nextDayRow.id,
+					name: nextDayRow.name,
+					programName: activeProgram.name,
+				}
+			: null;
+
+	const statuses = dayStatuses(since, today, facts, allIndicators, entries);
+	const currentStreak = streak(statuses, today);
+
+	const comparisons = pinned
+		.filter(
+			(indicator) => indicator.kind === "scale" || indicator.kind === "number",
+		)
+		.map((indicator) => {
+			const weekly = indicator.cadence === "weekly";
+			return {
+				indicator,
+				comparison: compareToStart(
+					seriesOf(entries, indicator.id, null),
+					today,
+					weekly ? 28 : 7,
+					weekly ? 4 : 7,
+				),
+			};
+		});
+
+	const trophies = trophiesQuery.data ?? [];
+	const achievedTrophies = trophies.filter((t) => t.achieved).length;
+	const weight = lastSession.data?.body_weight ?? null;
+
+	const isLoading =
+		programs.isLoading ||
+		sessionsRange.isLoading ||
+		indicatorsQuery.isLoading ||
+		entriesQuery.isLoading;
+	const error =
+		(!programs.data && programs.error) ||
+		(!sessionsRange.data && sessionsRange.error) ||
+		(!indicatorsQuery.data && indicatorsQuery.error) ||
+		(!entriesQuery.data && entriesQuery.error) ||
+		null;
+
+	// The next moment something changes on its own: a waiting day available again, or midnight
+	const wakeAt = Math.min(
+		dateOfDayKey(addDays(today, 1)).getTime(),
+		...items.flatMap((item) =>
+			item.availableAt !== null ? [item.availableAt] : [],
+		),
+	);
 
 	const onRefresh = async () => {
 		setRefreshing(true);
+		setNow(new Date());
 		await queryClient.invalidateQueries();
 		setRefreshing(false);
 	};
 
-	const lastSession = lastSessionQuery.data ?? null;
-	const trophies = trophiesQuery.data ?? [];
-	const achievedTrophies = trophies.filter((t) => t.achieved).length;
-	// One trophy per tier of each exercise that has trophies (27 with the defaults)
-	const totalTrophies = trophies.length || 27;
-	const isLoadingTrophies = trophiesQuery.isLoading;
-	const isLoadingSession = lastSessionQuery.isLoading;
+	const retry = () => {
+		programs.refetch();
+		sessionsRange.refetch();
+		indicatorsQuery.refetch();
+		entriesQuery.refetch();
+	};
+
+	useEffect(
+		() => navigation.addListener("focus", () => setNow(new Date())),
+		[navigation],
+	);
+
+	useEffect(() => {
+		const subscription = AppState.addEventListener("change", (state) => {
+			if (state === "active") setNow(new Date());
+		});
+		return () => subscription.remove();
+	}, []);
+
+	useEffect(() => {
+		const timer = setTimeout(
+			() => setNow(new Date()),
+			Math.max(1000, wakeAt - Date.now() + 500),
+		);
+		return () => clearTimeout(timer);
+	}, [wakeAt]);
 
 	return (
-		<SafeAreaView className="flex-1 bg-background">
-			<ScrollView
-				contentContainerStyle={{ padding: 16 }}
-				showsVerticalScrollIndicator={false}
-				refreshControl={
-					<RefreshControl
-						refreshing={refreshing}
-						onRefresh={onRefresh}
-						tintColor="rgb(71 85 105)"
-						colors={["rgb(71 85 105)"]}
-					/>
+		<ScrollView
+			className="flex-1 bg-background"
+			contentContainerClassName="gap-6 p-4 pb-16"
+			showsVerticalScrollIndicator={false}
+			refreshControl={
+				<RefreshControl
+					refreshing={refreshing}
+					onRefresh={onRefresh}
+					tintColor={colors.mutedForeground}
+					colors={[colors.mutedForeground]}
+				/>
+			}
+		>
+			<View>
+				{profile.data?.first_name ? (
+					<Text className="text-sm text-muted">
+						Bonjour {profile.data.first_name}
+					</Text>
+				) : null}
+				<Text className="text-3xl font-bold capitalize tracking-tight">
+					{format(now, "EEEE d MMMM", { locale: fr })}
+				</Text>
+			</View>
+
+			<TodayCard
+				now={now}
+				today={today}
+				items={items}
+				ring={ring}
+				nextDay={nextDay}
+				journal={journal}
+				pinned={pinned}
+				pinnedValue={(indicator) =>
+					index.get(indicator.id, entryDateFor(indicator, today))
 				}
-			>
-				<View className="">
-					<Text className="text-4xl font-bold tracking-tighter mb-4 dark:text-gray-300">
-						Bienvenue {profile.data?.first_name || ""}
-					</Text>
+				streak={currentStreak}
+				activeDays30={activeDayCount(statuses, today, 30)}
+				isLoading={isLoading}
+				error={error}
+				onRetry={retry}
+			/>
 
-					{isLoadingSession ? (
-						<View className="rounded-2xl bg-slate-100/80 dark:bg-slate-900/80 shadow-md p-3 mb-6">
-							<View className="flex-col justify-between gap-4">
-								<View className="flex-row items-center justify-between">
-									<View className="h-5 w-32 rounded bg-gray-200 dark:bg-slate-700" />
-									<View className="h-4 w-5 rounded-full bg-gray-200 dark:bg-slate-700" />
-								</View>
-								<View className="flex-row items-center gap-2">
-									<View className="h-7 w-16 rounded bg-gray-200 dark:bg-slate-700" />
-									<View className="h-4 w-28 rounded bg-gray-200 dark:bg-slate-700" />
-								</View>
-							</View>
+			<View className="gap-3">
+				<Text className="text-xl font-bold">Progression</Text>
+
+				{!isLoading && !error && (
+					<>
+						<DayStrip statuses={statuses} today={today} />
+						<WeeklyBars
+							weeks={weeklyActiveDays(statuses, today, WEEKS_SHOWN)}
+						/>
+					</>
+				)}
+
+				{comparisons.length > 0 && (
+					<View className="gap-3 rounded-2xl bg-surface p-4">
+						<Text className="text-sm font-medium text-muted">
+							Depuis le début
+						</Text>
+						{comparisons.map((row) => (
+							<StartComparisonRow
+								key={row.indicator.id}
+								indicator={row.indicator}
+								comparison={row.comparison}
+							/>
+						))}
+					</View>
+				)}
+
+				<View className="flex-row gap-3">
+					<View className="flex-1 justify-between gap-2 rounded-2xl bg-surface p-3">
+						<View className="flex-row items-center gap-1">
+							<Flame size={15} color={colors.mutedForeground} />
+							<Text className="text-xs text-muted">Séances</Text>
 						</View>
-					) : (
-						<TouchableOpacity
-							onPress={() => {
-								if (lastSession) {
-									router.push("/(protected)/(tabs)/list");
+						<Text className="text-2xl font-bold">
+							{sessionsCount.data ?? "–"}
+						</Text>
+					</View>
+
+					<Pressable
+						onPress={() => router.push("/trophy")}
+						accessibilityRole="button"
+						accessibilityLabel={`Trophées : ${achievedTrophies} sur ${trophies.length}`}
+						className="flex-1 justify-between gap-2 rounded-2xl bg-surface p-3 active:opacity-70"
+					>
+						<View className="flex-row items-center gap-1">
+							<Trophy size={15} color={colors.mutedForeground} />
+							<Text className="text-xs text-muted">Trophées</Text>
+						</View>
+						<View className="flex-row items-center gap-2">
+							<ProgressRing
+								value={
+									trophies.length > 0 ? achievedTrophies / trophies.length : 0
 								}
-							}}
-							disabled={!lastSession}
-							activeOpacity={lastSession ? 0.7 : 1}
-						>
-							<View className="rounded-2xl bg-slate-100/80 dark:bg-slate-900/80 shadow-md p-3 mb-6">
-								<View className="flex-col justify-between gap-4">
-									<View className="flex-row items-center justify-between">
-										<Text className="text-xs font-semibold uppercase tracking-tight text-muted">
-											{lastSession ? "Séance précédente" : "Aucune séance"}
-										</Text>
-										<View className="bg-slate-800/30 rounded-full h-5 w-5 flex justify-center items-center">
-											<Text className="text-xs text-white dark:text-gray-400">
-												↗
-											</Text>
-										</View>
-									</View>
-
-									{lastSession && (
-										<View className="flex-row items-center gap-2">
-											<TypeSessionBadge label={lastSession.label} />
-											<Text className="capitalize text-slate-600 dark:text-gray-400 text-sm">
-												{format(
-													new Date(lastSession.date_session),
-													"EEE d MMMM yyyy",
-													{ locale: fr },
-												)}
-											</Text>
-										</View>
-									)}
-								</View>
-							</View>
-						</TouchableOpacity>
-					)}
-
-					<WeekActivityCarousel />
-
-					<Text className="text-2xl font-bold mb-3 dark:text-gray-300">
-						Progression
-					</Text>
-
-					<View className="flex-row gap-3">
-						<View className="flex-1 gap-3">
-							<View className="rounded-2xl gap-1 bg-slate-100/80 dark:bg-slate-900/80 shadow-md p-3 justify-between h-20">
-								<View className="flex-row items-center gap-1">
-									<Flame
-										color={isDarkColorScheme ? "#94a3b8" : "rgb(71 85 105)"}
-										height={17}
-										width={17}
-										strokeWidth={2.2}
-									/>
-									<Text className="text-slate-600 dark:text-gray-400 text-sm">
-										Total séances
-									</Text>
-								</View>
-								<Text className="text-3xl font-extrabold tracking-tighter dark:text-gray-300">
-									{sessionsCount.data ?? "–"}
-								</Text>
-							</View>
-
-							{isLoadingTrophies ? (
-								<View className="rounded-2xl bg-slate-100/80 dark:bg-slate-900/80 shadow-md p-3 flex-1 justify-between">
-									<View className="flex-row items-center gap-1.5 mb-3">
-										<View className="h-[17px] w-[17px] rounded bg-gray-200 dark:bg-slate-700" />
-										<View className="h-4 w-24 rounded bg-gray-200 dark:bg-slate-700" />
-									</View>
-
-									<View className="items-center">
-										<View className="h-[74px] w-[70px] rounded-full bg-gray-200 dark:bg-slate-700" />
-										<View className="h-6 w-12 rounded bg-gray-200 dark:bg-slate-700 mt-2" />
-									</View>
-								</View>
-							) : (
-								<TouchableOpacity
-									onPress={() => router.push("/(protected)/trophy")}
-									activeOpacity={0.7}
-									className="rounded-2xl bg-slate-100/80 dark:bg-slate-900/80 shadow-md p-3 flex-1 justify-between"
-								>
-									<View className="flex-row items-center gap-1.5 mb-3">
-										<Trophy
-											color={isDarkColorScheme ? "#94a3b8" : "rgb(71 85 105)"}
-											height={17}
-											width={17}
-											strokeWidth={2.2}
-										/>
-										<Text className="text-slate-600 dark:text-gray-400 text-sm">
-											Total trophées
-										</Text>
-									</View>
-
-									<View className="items-center">
-										<CircularProgress
-											progress={(achievedTrophies / totalTrophies) * 100}
-											size={70}
-											strokeWidth={6}
-										/>
-										<Text className="text-xl font-extrabold text-center mt-2 dark:text-gray-300">
-											{achievedTrophies}/{totalTrophies}
-										</Text>
-									</View>
-								</TouchableOpacity>
-							)}
+								size={26}
+								strokeWidth={3.5}
+							/>
+							<Text className="text-lg font-bold">
+								{trophiesQuery.data
+									? `${achievedTrophies}/${trophies.length}`
+									: "–"}
+							</Text>
 						</View>
+					</Pressable>
 
-						<View className="flex-1 gap-3">
-							<TouchableOpacity
-								onPress={() => router.push("/(protected)/exercise-type/new")}
-								activeOpacity={0.7}
-								className="rounded-2xl bg-slate-100/80 dark:bg-slate-900/80 shadow-md p-3 flex-1 items-center justify-center"
-							>
-								<View className="items-center gap-2">
-									<View className="items-center">
-										<Text className="leading-4 text-muted text-sm">
-											Créer un
-										</Text>
-										<Text className="font-bold leading-4 tracking-tighter text-sm dark:text-gray-300">
-											NOUVEL EXERCICE
-										</Text>
-									</View>
-									<Plus
-										height={30}
-										width={30}
-										strokeWidth={1.5}
-										color={isDarkColorScheme ? "#94a3b8" : "rgb(71 85 105)"}
-									/>
-								</View>
-							</TouchableOpacity>
-
-							<View className="rounded-2xl bg-slate-100/80 dark:bg-slate-900/80 shadow-md p-3 h-24 justify-between">
-								<View className="flex-row gap-1.5">
-									<Gauge
-										color={isDarkColorScheme ? "#94a3b8" : "rgb(71 85 105)"}
-										height={17}
-										width={17}
-										strokeWidth={2.2}
-									/>
-									<Text className="text-slate-600 dark:text-gray-400 text-sm">
-										Poids
-									</Text>
-								</View>
-								<View className="flex-row items-end space-x-1">
-									<Text className="text-3xl font-medium dark:text-gray-300">
-										{lastSession?.body_weight}
-									</Text>
-									<Text className="text-xl font-extralight dark:text-gray-400">
-										KG
-									</Text>
-								</View>
-								{lastSession && (
-									<Text className="text-[0.7rem] font-extralight capitalize text-slate-600 dark:text-gray-400">
-										{format(
-											new Date(lastSession.date_session),
-											"EEE d MMMM yyyy",
-											{ locale: fr },
-										)}
-									</Text>
-								)}
-							</View>
+					<View className="flex-1 justify-between gap-2 rounded-2xl bg-surface p-3">
+						<View className="flex-row items-center gap-1">
+							<Gauge size={15} color={colors.mutedForeground} />
+							<Text className="text-xs text-muted">Poids</Text>
 						</View>
+						<Text className="text-2xl font-bold">
+							{weight ? formatNumber(weight) : "–"}
+							{weight ? <Text className="text-sm text-muted"> kg</Text> : null}
+						</Text>
 					</View>
 				</View>
-			</ScrollView>
-		</SafeAreaView>
+			</View>
+		</ScrollView>
 	);
 }

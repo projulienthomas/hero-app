@@ -133,6 +133,7 @@ export type Database = {
 					min_value: number | null;
 					name: string;
 					owner_id: string;
+					pinned: boolean;
 					position: number;
 					unit: string | null;
 					updated_at: string;
@@ -151,6 +152,7 @@ export type Database = {
 					min_value?: number | null;
 					name: string;
 					owner_id?: string;
+					pinned?: boolean;
 					position?: number;
 					unit?: string | null;
 					updated_at?: string;
@@ -168,6 +170,7 @@ export type Database = {
 					min_value?: number | null;
 					name?: string;
 					owner_id?: string;
+					pinned?: boolean;
 					position?: number;
 					unit?: string | null;
 					updated_at?: string;
@@ -524,11 +527,14 @@ export type Database = {
 			};
 			program_days: {
 				Row: {
+					cadence: Database["public"]["Enums"]["day_cadence"];
+					cadence_count: number | null;
 					created_at: string;
 					id: string;
 					legacy_session_type:
 						| Database["public"]["Enums"]["session_type"]
 						| null;
+					min_gap_hours: number | null;
 					name: string;
 					position: number;
 					program_id: string;
@@ -536,22 +542,28 @@ export type Database = {
 				};
 				ComputedFields: never;
 				Insert: {
+					cadence?: Database["public"]["Enums"]["day_cadence"];
+					cadence_count?: number | null;
 					created_at?: string;
 					id?: string;
 					legacy_session_type?:
 						| Database["public"]["Enums"]["session_type"]
 						| null;
+					min_gap_hours?: number | null;
 					name: string;
 					position: number;
 					program_id: string;
 					updated_at?: string;
 				};
 				Update: {
+					cadence?: Database["public"]["Enums"]["day_cadence"];
+					cadence_count?: number | null;
 					created_at?: string;
 					id?: string;
 					legacy_session_type?:
 						| Database["public"]["Enums"]["session_type"]
 						| null;
+					min_gap_hours?: number | null;
 					name?: string;
 					position?: number;
 					program_id?: string;
@@ -1013,6 +1025,7 @@ export type Database = {
 				| "stagnation"
 				| "connection";
 			body_side: "left" | "right";
+			day_cadence: "free" | "per_day" | "per_week";
 			finisher_kind: "drop_sets" | "cheat_reps" | "switch" | "mini_sets";
 			indicator_cadence: "daily" | "weekly";
 			indicator_kind: "scale" | "number" | "yes_no" | "choice";
@@ -1174,6 +1187,7 @@ export const Constants = {
 				"connection",
 			],
 			body_side: ["left", "right"],
+			day_cadence: ["free", "per_day", "per_week"],
 			finisher_kind: ["drop_sets", "cheat_reps", "switch", "mini_sets"],
 			indicator_cadence: ["daily", "weekly"],
 			indicator_kind: ["scale", "number", "yes_no", "choice"],

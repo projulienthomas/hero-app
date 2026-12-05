@@ -5,6 +5,7 @@ import { supabase } from "@/config/supabase";
 import { queryKeys, unwrap, unwrapMaybe } from "./client";
 import { useProfile } from "./profile";
 import type {
+	DayCadence,
 	FinisherKind,
 	LoadRule,
 	Program,
@@ -68,7 +69,8 @@ export function useActiveProgram() {
 	};
 }
 
-// Every program of the user with its days (no slots, only how many), to pick a program or one of its days
+// Every program of the user with its days (no slots, only how many) and their cadence, to pick a program
+// or one of its days and to know what is due today
 export function usePrograms() {
 	return useQuery({
 		queryKey: [...queryKeys.programs, "list"],
@@ -77,7 +79,7 @@ export function usePrograms() {
 				await supabase
 					.from("programs")
 					.select(
-						"id, name, created_at, program_days(id, name, position, slots(count))",
+						"id, name, created_at, program_days(id, name, position, cadence, cadence_count, min_gap_hours, slots(count))",
 					)
 					.order("created_at", { ascending: true }),
 			);
@@ -302,6 +304,33 @@ export function useRenameProgramDay() {
 				await supabase
 					.from("program_days")
 					.update({ name: input.name })
+					.eq("id", input.id),
+			),
+		onSuccess: () =>
+			queryClient.invalidateQueries({ queryKey: queryKeys.programs }),
+	});
+}
+
+// How often a day is meant to be done (free, n times a day or a week) and the minimum delay between two
+// of its sessions. A plain update: the database checks the shape (program_days_cadence_shape).
+export function useSetDayCadence() {
+	const queryClient = useQueryClient();
+
+	return useMutation({
+		mutationFn: async (input: {
+			id: string;
+			cadence: DayCadence;
+			count: number | null;
+			minGapHours: number | null;
+		}) =>
+			unwrap(
+				await supabase
+					.from("program_days")
+					.update({
+						cadence: input.cadence,
+						cadence_count: input.cadence === "free" ? null : input.count,
+						min_gap_hours: input.minGapHours,
+					})
 					.eq("id", input.id),
 			),
 		onSuccess: () =>

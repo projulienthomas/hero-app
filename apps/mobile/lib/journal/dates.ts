@@ -65,6 +65,21 @@ export function weekOf(key: string): { from: string; to: string } {
 	return { from: monday, to: addDays(monday, 6) };
 }
 
+/** The first and last day of the month of a day */
+export function monthOf(key: string): { from: string; to: string } {
+	const [year, month] = key.split("-").map(Number);
+	const from = `${pad(year, 4)}-${pad(month, 2)}-01`;
+	// Day 0 of the next month is the last day of this one
+	const to = fromUtc(Date.UTC(year, month, 0));
+	return { from, to };
+}
+
+/** The first day of the month `count` months after the month of a day (before when negative) */
+export function addMonths(key: string, count: number): string {
+	const [year, month] = key.split("-").map(Number);
+	return fromUtc(Date.UTC(year, month - 1 + count, 1));
+}
+
 export const PERIODS = ["6w", "3m", "all"] as const;
 export type Period = (typeof PERIODS)[number];
 

@@ -5,6 +5,7 @@ export type Movement = Tables<"movements">;
 export type MovementImageSource = Tables<"movement_image_sources">;
 export type Session = Tables<"sessions">;
 export type LoadType = Enums<"load_type">;
+export type DayCadence = Enums<"day_cadence">;
 export type ProgressionRule = Enums<"progression_rule">;
 export type LoadRule = Enums<"load_rule">;
 export type SetKind = Enums<"set_kind">;
@@ -56,7 +57,10 @@ export type ProgramListItem = Pick<
 	Tables<"programs">,
 	"id" | "name" | "created_at"
 > & {
-	program_days: (Pick<ProgramDay, "id" | "name" | "position"> & {
+	program_days: (Pick<
+		ProgramDay,
+		"id" | "name" | "position" | "cadence" | "cadence_count" | "min_gap_hours"
+	> & {
 		slots: { count: number }[];
 	})[];
 };
@@ -78,6 +82,12 @@ export type SessionWithExercises = Session & {
 	program_day: Pick<ProgramDay, "id" | "name" | "program_id"> | null;
 	logged_exercises: LoggedExercise[];
 };
+
+// A session as the home screen and the day-by-day view read it: its day, whether it is done
+export type SessionRangeItem = Pick<
+	Session,
+	"id" | "program_day_id" | "date_session" | "ended_at" | "is_done" | "label"
+>;
 
 export type SessionListItem = Pick<
 	Session,

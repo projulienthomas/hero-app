@@ -3,23 +3,18 @@ import {
 	BottomSheetScrollView,
 } from "@expo/ui/community/bottom-sheet";
 import { differenceInCalendarDays } from "date-fns";
-import { useRouter } from "expo-router";
 import { ChevronDown, ChevronRight, Zap } from "lucide-react-native";
 import React, { useCallback, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
-import { useAuth } from "@/context/supabase-provider";
 import {
 	activeProgramFirst,
 	lastSessionByDay,
 	nextProgramDay,
 } from "@/lib/program/rotation";
 import { useActiveProgram, usePrograms } from "@/lib/queries/programs";
-import {
-	useCreateSession,
-	useLastSession,
-	useProgramDaySessions,
-} from "@/lib/queries/sessions";
+import { useProgramDaySessions } from "@/lib/queries/sessions";
+import { useStartSession } from "@/lib/session/use-start-session";
 import { cn } from "@/lib/utils";
 import { sheetBackgroundStyle, useThemeColors } from "@/lib/theme";
 import { useColorScheme } from "@/lib/useColorScheme";
@@ -99,11 +94,9 @@ function ProgramDayChoices(props: {
 }
 
 export default function NewSessionButton() {
-	const { session } = useAuth();
 	const program = useActiveProgram();
 	const programs = usePrograms();
-	const createSession = useCreateSession();
-	const lastSession = useLastSession();
+	const startSession = useStartSession();
 	const days: DayChoice[] = (program.data?.program_days ?? []).map((day) => ({
 		id: day.id,
 		name: day.name,
@@ -116,7 +109,7 @@ export default function NewSessionButton() {
 		programs.data ?? [],
 		activeProgramId,
 	).filter((p) => p.id !== activeProgramId);
-	const isLoading = createSession.isPending;
+	const isLoading = startSession.isPending;
 	const [open, setOpen] = useState(false);
 	const [expandedProgramId, setExpandedProgramId] = useState<string | null>(
 		null,
@@ -126,8 +119,6 @@ export default function NewSessionButton() {
 
 	// Bottom sheet ref and snap points
 	const sheetRef = useRef<BottomSheet>(null);
-
-	const router = useRouter();
 
 	// Dynamic colors based on theme
 	const iconColor = themeColors.mutedForeground;
@@ -147,31 +138,10 @@ export default function NewSessionButton() {
 		sheetRef.current?.close();
 	}, []);
 
-	// day null: a free session outside the program
-	const handleCreateSession = (day: { id: string; name: string } | null) => {
-		if (!session || createSession.isPending) return;
-		createSession.mutate(
-			{
-				ownerId: session.user.id,
-				dayId: day?.id ?? null,
-				label: day?.name ?? "Séance libre",
-				// Start from the last known body weight; editable on the session screen
-				bodyWeight: lastSession.data?.body_weight ?? 0,
-			},
-			{
-				onSuccess: (created) => {
-					// The native sheet stays presented over the next screen otherwise
-					handleClosePress();
-					router.push(`/session/${created.id}`);
-				},
-				onError: (error) =>
-					Alert.alert(
-						"Erreur",
-						error.message || "Impossible de créer la séance.",
-					),
-			},
-		);
-	};
+	// day null: a free session outside the program. The native sheet stays presented over the next
+	// screen unless it is closed first.
+	const handleCreateSession = (day: { id: string; name: string } | null) =>
+		startSession.start(day, { onStarted: handleClosePress });
 
 	return (
 		<>
@@ -231,7 +201,10 @@ export default function NewSessionButton() {
 								)}
 								<View className="gap-2">
 									{days.length > 0 && (
-										<ProgramDayChoices days={days} onPick={handleCreateSession} />
+										<ProgramDayChoices
+											days={days}
+											onPick={handleCreateSession}
+										/>
 									)}
 									{otherPrograms.length > 0 && (
 										<Text className="mt-2 text-sm text-muted">
