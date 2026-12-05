@@ -125,3 +125,20 @@ export function prescriptionLabels(slot: Pick<Slot, "set_prescriptions">) {
 				: `${p.rep_min}-${p.rep_max}`;
 		});
 }
+
+// Pathways (ADR-0004)
+export type PathwayRow = Tables<"pathways">;
+export type StageRow = Tables<"pathway_stages">;
+export type CriterionRow = Tables<"pathway_criteria">;
+export type CriterionGroupRow = Tables<"pathway_criterion_groups">;
+export type TransitionRow = Tables<"pathway_transitions">;
+export type TransitionKind = Enums<"transition_kind">;
+
+// A pathway with everything the screens read: its stages in order with their program days, the
+// groups and criteria of every stage, and its transitions in the order they happened
+export type PathwayDetail = PathwayRow & {
+	stages: (StageRow & { day_ids: string[] })[];
+	groups: CriterionGroupRow[];
+	criteria: CriterionRow[];
+	transitions: TransitionRow[];
+};

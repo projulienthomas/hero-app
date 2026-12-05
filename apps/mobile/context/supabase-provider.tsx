@@ -15,6 +15,7 @@ import { loadStoredSession, supabase } from "@/config/supabase";
 import { queryClient } from "@/lib/queries/client";
 import { clearPersistedQueries } from "@/lib/queries/persist";
 import { clearAllDrafts } from "@/lib/session/draft-storage";
+import { clearSnoozes } from "@/lib/pathway/snooze-storage";
 import { scheduleRestNotification } from "@/lib/session/rest-notification";
 
 import * as AppleAuthentication from "expo-apple-authentication";
@@ -298,6 +299,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
 				);
 				clearAllDrafts().catch((error) =>
 					console.warn("Guided session drafts:", error),
+				);
+				clearSnoozes().catch((error) =>
+					console.warn("Pathway snoozes:", error),
 				);
 				scheduleRestNotification(null, null);
 				setSession(null);

@@ -2,9 +2,9 @@
 
 Hero App is a strength training logbook that tells you what to lift today. You bring a program (written by you or by a coach), the app runs it session after session: it shows each set's target, logs what you actually did, and computes the next target from the program's progression rules.
 
-Beside the logbook, a **journal** lets the user note a few **indicators** of their own every day or every week and follow them over time, and everything they entered can be exported.
+Beside the logbook, a **journal** lets the user note a few **indicators** of their own every day or every week and follow them over time, and everything they entered can be exported. A **pathway** follows a plan in **stages** over weeks or months: the user writes the **criteria** to move from one stage to the next, the app evaluates them from the journal and the sessions and **proposes** the **transition**, the user confirms it.
 
-Words in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). User flows are in [FLOWS.md](FLOWS.md), the data model decision in [ADR-0001](adr/0001-programs-as-data.md), the journal in [ADR-0003](adr/0003-journal-indicators.md).
+Words in **bold** are defined in [GLOSSARY.md](../GLOSSARY.md). User flows are in [FLOWS.md](FLOWS.md), the data model decision in [ADR-0001](adr/0001-programs-as-data.md), the journal in [ADR-0003](adr/0003-journal-indicators.md), pathways in [ADR-0004](adr/0004-pathways.md).
 
 ## Who it is for
 
@@ -18,8 +18,9 @@ The app removes that bookkeeping. The lifter only lifts, types two numbers, and 
 2. **The app proposes, the lifter decides.** The **target** of each set is computed from the last **performance** and the **progression rule**. The lifter can always log something else; nothing is blocked.
 3. **Programs are data.** Any program the user can write on paper can be entered without a code change: number of days, set schemes, rep ranges, rest, supersets, finishers, choices and alternatives.
 4. **Progress is per movement.** History, records and trophies follow the **movement** (incline bench press), not the program slot it was done in.
-5. **Generic, no third-party content.** The app ships a neutral movement library. Coaches' programs, texts and technique names are never bundled; a user's program is private data on their account. An official template only comes from an agreement with its author, imported as data. The journal follows the same rule: indicators are defined by each user, and the app only offers a few neutral models (pain, sleep, stress, energy), never a protocol or medical content.
+5. **Generic, no third-party content.** The app ships a neutral movement library. Coaches' programs, texts and technique names are never bundled; a user's program is private data on their account. An official template only comes from an agreement with its author, imported as data. The journal follows the same rule: indicators are defined by each user, and the app only offers a few neutral models (pain, sleep, stress, energy), never a protocol or medical content. Pathways too: the app ships no pathway, stage or rule; each one is written or imported by its user.
 6. **Native and calm.** iOS-first, native controls (Expo UI) and HeroUI Native components, dark mode, no clutter mid-session.
+7. **Rules are the user's, applied as written.** For a pathway, the app applies the rules the user entered or imported, shows their text, and says nothing of its own: no advice, no judgment. It proposes, the user confirms; a manual criterion is never checked for them. Nothing is shown in red for a missed day, and an indicative length is never presented as a deadline. Every stage screen carries the same fixed notice: "Ces règles sont celles que tu as saisies ou importées. L'application les applique telles quelles et ne donne aucun avis médical."
 
 ## What exists today
 
@@ -52,6 +53,15 @@ Its limits are the reason for [ADR-0001](adr/0001-programs-as-data.md): session 
 - Export of the user's own data as files: a complete, self-describing JSON (indicators, journal, programs, sessions and their sets) that can be handed as is to a person or a language model, and the journal as a CSV for a spreadsheet.
 - The journal needs a connection in this step; it is not part of what the guided session keeps on the device.
 
+### Pathways
+
+- A **pathway** of ordered **stages** written by the user, each with an indicative length, a note, the program days to do while it is current, and **criteria**: an indicator over a window of days (average, sum, minimum, maximum, or number of days at a threshold, against a value or a **baseline** period), sessions or **adherence**, a minimum number of days, or a sentence the user confirms. "At least k of n" through **criterion groups**. **Watch rules** raise an alert or propose to step back, with the user's own message.
+- Several pathways at once: the first is the main one, the others are parallel tracks.
+- A global view (every stage on a timeline, the day of the pathway, the current stage and its criteria met) and a stage view (each criterion with its value and a sentence, the groups, the watch rules, the history). The home screen shows the current stage of each pathway and the app's proposal; the day-by-day view shows the stage of each day and marks the days a stage changed.
+- Program days linked to stages are only expected while one of those stages is current.
+- The app proposes a **transition** (move on, step back, an alert); the user confirms it with a date and a note, or chooses "Plus tard". The last transition can be undone; a stage can be changed by hand at any time.
+- Pathways need a connection, like the journal. Import from a file and their place in the export come next.
+
 ### v2: body tracking
 
 - Daily body weight with a weekly average, measurements, progress photos.
@@ -66,8 +76,8 @@ Its limits are the reason for [ADR-0001](adr/0001-programs-as-data.md): session 
 ### Not planned
 
 - Meal plans, recipes, supplements.
-- Social feed, AI coach, cardio tracking. The export can be read by any assistant the user chooses; the app itself gives no advice and interprets nothing.
-- Medical content: the journal records what the user decides to note, it carries no protocol, diagnosis or recommendation.
+- Social feed, AI coach, cardio tracking. The export can be read by any assistant the user chooses; the app itself gives no advice. It only applies the rules the user entered or imported, shows their text and formulates nothing of its own (principle 7).
+- Medical content: the journal records what the user decides to note and pathways apply the rules the user wrote; neither carries a protocol, diagnosis or recommendation.
 - Bundling any third-party program, text or video.
 
 ## Open questions

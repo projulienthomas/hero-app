@@ -483,6 +483,414 @@ export type Database = {
 					},
 				];
 			};
+			pathway_criteria: {
+				Row: {
+					aggregate: Database["public"]["Enums"]["criterion_aggregate"] | null;
+					comparator:
+						| Database["public"]["Enums"]["criterion_comparator"]
+						| null;
+					confirmed_on: string | null;
+					count_max: number | null;
+					count_min: number | null;
+					created_at: string;
+					group_id: string | null;
+					id: string;
+					indicator_id: string | null;
+					kind: Database["public"]["Enums"]["criterion_kind"];
+					label: string | null;
+					min_entries: number | null;
+					owner_id: string;
+					pathway_id: string;
+					position: number;
+					program_day_id: string | null;
+					reference: Database["public"]["Enums"]["criterion_reference"];
+					role: Database["public"]["Enums"]["criterion_role"];
+					session_measure:
+						| Database["public"]["Enums"]["session_measure"]
+						| null;
+					stage_id: string | null;
+					threshold: number | null;
+					updated_at: string;
+					watch_action: Database["public"]["Enums"]["watch_action"] | null;
+					window_days: number | null;
+				};
+				ComputedFields: never;
+				Insert: {
+					aggregate?: Database["public"]["Enums"]["criterion_aggregate"] | null;
+					comparator?:
+						| Database["public"]["Enums"]["criterion_comparator"]
+						| null;
+					confirmed_on?: string | null;
+					count_max?: number | null;
+					count_min?: number | null;
+					created_at?: string;
+					group_id?: string | null;
+					id?: string;
+					indicator_id?: string | null;
+					kind: Database["public"]["Enums"]["criterion_kind"];
+					label?: string | null;
+					min_entries?: number | null;
+					owner_id?: string;
+					pathway_id: string;
+					position?: number;
+					program_day_id?: string | null;
+					reference?: Database["public"]["Enums"]["criterion_reference"];
+					role: Database["public"]["Enums"]["criterion_role"];
+					session_measure?:
+						| Database["public"]["Enums"]["session_measure"]
+						| null;
+					stage_id?: string | null;
+					threshold?: number | null;
+					updated_at?: string;
+					watch_action?: Database["public"]["Enums"]["watch_action"] | null;
+					window_days?: number | null;
+				};
+				Update: {
+					aggregate?: Database["public"]["Enums"]["criterion_aggregate"] | null;
+					comparator?:
+						| Database["public"]["Enums"]["criterion_comparator"]
+						| null;
+					confirmed_on?: string | null;
+					count_max?: number | null;
+					count_min?: number | null;
+					created_at?: string;
+					group_id?: string | null;
+					id?: string;
+					indicator_id?: string | null;
+					kind?: Database["public"]["Enums"]["criterion_kind"];
+					label?: string | null;
+					min_entries?: number | null;
+					owner_id?: string;
+					pathway_id?: string;
+					position?: number;
+					program_day_id?: string | null;
+					reference?: Database["public"]["Enums"]["criterion_reference"];
+					role?: Database["public"]["Enums"]["criterion_role"];
+					session_measure?:
+						| Database["public"]["Enums"]["session_measure"]
+						| null;
+					stage_id?: string | null;
+					threshold?: number | null;
+					updated_at?: string;
+					watch_action?: Database["public"]["Enums"]["watch_action"] | null;
+					window_days?: number | null;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "pathway_criteria_group_id_fkey";
+						columns: ["group_id"];
+						isOneToOne: false;
+						referencedRelation: "pathway_criterion_groups";
+						referencedColumns: ["id"];
+					},
+					{
+						foreignKeyName: "pathway_criteria_indicator_id_fkey";
+						columns: ["indicator_id"];
+						isOneToOne: false;
+						referencedRelation: "indicators";
+						referencedColumns: ["id"];
+					},
+					{
+						foreignKeyName: "pathway_criteria_owner_id_fkey";
+						columns: ["owner_id"];
+						isOneToOne: false;
+						referencedRelation: "profiles";
+						referencedColumns: ["id"];
+					},
+					{
+						foreignKeyName: "pathway_criteria_pathway_id_fkey";
+						columns: ["pathway_id"];
+						isOneToOne: false;
+						referencedRelation: "pathways";
+						referencedColumns: ["id"];
+					},
+					{
+						foreignKeyName: "pathway_criteria_program_day_id_fkey";
+						columns: ["program_day_id"];
+						isOneToOne: false;
+						referencedRelation: "program_days";
+						referencedColumns: ["id"];
+					},
+					{
+						foreignKeyName: "pathway_criteria_stage_id_fkey";
+						columns: ["stage_id"];
+						isOneToOne: false;
+						referencedRelation: "pathway_stages";
+						referencedColumns: ["id"];
+					},
+				];
+			};
+			pathway_criterion_groups: {
+				Row: {
+					created_at: string;
+					id: string;
+					label: string | null;
+					min_met: number;
+					owner_id: string;
+					position: number;
+					stage_id: string;
+					updated_at: string;
+				};
+				ComputedFields: never;
+				Insert: {
+					created_at?: string;
+					id?: string;
+					label?: string | null;
+					min_met: number;
+					owner_id?: string;
+					position?: number;
+					stage_id: string;
+					updated_at?: string;
+				};
+				Update: {
+					created_at?: string;
+					id?: string;
+					label?: string | null;
+					min_met?: number;
+					owner_id?: string;
+					position?: number;
+					stage_id?: string;
+					updated_at?: string;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "pathway_criterion_groups_owner_id_fkey";
+						columns: ["owner_id"];
+						isOneToOne: false;
+						referencedRelation: "profiles";
+						referencedColumns: ["id"];
+					},
+					{
+						foreignKeyName: "pathway_criterion_groups_stage_id_fkey";
+						columns: ["stage_id"];
+						isOneToOne: false;
+						referencedRelation: "pathway_stages";
+						referencedColumns: ["id"];
+					},
+				];
+			};
+			pathway_stage_days: {
+				Row: {
+					created_at: string;
+					owner_id: string;
+					program_day_id: string;
+					stage_id: string;
+				};
+				ComputedFields: never;
+				Insert: {
+					created_at?: string;
+					owner_id?: string;
+					program_day_id: string;
+					stage_id: string;
+				};
+				Update: {
+					created_at?: string;
+					owner_id?: string;
+					program_day_id?: string;
+					stage_id?: string;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "pathway_stage_days_owner_id_fkey";
+						columns: ["owner_id"];
+						isOneToOne: false;
+						referencedRelation: "profiles";
+						referencedColumns: ["id"];
+					},
+					{
+						foreignKeyName: "pathway_stage_days_program_day_id_fkey";
+						columns: ["program_day_id"];
+						isOneToOne: false;
+						referencedRelation: "program_days";
+						referencedColumns: ["id"];
+					},
+					{
+						foreignKeyName: "pathway_stage_days_stage_id_fkey";
+						columns: ["stage_id"];
+						isOneToOne: false;
+						referencedRelation: "pathway_stages";
+						referencedColumns: ["id"];
+					},
+				];
+			};
+			pathway_stages: {
+				Row: {
+					created_at: string;
+					expected_days: number | null;
+					id: string;
+					name: string;
+					note: string | null;
+					owner_id: string;
+					pathway_id: string;
+					position: number;
+					updated_at: string;
+				};
+				ComputedFields: never;
+				Insert: {
+					created_at?: string;
+					expected_days?: number | null;
+					id?: string;
+					name: string;
+					note?: string | null;
+					owner_id?: string;
+					pathway_id: string;
+					position: number;
+					updated_at?: string;
+				};
+				Update: {
+					created_at?: string;
+					expected_days?: number | null;
+					id?: string;
+					name?: string;
+					note?: string | null;
+					owner_id?: string;
+					pathway_id?: string;
+					position?: number;
+					updated_at?: string;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "pathway_stages_owner_id_fkey";
+						columns: ["owner_id"];
+						isOneToOne: false;
+						referencedRelation: "profiles";
+						referencedColumns: ["id"];
+					},
+					{
+						foreignKeyName: "pathway_stages_pathway_id_fkey";
+						columns: ["pathway_id"];
+						isOneToOne: false;
+						referencedRelation: "pathways";
+						referencedColumns: ["id"];
+					},
+				];
+			};
+			pathway_transitions: {
+				Row: {
+					created_at: string;
+					effective_on: string;
+					from_stage_id: string | null;
+					id: string;
+					kind: Database["public"]["Enums"]["transition_kind"];
+					note: string | null;
+					owner_id: string;
+					pathway_id: string;
+					proposed: boolean;
+					reason: string | null;
+					to_stage_id: string | null;
+					to_stage_name: string | null;
+					updated_at: string;
+				};
+				ComputedFields: never;
+				Insert: {
+					created_at?: string;
+					effective_on: string;
+					from_stage_id?: string | null;
+					id?: string;
+					kind: Database["public"]["Enums"]["transition_kind"];
+					note?: string | null;
+					owner_id?: string;
+					pathway_id: string;
+					proposed?: boolean;
+					reason?: string | null;
+					to_stage_id?: string | null;
+					to_stage_name?: string | null;
+					updated_at?: string;
+				};
+				Update: {
+					created_at?: string;
+					effective_on?: string;
+					from_stage_id?: string | null;
+					id?: string;
+					kind?: Database["public"]["Enums"]["transition_kind"];
+					note?: string | null;
+					owner_id?: string;
+					pathway_id?: string;
+					proposed?: boolean;
+					reason?: string | null;
+					to_stage_id?: string | null;
+					to_stage_name?: string | null;
+					updated_at?: string;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "pathway_transitions_from_stage_id_fkey";
+						columns: ["from_stage_id"];
+						isOneToOne: false;
+						referencedRelation: "pathway_stages";
+						referencedColumns: ["id"];
+					},
+					{
+						foreignKeyName: "pathway_transitions_owner_id_fkey";
+						columns: ["owner_id"];
+						isOneToOne: false;
+						referencedRelation: "profiles";
+						referencedColumns: ["id"];
+					},
+					{
+						foreignKeyName: "pathway_transitions_pathway_id_fkey";
+						columns: ["pathway_id"];
+						isOneToOne: false;
+						referencedRelation: "pathways";
+						referencedColumns: ["id"];
+					},
+					{
+						foreignKeyName: "pathway_transitions_to_stage_id_fkey";
+						columns: ["to_stage_id"];
+						isOneToOne: false;
+						referencedRelation: "pathway_stages";
+						referencedColumns: ["id"];
+					},
+				];
+			};
+			pathways: {
+				Row: {
+					archived_at: string | null;
+					baseline_from: string | null;
+					baseline_to: string | null;
+					created_at: string;
+					id: string;
+					name: string;
+					note: string | null;
+					owner_id: string;
+					position: number;
+					updated_at: string;
+				};
+				ComputedFields: never;
+				Insert: {
+					archived_at?: string | null;
+					baseline_from?: string | null;
+					baseline_to?: string | null;
+					created_at?: string;
+					id?: string;
+					name: string;
+					note?: string | null;
+					owner_id?: string;
+					position?: number;
+					updated_at?: string;
+				};
+				Update: {
+					archived_at?: string | null;
+					baseline_from?: string | null;
+					baseline_to?: string | null;
+					created_at?: string;
+					id?: string;
+					name?: string;
+					note?: string | null;
+					owner_id?: string;
+					position?: number;
+					updated_at?: string;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "pathways_owner_id_fkey";
+						columns: ["owner_id"];
+						isOneToOne: false;
+						referencedRelation: "profiles";
+						referencedColumns: ["id"];
+					},
+				];
+			};
 			profiles: {
 				Row: {
 					active_program_id: string | null;
@@ -1008,6 +1416,10 @@ export type Database = {
 				};
 				Returns: Json;
 			};
+			save_pathway: {
+				Args: { p_id: string; p_pathway: Json };
+				Returns: string;
+			};
 			save_program_day: {
 				Args: { p_day_id: string; p_slots: Json };
 				Returns: string;
@@ -1025,6 +1437,11 @@ export type Database = {
 				| "stagnation"
 				| "connection";
 			body_side: "left" | "right";
+			criterion_aggregate: "average" | "sum" | "min" | "max" | "matching_days";
+			criterion_comparator: "lte" | "gte";
+			criterion_kind: "indicator" | "sessions" | "min_days" | "manual";
+			criterion_reference: "value" | "baseline";
+			criterion_role: "advance" | "watch";
 			day_cadence: "free" | "per_day" | "per_week";
 			finisher_kind: "drop_sets" | "cheat_reps" | "switch" | "mini_sets";
 			indicator_cadence: "daily" | "weekly";
@@ -1033,6 +1450,7 @@ export type Database = {
 			load_type: "external" | "bodyweight_plus" | "assisted" | "none";
 			movement_measure: "reps" | "duration";
 			progression_rule: "per_set" | "all_sets" | "manual";
+			session_measure: "sessions" | "active_days" | "adherence";
 			session_type:
 				| "Upper A"
 				| "Lower"
@@ -1041,6 +1459,7 @@ export type Database = {
 				| "Séance A"
 				| "Séance B";
 			set_kind: "warmup" | "working" | "drop" | "cheat" | "switch" | "mini";
+			transition_kind: "start" | "advance" | "retreat" | "jump" | "finish";
 			trophy_type:
 				| "silver"
 				| "gold"
@@ -1049,6 +1468,7 @@ export type Database = {
 				| "master"
 				| "grand master"
 				| "challenger";
+			watch_action: "alert" | "retreat";
 		};
 		CompositeTypes: {
 			[_ in never]: never;
@@ -1187,6 +1607,11 @@ export const Constants = {
 				"connection",
 			],
 			body_side: ["left", "right"],
+			criterion_aggregate: ["average", "sum", "min", "max", "matching_days"],
+			criterion_comparator: ["lte", "gte"],
+			criterion_kind: ["indicator", "sessions", "min_days", "manual"],
+			criterion_reference: ["value", "baseline"],
+			criterion_role: ["advance", "watch"],
 			day_cadence: ["free", "per_day", "per_week"],
 			finisher_kind: ["drop_sets", "cheat_reps", "switch", "mini_sets"],
 			indicator_cadence: ["daily", "weekly"],
@@ -1195,6 +1620,7 @@ export const Constants = {
 			load_type: ["external", "bodyweight_plus", "assisted", "none"],
 			movement_measure: ["reps", "duration"],
 			progression_rule: ["per_set", "all_sets", "manual"],
+			session_measure: ["sessions", "active_days", "adherence"],
 			session_type: [
 				"Upper A",
 				"Lower",
@@ -1204,6 +1630,7 @@ export const Constants = {
 				"Séance B",
 			],
 			set_kind: ["warmup", "working", "drop", "cheat", "switch", "mini"],
+			transition_kind: ["start", "advance", "retreat", "jump", "finish"],
 			trophy_type: [
 				"silver",
 				"gold",
@@ -1213,6 +1640,7 @@ export const Constants = {
 				"grand master",
 				"challenger",
 			],
+			watch_action: ["alert", "retreat"],
 		},
 	},
 } as const;

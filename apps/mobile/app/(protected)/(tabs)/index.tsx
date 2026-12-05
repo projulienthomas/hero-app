@@ -13,6 +13,7 @@ import {
 } from "react-native";
 
 import { DayStrip } from "@/components/day-strip";
+import { PathwaySummary, ProposalBanner } from "@/components/pathway-summary";
 import { ProgressRing } from "@/components/progress-ring";
 import { TodayCard } from "@/components/today-card";
 import { Text } from "@/components/ui/text";
@@ -38,6 +39,11 @@ import {
 import { dayRing, dueToday } from "@/lib/pathway/cadence";
 import { activeDays, sessionFacts } from "@/lib/pathway/model";
 import {
+	currentPathways,
+	overviewOf,
+	stageLinks,
+} from "@/lib/pathway/overview";
+import {
 	activeDayCount,
 	dayStatuses,
 	streak,
@@ -45,6 +51,11 @@ import {
 } from "@/lib/pathway/streaks";
 import { nextProgramDay } from "@/lib/program/rotation";
 import { useIndicatorEntries, useIndicators } from "@/lib/queries/journal";
+import {
+	PATHWAY_HISTORY_DAYS,
+	usePathways,
+	useSnoozes,
+} from "@/lib/queries/pathways";
 import { useProfile } from "@/lib/queries/profile";
 import { usePrograms } from "@/lib/queries/programs";
 import {
@@ -55,8 +66,8 @@ import {
 import { useTrophies } from "@/lib/queries/trophies";
 import { useThemeColors } from "@/lib/theme";
 
-// Streaks and weekly bars look back a year at most
-const HISTORY_DAYS = 365;
+// Streaks and weekly bars look back a year at most (the pathway screens read the same range)
+const HISTORY_DAYS = PATHWAY_HISTORY_DAYS;
 const WEEKS_SHOWN = 8;
 
 const rounded = (value: number) => formatNumber(Math.round(value * 10) / 10);
@@ -121,10 +132,15 @@ export default function Home() {
 	const sessionsCount = useSessionsCount();
 	const trophiesQuery = useTrophies();
 	const lastSession = useLastSession();
+	const pathwaysQuery = usePathways();
+	const snoozes = useSnoozes();
 	const [refreshing, setRefreshing] = useState(false);
 
 	const facts = sessionFacts(sessionsRange.data ?? []);
-	const days = activeDays(programs.data ?? []);
+	const pathways = pathwaysQuery.data ?? [];
+	// A program day linked to stages is only due while one of them is current
+	const links = stageLinks(pathways, today);
+	const days = activeDays(programs.data ?? [], links.stageDays, links.states);
 	const items = dueToday(days, facts, now);
 
 	const allIndicators = indicatorsQuery.data ?? [];
@@ -143,8 +159,9 @@ export default function Home() {
 		) ??
 		programs.data?.[0] ??
 		null;
+	const activeIds = new Set(days.map((day) => day.id));
 	const freeDays = (activeProgram?.program_days ?? []).filter(
-		(day) => day.cadence === "free",
+		(day) => day.cadence === "free" && activeIds.has(day.id),
 	);
 	const nextDayId = nextProgramDay(freeDays, sessionsRange.data ?? []);
 	const nextDayRow = freeDays.find((day) => day.id === nextDayId);
@@ -158,6 +175,19 @@ export default function Home() {
 			: null;
 
 	const statuses = dayStatuses(since, today, facts, allIndicators, entries);
+
+	// The pathways: the main one first, the others as parallel tracks
+	const journalData = {
+		today,
+		indicators: allIndicators,
+		entries,
+		sessions: facts,
+		programDays: activeDays(programs.data ?? []),
+	};
+	const followed = currentPathways(pathways).map((pathway) => ({
+		pathway,
+		overview: overviewOf(pathway, journalData, snoozes.data ?? {}),
+	}));
 	const currentStreak = streak(statuses, today);
 
 	const comparisons = pinned
@@ -185,7 +215,9 @@ export default function Home() {
 		programs.isLoading ||
 		sessionsRange.isLoading ||
 		indicatorsQuery.isLoading ||
-		entriesQuery.isLoading;
+		entriesQuery.isLoading ||
+		// Without the pathways, days linked to a stage would show as due
+		pathwaysQuery.isLoading;
 	const error =
 		(!programs.data && programs.error) ||
 		(!sessionsRange.data && sessionsRange.error) ||
@@ -213,6 +245,7 @@ export default function Home() {
 		sessionsRange.refetch();
 		indicatorsQuery.refetch();
 		entriesQuery.refetch();
+		pathwaysQuery.refetch();
 	};
 
 	useEffect(
@@ -277,6 +310,16 @@ export default function Home() {
 				error={error}
 				onRetry={retry}
 			/>
+
+			{!isLoading &&
+				!error &&
+				followed.map((item) => (
+					<ProposalBanner key={item.pathway.id} item={item} />
+				))}
+
+			{!isLoading && !error && pathwaysQuery.data && (
+				<PathwaySummary main={followed[0] ?? null} tracks={followed.slice(1)} />
+			)}
 
 			<View className="gap-3">
 				<Text className="text-xl font-bold">Progression</Text>

@@ -153,7 +153,7 @@ function IndicatorForm(props: {
 		if (!existing) return;
 		Alert.alert(
 			`Supprimer « ${existing.name} » ?`,
-			"Toutes les valeurs notées pour cet indicateur sont supprimées. Pour le retirer de la saisie en gardant son historique, archive-le.",
+			"Toutes les valeurs notées pour cet indicateur sont supprimées, ainsi que les critères et points de vigilance de parcours qui le lisent. Pour le retirer de la saisie en gardant son historique, archive-le.",
 			[
 				{ text: "Annuler", style: "cancel" },
 				{

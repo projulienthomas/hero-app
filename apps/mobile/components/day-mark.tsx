@@ -7,7 +7,8 @@ import { cn } from "@/lib/utils";
 
 // One day at a glance, for the strip of the home screen and the month grid: the day's number in a
 // ring that fills with the share of the journal noted, and a dot under it for a done session (with
-// their count when there are several). An empty day is only empty: never marked as missed.
+// their count when there are several). A thin accent outline marks the day of a pathway's transition.
+// An empty day is only empty: never marked as missed.
 export function DayMark(props: {
 	label: string;
 	status: DayStatus | undefined;
@@ -15,6 +16,8 @@ export function DayMark(props: {
 	isToday?: boolean;
 	isSelected?: boolean;
 	isFuture?: boolean;
+	/** A pathway changed stage that day */
+	isMarked?: boolean;
 }) {
 	const status = props.status;
 	const journal =
@@ -26,7 +29,11 @@ export function DayMark(props: {
 	return (
 		<View className={cn("items-center gap-1", props.isFuture && "opacity-30")}>
 			<View
-				className={cn("rounded-full p-0.5", props.isSelected && "bg-default")}
+				className={cn(
+					"rounded-full border p-px",
+					props.isMarked ? "border-accent" : "border-transparent",
+					props.isSelected && "bg-default",
+				)}
 			>
 				<ProgressRing
 					value={journal}

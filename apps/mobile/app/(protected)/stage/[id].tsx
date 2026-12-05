@@ -1,0 +1,678 @@
+import { randomUUID } from "expo-crypto";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import * as Haptics from "expo-haptics";
+import { Button } from "heroui-native";
+import {
+	AlertTriangle,
+	ArrowRight,
+	Flag,
+	Pencil,
+	RotateCcw,
+	Shuffle,
+} from "lucide-react-native";
+import { useState } from "react";
+import {
+	ActivityIndicator,
+	Alert,
+	ScrollView,
+	View,
+	type ViewProps,
+} from "react-native";
+
+import { CriterionRow } from "@/components/criterion-row";
+import { ProgressRing } from "@/components/progress-ring";
+import {
+	TransitionSheet,
+	type SheetRequest,
+	type SheetResult,
+} from "@/components/transition-sheet";
+import { Text } from "@/components/ui/text";
+import { errorMessage } from "@/lib/errors";
+import { dayKeyOf } from "@/lib/journal/dates";
+import { cadenceText } from "@/lib/pathway/cadence";
+import { ruleOnly, type CriterionResult } from "@/lib/pathway/criteria";
+import {
+	plural,
+	RULES_NOTICE,
+	shortDay,
+	stageSummaryText,
+} from "@/lib/pathway/explain";
+import { activeDays, sessionFacts } from "@/lib/pathway/model";
+import { overviewOf } from "@/lib/pathway/overview";
+import {
+	nextStage,
+	orderedTransitions,
+	transitionKind,
+} from "@/lib/pathway/position";
+import { snoozeUntil } from "@/lib/pathway/proposal";
+import { adherence } from "@/lib/pathway/streaks";
+import {
+	useAddTransition,
+	useConfirmCriterion,
+	usePathwayData,
+	useSnoozeStage,
+	useUndoTransition,
+} from "@/lib/queries/pathways";
+import type { TransitionKind } from "@/lib/queries/types";
+import { useThemeColors } from "@/lib/theme";
+import { cn } from "@/lib/utils";
+
+const KIND_LABELS: Record<TransitionKind, string> = {
+	start: "Début",
+	advance: "Passage",
+	retreat: "Retour",
+	jump: "Changement",
+	finish: "Fin du parcours",
+};
+
+type SheetAction =
+	| { type: "transition"; proposed: boolean; reason: string | null }
+	| { type: "confirm"; criterionId: string };
+
+function Section(props: {
+	title: string;
+	subtitle?: string;
+	children: ViewProps["children"];
+}) {
+	return (
+		<View className="gap-1">
+			<View className="gap-0.5 px-1 pb-1">
+				<Text className="text-lg font-semibold">{props.title}</Text>
+				{props.subtitle && (
+					<Text className="text-sm text-muted">{props.subtitle}</Text>
+				)}
+			</View>
+			{props.children}
+		</View>
+	);
+}
+
+// A stage of a pathway: where it stands, what the app proposes, each criterion with what it counts,
+// the watch rules, the program days to do, the note and the history. Every change of stage is
+// confirmed by the user, dated, and can be undone; any stage can be reached by hand.
+export default function StageScreen() {
+	const params = useLocalSearchParams<{ id: string }>();
+	const router = useRouter();
+	const colors = useThemeColors();
+	const today = dayKeyOf(new Date());
+	const data = usePathwayData(today);
+	const addTransition = useAddTransition();
+	const undoTransition = useUndoTransition();
+	const confirmCriterion = useConfirmCriterion();
+	const snoozeStage = useSnoozeStage();
+	const [sheet, setSheet] = useState<{
+		request: SheetRequest;
+		action: SheetAction;
+	} | null>(null);
+
+	const pathway = (data.pathways.data ?? []).find((item) =>
+		item.stages.some((stage) => stage.id === params.id),
+	);
+	const stage = pathway?.stages.find((item) => item.id === params.id);
+
+	if (data.isLoading) {
+		return (
+			<View className="flex-1 items-center justify-center bg-background">
+				<ActivityIndicator />
+			</View>
+		);
+	}
+	if (data.error || !pathway || !stage) {
+		return (
+			<View className="flex-1 items-center justify-center gap-4 bg-background p-6">
+				<Text className="text-center text-muted">
+					{data.error
+						? errorMessage(data.error, "Impossible de charger cette étape.")
+						: "Cette étape n’existe plus."}
+				</Text>
+				{data.error ? (
+					<Button variant="secondary" onPress={data.refetch}>
+						<Button.Label>Réessayer</Button.Label>
+					</Button>
+				) : null}
+			</View>
+		);
+	}
+
+	const programDays = activeDays(data.programs.data ?? []);
+	const facts = sessionFacts(data.sessions.data ?? []);
+	const indicators = data.indicators.data ?? [];
+	const journal = {
+		today,
+		indicators,
+		entries: data.entries.data ?? [],
+		sessions: facts,
+		programDays,
+	};
+	const overview = overviewOf(pathway, journal, data.snoozes);
+	const state = overview.state;
+	const isCurrent = state.status === "active" && state.stageId === stage.id;
+	const evaluation = isCurrent ? overview.evaluation : null;
+	const proposal = isCurrent ? overview.proposal : null;
+	const segment = overview.segments.find((item) => item.stageId === stage.id);
+	const ordered = orderedTransitions(pathway.transitions, "9999-12-31");
+	const last = ordered[ordered.length - 1] ?? null;
+	const names = { indicators, days: programDays };
+	const stageName = (id: string | null) =>
+		id === null
+			? "la fin du parcours"
+			: `« ${pathway.stages.find((item) => item.id === id)?.name ?? "?"} »`;
+
+	const ownCriteria = pathway.criteria.filter(
+		(c) => c.stage_id === stage.id && c.role === "advance",
+	);
+	const ownGroups = pathway.groups.filter((g) => g.stage_id === stage.id);
+	const watchCriteria = pathway.criteria.filter(
+		(c) =>
+			c.role === "watch" && (c.stage_id === stage.id || c.stage_id === null),
+	);
+
+	const openTransition = (input: {
+		title: string;
+		summary: string[];
+		targetId?: string | null;
+		choose: boolean;
+		proposed: boolean;
+		reason: string | null;
+	}) => {
+		Haptics.selectionAsync();
+		setSheet({
+			request: {
+				key: randomUUID(),
+				title: input.title,
+				summary: input.summary,
+				choices: input.choose
+					? [
+							...pathway.stages
+								.filter((item) => item.id !== state.stageId)
+								.map((item) => ({ id: item.id, name: item.name })),
+							...(state.status === "active"
+								? [{ id: null, name: "Fin du parcours" }]
+								: []),
+						]
+					: undefined,
+				targetId: input.targetId,
+				minDay: last?.effective_on ?? null,
+				confirmLabel: "Confirmer",
+				withNote: true,
+			},
+			action: {
+				type: "transition",
+				proposed: input.proposed,
+				reason: input.reason,
+			},
+		});
+	};
+
+	const onSheetConfirm = (result: SheetResult) => {
+		if (!sheet) return;
+		const onError = (error: unknown) =>
+			Alert.alert("Erreur", errorMessage(error, "Impossible d’enregistrer."));
+		const onSuccess = () => {
+			Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+			setSheet(null);
+		};
+		if (sheet.action.type === "confirm") {
+			confirmCriterion.mutate(
+				{ id: sheet.action.criterionId, confirmedOn: result.day },
+				{ onSuccess, onError },
+			);
+			return;
+		}
+		const from = state.status === "active" ? state.stageId : null;
+		addTransition.mutate(
+			{
+				pathway_id: pathway.id,
+				from_stage_id: from,
+				to_stage_id: result.targetId,
+				kind:
+					state.status === "not_started" && result.targetId !== null
+						? "start"
+						: transitionKind(pathway.stages, from, result.targetId),
+				effective_on: result.day,
+				proposed: sheet.action.proposed,
+				reason: sheet.action.reason,
+				note: result.note,
+			},
+			{ onSuccess, onError },
+		);
+	};
+
+	const confirmUndo = () => {
+		if (!last) return;
+		Alert.alert(
+			"Annuler le dernier passage ?",
+			`${KIND_LABELS[last.kind]} du ${shortDay(last.effective_on)}${last.to_stage_name ? ` vers « ${last.to_stage_name} »` : ""} est retiré de l’historique.`,
+			[
+				{ text: "Garder", style: "cancel" },
+				{
+					text: "Annuler le passage",
+					style: "destructive",
+					onPress: () =>
+						undoTransition.mutate(last.id, {
+							onError: (error) =>
+								Alert.alert(
+									"Erreur",
+									errorMessage(error, "Impossible d’annuler le passage."),
+								),
+						}),
+				},
+			],
+		);
+	};
+
+	const renderRow = (result: CriterionResult) => (
+		<CriterionRow
+			key={result.criterion.id}
+			result={result}
+			evaluated={evaluation !== null}
+			isPending={confirmCriterion.isPending}
+			onConfirm={() =>
+				setSheet({
+					request: {
+						key: randomUUID(),
+						title: "Confirmer",
+						summary: [result.criterion.label ?? ""],
+						minDay: state.enteredOn,
+						confirmLabel: "Confirmer",
+						withNote: false,
+					},
+					action: { type: "confirm", criterionId: result.criterion.id },
+				})
+			}
+			onCancelConfirm={() =>
+				confirmCriterion.mutate({
+					id: result.criterion.id,
+					confirmedOn: null,
+				})
+			}
+		/>
+	);
+
+	// Status line of the header
+	let status: string;
+	if (isCurrent && state.enteredOn) {
+		status = `En cours depuis le ${shortDay(state.enteredOn)} · jour ${state.daysInStage}`;
+	} else if (segment?.state === "past") {
+		status = `Passée · ${plural(segment.days ?? 0, "jour")}${segment.visits > 1 ? ` en ${segment.visits} fois` : ""}`;
+	} else if (segment?.state === "skipped") {
+		status = "Non parcourue";
+	} else {
+		status = "À venir";
+	}
+
+	const daysOfStage = programDays.filter((day) =>
+		stage.day_ids.includes(day.id),
+	);
+	const history = ordered.filter(
+		(transition) =>
+			transition.to_stage_id === stage.id ||
+			transition.from_stage_id === stage.id,
+	);
+	const next = nextStage(pathway.stages, stage.id);
+	const evaluatedWatch =
+		evaluation?.watch ?? watchCriteria.map((c) => ruleOnly(c, names));
+
+	return (
+		<>
+			<Stack.Screen options={{ headerTitle: stage.name }} />
+			<ScrollView
+				className="flex-1 bg-background"
+				contentContainerClassName="gap-6 p-4 pb-20"
+			>
+				<View className="flex-row items-center gap-4">
+					{isCurrent && evaluation && evaluation.total > 0 ? (
+						<ProgressRing
+							value={evaluation.met}
+							segments={evaluation.total}
+							size={64}
+							strokeWidth={6}
+							accessibilityLabel={stageSummaryText(
+								evaluation.met,
+								evaluation.total,
+							)}
+						>
+							<Text className="text-base font-semibold">
+								{evaluation.met}/{evaluation.total}
+							</Text>
+						</ProgressRing>
+					) : null}
+					<View className="flex-1 gap-0.5">
+						<Text className="text-xs font-semibold uppercase tracking-wide text-muted">
+							{pathway.name}
+						</Text>
+						<Text className="text-2xl font-bold">{stage.name}</Text>
+						<Text className="text-sm text-muted">{status}</Text>
+						{stage.expected_days !== null && (
+							<Text className="text-sm text-muted">
+								{isCurrent && state.daysInStage !== null
+									? `Jour ${state.daysInStage} sur environ ${stage.expected_days} (durée indicative)`
+									: `Durée indicative : environ ${plural(stage.expected_days, "jour")}`}
+							</Text>
+						)}
+					</View>
+				</View>
+
+				{proposal?.kind === "advance" && (
+					<View className="gap-3 rounded-2xl bg-accent-soft p-4">
+						<View className="flex-row items-center gap-2">
+							<Flag size={18} color={colors.brand} />
+							<Text className="flex-1 text-base font-semibold">
+								Tous les critères sont remplis
+							</Text>
+						</View>
+						<Text className="text-sm text-muted">
+							Tu peux passer à{" "}
+							{proposal.toStageId === null
+								? "la fin du parcours"
+								: stageName(proposal.toStageId)}{" "}
+							quand tu le décides.
+						</Text>
+						<Button
+							onPress={() =>
+								openTransition({
+									title:
+										proposal.toStageId === null
+											? "Terminer le parcours"
+											: `Passer à ${stageName(proposal.toStageId)}`,
+									summary: proposal.reasons,
+									targetId: proposal.toStageId,
+									choose: false,
+									proposed: true,
+									reason: proposal.reasons.join("\n"),
+								})
+							}
+						>
+							<ArrowRight size={16} color={colors.accentForeground} />
+							<Button.Label>
+								{proposal.toStageId === null
+									? "Terminer le parcours"
+									: `Passer à ${stageName(proposal.toStageId)}`}
+							</Button.Label>
+						</Button>
+					</View>
+				)}
+
+				{proposal?.kind === "confirm_needed" && (
+					<View className="gap-2 rounded-2xl bg-accent-soft p-4">
+						<Text className="text-base font-semibold">
+							Tout ce qui se mesure est rempli
+						</Text>
+						<Text className="text-sm text-muted">
+							Reste à confirmer : {proposal.pending.join(" · ")}
+						</Text>
+					</View>
+				)}
+
+				{(proposal?.kind === "retreat" || proposal?.kind === "alert") && (
+					<View className="gap-3 rounded-2xl bg-warning-soft p-4">
+						<View className="flex-row items-center gap-2">
+							<AlertTriangle size={18} color={colors.warning} />
+							<Text className="flex-1 text-base font-semibold">
+								Point de vigilance
+							</Text>
+						</View>
+						{proposal.reasons.map((reason, index) => (
+							<Text key={index} className="text-sm">
+								« {reason} »
+							</Text>
+						))}
+						<View className="flex-row flex-wrap gap-2">
+							{proposal.kind === "retreat" && (
+								<Button
+									variant="secondary"
+									onPress={() =>
+										openTransition({
+											title: `Revenir à ${stageName(proposal.toStageId)}`,
+											summary: proposal.reasons,
+											targetId: proposal.toStageId,
+											choose: false,
+											proposed: true,
+											reason: proposal.reasons.join("\n"),
+										})
+									}
+								>
+									<RotateCcw size={15} color={colors.foreground} />
+									<Button.Label>
+										Revenir à {stageName(proposal.toStageId)}
+									</Button.Label>
+								</Button>
+							)}
+							<Button
+								variant="ghost"
+								onPress={() =>
+									snoozeStage.mutate({
+										stageId: stage.id,
+										until: snoozeUntil(today),
+									})
+								}
+							>
+								<Button.Label>Plus tard</Button.Label>
+							</Button>
+						</View>
+					</View>
+				)}
+
+				<Section
+					title="Pour passer à la suite"
+					subtitle={
+						evaluation
+							? evaluation.total > 0
+								? stageSummaryText(evaluation.met, evaluation.total)
+								: undefined
+							: ownCriteria.length > 0
+								? "Évalués quand l’étape sera en cours"
+								: undefined
+					}
+				>
+					<View className="rounded-2xl bg-surface px-4">
+						{ownCriteria.length === 0 ? (
+							<Text className="py-4 text-sm text-muted">
+								Aucun critère : tu passes à l’étape suivante quand tu le
+								décides.
+							</Text>
+						) : (
+							<>
+								{(
+									evaluation?.advance ??
+									ownCriteria
+										.filter(
+											(c) =>
+												c.group_id === null ||
+												!ownGroups.some((g) => g.id === c.group_id),
+										)
+										.map((c) => ruleOnly(c, names))
+								).map(renderRow)}
+								{ownGroups.map((group) => {
+									const result = evaluation?.groups.find(
+										(item) => item.group.id === group.id,
+									);
+									const rows =
+										result?.results ??
+										ownCriteria
+											.filter((c) => c.group_id === group.id)
+											.map((c) => ruleOnly(c, names));
+									return (
+										<View
+											key={group.id}
+											className="my-2 rounded-xl border border-border px-3 pt-2"
+										>
+											<View className="flex-row items-center justify-between gap-2">
+												<Text className="flex-1 text-sm font-semibold">
+													{group.label ??
+														`Au moins ${group.min_met} sur ${rows.length}`}
+												</Text>
+												{result && (
+													<Text
+														className={
+															result.status === "met"
+																? "text-sm font-medium text-accent"
+																: "text-sm text-muted"
+														}
+													>
+														{result.text}
+													</Text>
+												)}
+											</View>
+											{!result && (
+												<Text className="text-sm text-muted">
+													Au moins {group.min_met} sur {rows.length}
+												</Text>
+											)}
+											{rows.map(renderRow)}
+										</View>
+									);
+								})}
+							</>
+						)}
+					</View>
+				</Section>
+
+				{evaluatedWatch.length > 0 && (
+					<Section title="Points de vigilance">
+						<View className="rounded-2xl bg-surface px-4">
+							{evaluatedWatch.map((result) => (
+								<CriterionRow
+									key={result.criterion.id}
+									result={result}
+									evaluated={evaluation !== null}
+								/>
+							))}
+						</View>
+					</Section>
+				)}
+
+				{daysOfStage.length > 0 && (
+					<Section title="À faire pendant cette étape">
+						<View className="rounded-2xl bg-surface px-4">
+							{daysOfStage.map((day, index) => {
+								const rate =
+									isCurrent && state.enteredOn
+										? adherence(
+												{ ...day, activeSince: null },
+												facts,
+												state.enteredOn,
+												today,
+											)
+										: null;
+								return (
+									<View
+										key={day.id}
+										className={cn(
+											"flex-row items-center gap-3 py-3",
+											index > 0 && "border-t border-border",
+										)}
+									>
+										<View className="flex-1">
+											<Text className="text-base">{day.name}</Text>
+											<Text className="text-sm text-muted">
+												{cadenceText(day.cadence, day.count, day.minGapHours)}
+											</Text>
+										</View>
+										{rate && rate.expected > 0 && (
+											<Text className="text-sm text-muted">
+												{rate.done} sur {rate.expected}{" "}
+												{rate.expected > 1 ? "prévues" : "prévue"}
+											</Text>
+										)}
+									</View>
+								);
+							})}
+						</View>
+					</Section>
+				)}
+
+				{stage.note ? (
+					<Section title="Notes">
+						<View className="rounded-2xl bg-surface p-4">
+							<Text className="text-base">{stage.note}</Text>
+						</View>
+					</Section>
+				) : null}
+
+				{history.length > 0 && (
+					<Section title="Historique">
+						<View className="gap-3 rounded-2xl bg-surface p-4">
+							{history.map((transition) => (
+								<View key={transition.id} className="gap-0.5">
+									<Text className="text-sm font-medium">
+										{transition.to_stage_id === stage.id
+											? `${KIND_LABELS[transition.kind]} : entrée le ${shortDay(transition.effective_on)}`
+											: `Quittée le ${shortDay(transition.effective_on)} pour ${transition.to_stage_name ? `« ${transition.to_stage_name} »` : "la fin du parcours"}`}
+										{transition.proposed ? " · proposé" : ""}
+									</Text>
+									{transition.reason ? (
+										<Text className="text-xs text-muted">
+											{transition.reason}
+										</Text>
+									) : null}
+									{transition.note ? (
+										<Text className="text-xs italic text-muted">
+											{transition.note}
+										</Text>
+									) : null}
+								</View>
+							))}
+						</View>
+					</Section>
+				)}
+
+				<View className="gap-2">
+					<Button
+						variant="secondary"
+						onPress={() =>
+							openTransition({
+								title:
+									state.status === "not_started"
+										? "Commencer le parcours"
+										: "Changer d’étape",
+								summary: [],
+								targetId:
+									state.status === "not_started"
+										? stage.id
+										: isCurrent
+											? (next?.id ?? null)
+											: stage.id,
+								choose: true,
+								proposed: false,
+								reason: null,
+							})
+						}
+					>
+						<Shuffle size={16} color={colors.foreground} />
+						<Button.Label>
+							{state.status === "not_started"
+								? "Commencer le parcours"
+								: "Changer d’étape manuellement"}
+						</Button.Label>
+					</Button>
+					{last && (
+						<Button variant="ghost" onPress={confirmUndo}>
+							<RotateCcw size={16} color={colors.foreground} />
+							<Button.Label>Annuler le dernier passage</Button.Label>
+						</Button>
+					)}
+					<Button
+						variant="ghost"
+						onPress={() => router.push(`/stage-edit/${stage.id}`)}
+					>
+						<Pencil size={16} color={colors.foreground} />
+						<Button.Label>Modifier l’étape</Button.Label>
+					</Button>
+				</View>
+
+				<Text className="px-2 text-center text-xs text-muted">
+					{RULES_NOTICE}
+				</Text>
+			</ScrollView>
+
+			<TransitionSheet
+				request={sheet?.request ?? null}
+				today={today}
+				isPending={addTransition.isPending || confirmCriterion.isPending}
+				onConfirm={onSheetConfirm}
+				onClose={() => setSheet(null)}
+			/>
+		</>
+	);
+}
