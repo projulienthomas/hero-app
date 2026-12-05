@@ -3,7 +3,13 @@
 // plans them again whenever that changes: a session done, a journal value, a stage, a cadence, a
 // setting, or the app coming back. A day with nothing due, or with everything done, gets no reminder.
 // Pure, unit-tested with `npm test`: the device's time zone is only read through `Date`.
-import { addDays, dateOfDayKey, dayKeyOf } from "../journal/dates.ts";
+import {
+	addDays,
+	dateOfDayKey,
+	dayKeyOf,
+	daysBetween,
+	mondayOf,
+} from "../journal/dates.ts";
 import type { Indicator } from "../journal/indicators.ts";
 import { journalProgress, type Entry } from "../journal/values.ts";
 import { dueToday, type DueItem } from "../pathway/cadence.ts";
@@ -131,6 +137,21 @@ export function journalMessage(progress: { filled: number; total: number }): {
 }
 
 /**
+ * Whether a day done n times a week deserves a reminder on `day`: its sessions are spread evenly
+ * over the week (2 a week: Monday and Thursday; 3: Monday, Wednesday, Friday), and a reminder comes
+ * from a session's turn until it is done. A week already on pace stays silent.
+ */
+export function weeklyReminderDue(item: DueItem, day: DayKey): boolean {
+	if (item.cadence !== "per_week" || item.targetWeek === null) return true;
+	const weekday = daysBetween(mondayOf(day), day);
+	let expected = 0;
+	for (let turn = 0; turn < item.targetWeek; turn++) {
+		if (Math.floor((turn * 7) / item.targetWeek) <= weekday) expected++;
+	}
+	return item.doneWeek < expected;
+}
+
+/**
  * The program days still due on `day` at a moment of that day, as far as is known now. A day waiting
  * for its minimum delay at the chosen time moves the reminder to when it is available again, the
  * same day and before LATEST_HOUR; otherwise that day has no sessions reminder.
@@ -142,13 +163,17 @@ function sessionsReminder(
 ): { at: number; items: DueItem[] } | null {
 	const at = momentOf(day, time);
 	const items = dueToday(state.days, state.sessions, new Date(at));
-	const due = items.filter((item) => item.status === "due");
+	const reminded = (item: DueItem) =>
+		item.status === "due" && weeklyReminderDue(item, day);
+	const due = items.filter(reminded);
 	if (due.length > 0) return { at, items: due };
 
 	const latest = momentOf(day, { hour: LATEST_HOUR, minute: 0 });
 	const next = items
 		.flatMap((item) =>
-			item.status === "waiting" && item.availableAt !== null
+			item.status === "waiting" &&
+			item.availableAt !== null &&
+			weeklyReminderDue(item, day)
 				? [item.availableAt]
 				: [],
 		)
@@ -158,7 +183,7 @@ function sessionsReminder(
 		.sort((a, b) => a - b)[0];
 	if (next === undefined) return null;
 	const later = dueToday(state.days, state.sessions, new Date(next)).filter(
-		(item) => item.status === "due",
+		reminded,
 	);
 	return later.length > 0 ? { at: next, items: later } : null;
 }

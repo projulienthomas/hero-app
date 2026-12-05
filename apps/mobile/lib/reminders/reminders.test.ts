@@ -210,6 +210,29 @@ test("a weekly day is reminded until the week's sessions are done, then next wee
 	assert.equal(partly[0].body, "« Jour A » : 1 sur 3 cette semaine.");
 });
 
+test("a weekly day is reminded on its turns, spread over the week, and while it is behind", () => {
+	const twice = day({ cadence: "per_week", count: 2 });
+	// Nothing done: Monday's turn stays due every day until it is done
+	const behind = planReminders(
+		settings(true, false),
+		state({ days: [twice] }),
+		MONDAY_7AM(),
+	);
+	assert.deepEqual(days(behind).slice(0, 3), [
+		"2026-12-07",
+		"2026-12-08",
+		"2026-12-09",
+	]);
+
+	// Monday's session done: silent until Thursday, the second turn
+	const onPace = planReminders(
+		settings(true, false),
+		state({ days: [twice], sessions: [session(new Date(2026, 11, 7, 6, 0))] }),
+		MONDAY_7AM(),
+	);
+	assert.equal(onPace[0].day, "2026-12-10");
+});
+
 test("a minimum delay skips the days it covers and moves the reminder to when it ends", () => {
 	const plan = planReminders(
 		settings(true, false),
@@ -227,7 +250,7 @@ test("a minimum delay skips the days it covers and moves the reminder to when it
 	const moved = planReminders(
 		settings(true, false),
 		state({
-			days: [day({ cadence: "per_week", count: 3, minGapHours: 24 })],
+			days: [day({ cadence: "per_week", count: 7, minGapHours: 24 })],
 			sessions: [session(new Date(2026, 11, 7, 10, 15))],
 		}),
 		new Date(2026, 11, 7, 11, 0),
