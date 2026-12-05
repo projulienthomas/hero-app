@@ -11,64 +11,20 @@ import {
 } from "@/lib/pathway/snooze-storage";
 
 import { queryKeys, unwrap } from "./client";
+import { fetchPathways } from "./pathway-rows";
 import { useIndicatorEntries, useIndicators } from "./journal";
 import { usePrograms } from "./programs";
 import { useSessionsRange } from "./sessions";
 import type { Json } from "@/types/database";
 
-import type { PathwayDetail, TransitionKind } from "./types";
-
-const PATHWAY_SELECT =
-	"*, pathway_stages(*, pathway_stage_days(program_day_id), pathway_criterion_groups(*)), pathway_criteria(*), pathway_transitions(*)";
-
-const byPosition = (a: { position: number }, b: { position: number }) =>
-	a.position - b.position;
+import type { TransitionKind } from "./types";
 
 // Every pathway of the user, the main one first, with stages, groups, criteria and transitions
 // (ADR-0004). Archived ones are included: the screens leave them out.
 export function usePathways() {
 	return useQuery({
 		queryKey: queryKeys.pathways,
-		queryFn: async (): Promise<PathwayDetail[]> => {
-			const rows = unwrap(
-				await supabase
-					.from("pathways")
-					.select(PATHWAY_SELECT)
-					.order("position", { ascending: true })
-					.order("created_at", { ascending: true }),
-			);
-			return rows.map((row) => {
-				const {
-					pathway_stages: stageRows,
-					pathway_criteria: criteria,
-					pathway_transitions: transitions,
-					...pathway
-				} = row;
-				const stages = [...stageRows].sort(byPosition);
-				return {
-					...pathway,
-					stages: stages.map(
-						({
-							pathway_stage_days: days,
-							pathway_criterion_groups: _groups,
-							...stage
-						}) => ({
-							...stage,
-							day_ids: days.map((day) => day.program_day_id),
-						}),
-					),
-					groups: stages
-						.flatMap((stage) => stage.pathway_criterion_groups)
-						.sort(byPosition),
-					criteria: [...criteria].sort(byPosition),
-					transitions: [...transitions].sort(
-						(a, b) =>
-							a.effective_on.localeCompare(b.effective_on) ||
-							a.created_at.localeCompare(b.created_at),
-					),
-				};
-			});
-		},
+		queryFn: () => fetchPathways(supabase),
 	});
 }
 

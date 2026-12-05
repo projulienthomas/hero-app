@@ -1,0 +1,275 @@
+{
+  "format": "hero-app.pathway",
+  "version": 1,
+  "description": "Exemple neutre du format d’import (docs/IMPORT.md) : tous les champs que l’application sait lire, avec des noms sans contenu.",
+  "indicators": [
+    {
+      "name": "Indicateur A",
+      "type": "scale",
+      "min": 0,
+      "max": 10,
+      "group": "Groupe 1",
+      "cadence": "daily",
+      "lower_is_better": true,
+      "pinned": true
+    },
+    {
+      "name": "Indicateur B",
+      "type": "number",
+      "min": 0,
+      "unit": "min",
+      "cadence": "daily",
+      "lower_is_better": false
+    },
+    { "name": "Indicateur C", "type": "yes_no", "cadence": "daily" },
+    {
+      "name": "Indicateur D",
+      "type": "choice",
+      "choices": ["Choix 1", "Choix 2", "Choix 3"],
+      "cadence": "daily"
+    },
+    {
+      "name": "Indicateur E",
+      "type": "scale",
+      "min": 1,
+      "max": 5,
+      "cadence": "weekly",
+      "lower_is_better": false
+    }
+  ],
+  "movements": [
+    {
+      "name": "Mouvement A",
+      "measure": "duration",
+      "load_type": "none",
+      "unilateral": true
+    },
+    {
+      "name": "Mouvement B",
+      "measure": "reps",
+      "load_type": "external",
+      "increment_kg": 1,
+      "notes": "Note libre sur le mouvement."
+    },
+    { "name": "Mouvement C", "measure": "reps", "load_type": "none" }
+  ],
+  "programs": [
+    {
+      "name": "Routine A",
+      "days": [
+        {
+          "name": "Jour 1",
+          "cadence": { "kind": "per_day", "count": 2, "min_gap_hours": 4 },
+          "slots": [
+            {
+              "movement": "Mouvement A",
+              "rest_seconds": 30,
+              "rest_per_side": true,
+              "note": "Note de l’emplacement.",
+              "sets": [
+                { "rep_min": 20, "rep_max": 30 },
+                { "rep_min": 20, "rep_max": 30 }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Jour 2",
+          "cadence": { "kind": "per_week", "count": 3, "min_gap_hours": 48 },
+          "slots": [
+            {
+              "movement": "Mouvement B",
+              "key_lift": true,
+              "superset_group": 1,
+              "progression_rule": "per_set",
+              "rest_seconds": 90,
+              "tempo": "3-1-1-0",
+              "alternatives": [
+                { "movement": "Mouvement C", "reason": "equipment" }
+              ],
+              "sets": [
+                { "rep_min": 8, "rep_max": 10 },
+                {
+                  "rep_min": 8,
+                  "rep_max": 10,
+                  "load_rule": "percent",
+                  "load_value": -10
+                }
+              ]
+            },
+            {
+              "movement": "Mouvement C",
+              "superset_group": 1,
+              "progression_rule": "all_sets",
+              "rest_seconds": 60,
+              "finisher": {
+                "type": "mini_sets",
+                "count": 3,
+                "rest_seconds": 15
+              },
+              "sets": [{ "rep_min": 10, "rep_max": 15 }]
+            }
+          ]
+        },
+        { "name": "Jour 3" }
+      ]
+    }
+  ],
+  "pathways": [
+    {
+      "name": "Parcours exemple",
+      "note": "Note du parcours.",
+      "baseline": { "from": "2026-10-01", "to": "2026-10-14" },
+      "stages": [
+        {
+          "name": "Étape 1",
+          "expected_days": 21,
+          "note": "Note de l’étape 1.",
+          "days": [{ "program": "Routine A", "day": "Jour 1" }],
+          "criteria": [
+            {
+              "kind": "indicator",
+              "indicator": "Indicateur A",
+              "aggregate": "matching_days",
+              "comparator": "lte",
+              "threshold": 3,
+              "window_days": 14,
+              "count_min": 12,
+              "min_entries": 10
+            },
+            {
+              "kind": "sessions",
+              "measure": "adherence",
+              "day": { "program": "Routine A", "day": "Jour 1" },
+              "threshold": 80,
+              "window_days": 14
+            },
+            { "kind": "min_days", "count_min": 14 },
+            { "kind": "manual", "label": "Phrase à confirmer soi-même." }
+          ],
+          "watch": [
+            {
+              "kind": "indicator",
+              "indicator": "Indicateur A",
+              "aggregate": "matching_days",
+              "comparator": "gte",
+              "threshold": 7,
+              "window_days": 3,
+              "count_min": 2,
+              "min_entries": 2,
+              "action": "retreat",
+              "label": "Message écrit par l’utilisateur."
+            }
+          ]
+        },
+        {
+          "name": "Étape 2",
+          "expected_days": 28,
+          "days": [
+            { "program": "Routine A", "day": "Jour 1" },
+            { "program": "Routine A", "day": "Jour 2" }
+          ],
+          "criteria": [
+            {
+              "kind": "group",
+              "min_met": 2,
+              "label": "Au moins 2 sur 3",
+              "criteria": [
+                {
+                  "kind": "indicator",
+                  "indicator": "Indicateur A",
+                  "aggregate": "average",
+                  "comparator": "lte",
+                  "threshold": -1,
+                  "reference": "baseline",
+                  "window_days": 7,
+                  "min_entries": 5
+                },
+                {
+                  "kind": "indicator",
+                  "indicator": "Indicateur B",
+                  "aggregate": "sum",
+                  "comparator": "gte",
+                  "threshold": 60,
+                  "window_days": 7,
+                  "min_entries": 3
+                },
+                {
+                  "kind": "indicator",
+                  "indicator": "Indicateur C",
+                  "aggregate": "matching_days",
+                  "comparator": "gte",
+                  "threshold": 1,
+                  "window_days": 7,
+                  "count_min": 5,
+                  "min_entries": 5
+                }
+              ]
+            },
+            {
+              "kind": "sessions",
+              "measure": "sessions",
+              "day": { "program": "Routine A", "day": "Jour 2" },
+              "count_min": 6,
+              "window_days": 14
+            },
+            {
+              "kind": "indicator",
+              "indicator": "Indicateur E",
+              "aggregate": "min",
+              "comparator": "gte",
+              "threshold": 3,
+              "window_days": 28,
+              "min_entries": 3,
+              "label": "Texte libre affiché avec le critère."
+            }
+          ]
+        },
+        {
+          "name": "Étape 3",
+          "criteria": [
+            { "kind": "sessions", "measure": "active_days", "count_min": 20 }
+          ]
+        }
+      ],
+      "watch": [
+        {
+          "kind": "indicator",
+          "indicator": "Indicateur A",
+          "aggregate": "max",
+          "comparator": "gte",
+          "threshold": 9,
+          "window_days": 1,
+          "min_entries": 1,
+          "action": "alert",
+          "label": "Message d’alerte écrit par l’utilisateur."
+        },
+        {
+          "kind": "manual",
+          "label": "Repère affiché, jamais évalué.",
+          "action": "alert"
+        }
+      ],
+      "history": [
+        { "kind": "start", "stage": "Étape 1", "effective_on": "2026-10-15" },
+        {
+          "kind": "advance",
+          "stage": "Étape 2",
+          "effective_on": "2026-11-05",
+          "note": "Note du passage."
+        }
+      ]
+    },
+    {
+      "name": "Piste exemple",
+      "stages": [
+        {
+          "name": "Étape 1",
+          "days": [{ "program": "Routine A", "day": "Jour 3" }],
+          "criteria": [{ "kind": "manual", "label": "Phrase à confirmer." }]
+        },
+        { "name": "Étape 2" }
+      ]
+    }
+  ]
+}

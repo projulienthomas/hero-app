@@ -33,3 +33,9 @@ We decide that a user defines their own indicators, that the journal stores one 
 - Editing bounds or choices does not rewrite history: the charts list a removed choice after the current ones, and an old value can sit outside the new bounds.
 - The share sheet needs the `expo-sharing` native module: a build made before it was added reports that sharing is unavailable instead of exporting.
 - The export contains personal data in clear text. It is produced on the device at the user's request and goes where they send it; the app keeps no copy beyond the cache file.
+
+## Note (import step)
+
+- The complete JSON export now starts with `format: "hero-app.export"` and `version: 1`, adds the user's own `movements` and the `pathways` with their history, and uses for indicators, movements, programs and pathways the keys of the import file ([docs/IMPORT.md](../IMPORT.md)): an export reads back into an account (Réglages → Importer un parcours). The journal and the sessions it holds are not imported from it.
+- The journal can be imported from a CSV (Réglages → Importer un journal): the app's own CSV, or a spreadsheet's with semicolons or commas, decimal commas and oui / non. Each column is matched to an indicator, a new one, or ignored; every value is checked against its indicator before anything is written, and the values are written in batches of upserts on `(indicator_id, entry_date)`, so importing the same file twice writes nothing the second time. An empty cell never clears a value.
+- Choosing a file needs `expo-document-picker`, a native module: a build made before it was added says so, and pasting the file's text works in every build.

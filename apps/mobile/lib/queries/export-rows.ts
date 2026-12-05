@@ -1,0 +1,125 @@
+// Everything the export reads, from a client passed in (the app's, or a script's against a local
+// database). Each list is read page by page until an empty page (the API returns at most 1000 rows
+// per request); embedded rows (a program's days, a session's sets) are not limited.
+import type { ExportProgram, ExportSession } from "../journal/export.ts";
+import type { MovementForExport } from "../pathway/transfer.ts";
+
+import { fetchPathways } from "./pathway-rows.ts";
+import { fetchAllPages, unwrapMaybe, type Client } from "./results.ts";
+import type { IndicatorEntry, IndicatorRow, PathwayDetail } from "./types";
+
+// Names instead of ids: the export is read by a person or a language model. Day ids only link the
+// pathways to their days; they are not written.
+const PROGRAMS_SELECT =
+	"id, name, program_days(id, name, position, cadence, cadence_count, min_gap_hours, slots(position, is_key_lift, superset_group, progression_rule, rest_seconds, rest_per_side, tempo, note, finisher_kind, finisher_count, finisher_load_step, finisher_rest_seconds, movement:movements!slots_movement_id_fkey(name), finisher_movement:movements!slots_finisher_movement_id_fkey(name), alternatives:slot_alternatives(position, reason, movement:movements(name)), set_prescriptions(position, rep_min, rep_max, load_rule, load_value, rest_seconds, label)))";
+
+const SESSIONS_SELECT =
+	"date_session, label, body_weight, comment, is_done, program_day:program_days(name, program:programs(name)), logged_exercises(created_at, comment, movement:movements(name), logged_sets(set_order, kind, side, weight, reps, duration_seconds, target_weight, target_rep_min, target_rep_max, target_reason))";
+
+// Sessions carry their exercises and sets: smaller pages keep each answer light
+const SESSIONS_PAGE_SIZE = 100;
+
+export type ExportRows = {
+	indicators: IndicatorRow[];
+	entries: IndicatorEntry[];
+	programs: ExportProgram[];
+	activeProgramId: string | null;
+	sessions: ExportSession[];
+	movements: MovementForExport[];
+	pathways: PathwayDetail[];
+};
+
+export type ExportScope = "all" | "journal";
+
+const exportPage = { untilEmpty: true } as const;
+
+/** The journal: indicators and every value entered */
+export async function fetchJournalRows(client: Client) {
+	const [indicators, entries] = await Promise.all([
+		fetchAllPages<IndicatorRow>(
+			(from, to) =>
+				client
+					.from("indicators")
+					.select("*")
+					.order("position", { ascending: true })
+					.order("id", { ascending: true })
+					.range(from, to),
+			exportPage,
+		),
+		fetchAllPages<IndicatorEntry>(
+			(from, to) =>
+				client
+					.from("indicator_entries")
+					.select("indicator_id, entry_date, value_number, value_text")
+					.order("entry_date", { ascending: true })
+					.order("indicator_id", { ascending: true })
+					.range(from, to),
+			exportPage,
+		),
+	]);
+	return { indicators, entries };
+}
+
+/** Everything the export holds; the CSV only needs the journal, the rest is then left out */
+export async function fetchExportRows(
+	client: Client,
+	scope: ExportScope,
+): Promise<ExportRows> {
+	const journal = fetchJournalRows(client);
+	if (scope === "journal") {
+		return {
+			...(await journal),
+			programs: [],
+			sessions: [],
+			movements: [],
+			pathways: [],
+			activeProgramId: null,
+		};
+	}
+	const [rows, programs, sessions, movements, pathways, profile] =
+		await Promise.all([
+			journal,
+			fetchAllPages<ExportProgram>(
+				(from, to) =>
+					client
+						.from("programs")
+						.select(PROGRAMS_SELECT)
+						.order("created_at", { ascending: true })
+						.order("id", { ascending: true })
+						.range(from, to),
+				exportPage,
+			),
+			fetchAllPages<ExportSession>(
+				(from, to) =>
+					client
+						.from("sessions")
+						.select(SESSIONS_SELECT)
+						.order("date_session", { ascending: true })
+						.order("id", { ascending: true })
+						.range(from, to),
+				{ ...exportPage, pageSize: SESSIONS_PAGE_SIZE },
+			),
+			// The user's own movements: the library is shared and not theirs to export
+			fetchAllPages<MovementForExport>(
+				(from, to) =>
+					client
+						.from("movements")
+						.select("name, measure, load_type, unilateral, increment_kg, notes")
+						.not("owner_id", "is", null)
+						.order("name", { ascending: true })
+						.order("id", { ascending: true })
+						.range(from, to),
+				exportPage,
+			),
+			fetchPathways(client),
+			client.from("profiles").select("active_program_id").maybeSingle(),
+		]);
+	return {
+		...rows,
+		programs,
+		sessions,
+		movements,
+		pathways,
+		activeProgramId: unwrapMaybe(profile)?.active_program_id ?? null,
+	};
+}

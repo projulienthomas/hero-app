@@ -45,7 +45,7 @@ export default function Export() {
 					title: "Exporter mes données",
 				});
 				setDone(
-					`${data.journal.length} jour${data.journal.length > 1 ? "s" : ""} de journal, ${data.sessions.length} séance${data.sessions.length > 1 ? "s" : ""}, ${data.programs.length} programme${data.programs.length > 1 ? "s" : ""}.`,
+					`${data.journal.length} jour${data.journal.length > 1 ? "s" : ""} de journal, ${data.sessions.length} séance${data.sessions.length > 1 ? "s" : ""}, ${data.programs.length} programme${data.programs.length > 1 ? "s" : ""}, ${data.pathways.length} parcours.`,
 				);
 			} else {
 				await shareTextFile({
@@ -93,9 +93,10 @@ export default function Export() {
 						</Text>
 					</View>
 					<Text className="text-sm text-muted">
-						Indicateurs, journal jour par jour, programmes et séances avec leurs
-						séries, dans un fichier lisible qui explique sa propre structure. Tu
-						peux le donner tel quel à un assistant pour l’analyser.
+						Indicateurs, journal jour par jour, mouvements, programmes, parcours
+						et séances avec leurs séries, dans un fichier lisible qui explique
+						sa propre structure. Tu peux le donner tel quel à un assistant pour
+						l’analyser, et le réimporter dans l’app.
 					</Text>
 					<Button onPress={() => run("json")} isDisabled={busy !== null}>
 						{busy === "json" ? (

@@ -50,7 +50,8 @@ Its limits are the reason for [ADR-0001](adr/0001-programs-as-data.md): session 
 - A **journal** of **indicators** the user defines: a bounded note, a number with a unit, yes / no, or a choice among a list, noted every day or every week, grouped and ordered as they wish. An indicator can be archived (history kept) or deleted.
 - Fast entry day by day, saved as each value is entered; weekly indicators are noted once for the week.
 - Charts per indicator over 6 weeks, 3 months or everything: the daily values, the average of the last 7 days against the 7 before with a trend colored by the indicator's direction, yes days per week, and how often each choice was picked. A day without a value is never a zero.
-- Export of the user's own data as files: a complete, self-describing JSON (indicators, journal, programs, sessions and their sets) that can be handed as is to a person or a language model, and the journal as a CSV for a spreadsheet.
+- Export of the user's own data as files: a complete, self-describing JSON (indicators, journal, movements, programs, pathways, sessions and their sets) that can be handed as is to a person or a language model and read back by the import, and the journal as a CSV for a spreadsheet.
+- Import of a journal history from a CSV (the app's own, or a spreadsheet's): each column matched to an indicator, created or ignored, every value checked before it is written.
 - The journal needs a connection in this step; it is not part of what the guided session keeps on the device.
 
 ### Pathways
@@ -60,7 +61,7 @@ Its limits are the reason for [ADR-0001](adr/0001-programs-as-data.md): session 
 - A global view (every stage on a timeline, the day of the pathway, the current stage and its criteria met) and a stage view (each criterion with its value and a sentence, the groups, the watch rules, the history). The home screen shows the current stage of each pathway and the app's proposal; the day-by-day view shows the stage of each day and marks the days a stage changed.
 - Program days linked to stages are only expected while one of those stages is current.
 - The app proposes a **transition** (move on, step back, an alert); the user confirms it with a date and a note, or chooses "Plus tard". The last transition can be undone; a stage can be changed by hand at any time.
-- Pathways need a connection, like the journal. Import from a file and their place in the export come next.
+- Pathways need a connection, like the journal. They are in the complete export, and a pathway written by the user (with its indicators, movements, programs and history) can be imported from a JSON file ([IMPORT.md](IMPORT.md)); importing the same file again creates nothing.
 
 ### v2: body tracking
 
