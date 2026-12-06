@@ -9,7 +9,7 @@ import {
 	SlidersHorizontal,
 	XIcon,
 } from "lucide-react-native";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
 	ActivityIndicator,
 	Alert,
@@ -116,6 +116,7 @@ export default function ProgramPage() {
 		id: string | null;
 		value: string;
 	} | null>(null);
+	const programChipsRef = useRef<ScrollView>(null);
 
 	const availableExercises = exerciseTypesQuery.data ?? [];
 	const isLoading =
@@ -570,6 +571,15 @@ export default function ProgramPage() {
 		);
 	};
 
+	// An archived program is listed last: once the one shown is archived (or an archived one is
+	// picked), its chip is brought into view
+	const shownArchived = !!programs.find((p) => p.id === programId)?.archived_at;
+	useEffect(() => {
+		if (shownArchived) {
+			programChipsRef.current?.scrollToEnd({ animated: true });
+		}
+	}, [shownArchived, programId]);
+
 	return (
 		<>
 			<SafeAreaView className="flex-1 bg-background" edges={["bottom"]}>
@@ -582,6 +592,7 @@ export default function ProgramPage() {
 						{/* Programs: the one shown is edited; the active one is suggested first for a session */}
 						<Text className="text-sm text-muted mb-3">Programmes</Text>
 						<ScrollView
+							ref={programChipsRef}
 							horizontal
 							showsHorizontalScrollIndicator={false}
 							className="mb-4"
