@@ -150,6 +150,10 @@ export function Screen(props: {
 	const scroll = props.scroll ?? true;
 	const edges = props.edges ?? ["bottom"];
 	const keyboard = props.keyboard || props.form !== undefined;
+	// On iOS a scroll view without a footer leaves room for the keyboard itself and brings the
+	// focused field above it, which a smaller frame does not do; a footer needs the frame to shrink.
+	const scrollAvoidsKeyboard =
+		keyboard && scroll && !props.footer && Platform.OS === "ios";
 	const column = props.width === "full" ? "w-full" : SCREEN_CONTENT;
 	const replaced = stateContent(props.state);
 
@@ -169,6 +173,7 @@ export function Screen(props: {
 						: cn("p-4", column, props.contentContainerClassName)
 				}
 				contentInsetAdjustmentBehavior="automatic"
+				automaticallyAdjustKeyboardInsets={scrollAvoidsKeyboard}
 				keyboardShouldPersistTaps="handled"
 				keyboardDismissMode="on-drag"
 				refreshControl={props.refreshControl}
@@ -227,6 +232,7 @@ export function Screen(props: {
 			<KeyboardAvoidingView
 				className="flex-1"
 				behavior={Platform.OS === "ios" ? "padding" : undefined}
+				enabled={!scrollAvoidsKeyboard}
 				keyboardVerticalOffset={windowTop ?? headerHeight}
 			>
 				{content}
