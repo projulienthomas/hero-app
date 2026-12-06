@@ -18,6 +18,7 @@ import { clearAllDrafts } from "@/lib/session/draft-storage";
 import { clearSnoozes } from "@/lib/pathway/snooze-storage";
 import { cancelReminders } from "@/lib/reminders/schedule";
 import { clearReminderSettings } from "@/lib/reminders/storage";
+import { clearTimer } from "@/lib/timer/storage";
 import { scheduleRestNotification } from "@/lib/session/rest-notification";
 
 import * as AppleAuthentication from "expo-apple-authentication";
@@ -33,7 +34,10 @@ WebBrowser.maybeCompleteAuthSession();
 type AuthState = {
 	session: Session | null;
 	authenticated: boolean;
+	// True during the initial load and during every auth operation
 	isLoading: boolean;
+	// True once the initial session is known (stored session or first auth event); never false again
+	isReady: boolean;
 	signUp: (
 		email: string,
 		password: string,
@@ -51,6 +55,7 @@ export const AuthContext = createContext<AuthState>({
 	session: null,
 	authenticated: false,
 	isLoading: true,
+	isReady: false,
 	signUp: async () => ({ error: null }),
 	signIn: async () => ({ error: null }),
 	signInWithGoogle: async () => ({ error: null }),
@@ -64,6 +69,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
 	const [session, setSession] = useState<Session | null>(null);
 	const [authenticated, setAuthenticated] = useState(false);
 	const [isLoading, setIsLoading] = useState(true);
+	const [isReady, setIsReady] = useState(false);
 
 	const oauthRedirectUrl = makeRedirectUri({
 		scheme: "hero-app",
@@ -268,6 +274,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
 			setSession(stored);
 			setAuthenticated(true);
 			setIsLoading(false);
+			setIsReady(true);
 		});
 
 		const {
@@ -310,11 +317,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
 				clearReminderSettings().catch((error) =>
 					console.warn("Reminder settings:", error),
 				);
+				clearTimer().catch((error) => console.warn("Timer:", error));
 				setSession(null);
 				setAuthenticated(false);
 			}
 
 			setIsLoading(false);
+			setIsReady(true);
 		});
 
 		return () => {
@@ -323,24 +332,25 @@ export function AuthProvider({ children }: PropsWithChildren) {
 	}, []);
 
 	useEffect(() => {
-		// isLoading turns false once Supabase reported the initial session
-		if (!isLoading) {
+		// The root layout renders nothing until the initial session is known: keep the splash up until then
+		if (isReady) {
 			SplashScreen.hideAsync();
 		}
-	}, [isLoading]);
+	}, [isReady]);
 
 	const authContextValue = useMemo(
 		() => ({
 			session,
 			authenticated,
 			isLoading,
+			isReady,
 			signUp,
 			signIn,
 			signInWithGoogle,
 			signInWithApple,
 			signOut,
 		}),
-		[session, authenticated, isLoading],
+		[session, authenticated, isLoading, isReady],
 	);
 
 	return (

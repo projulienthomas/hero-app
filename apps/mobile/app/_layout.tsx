@@ -2,10 +2,9 @@ import "react-native-reanimated";
 import "../global.css";
 
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
-import { Stack, ThemeProvider, useRouter, useSegments } from "expo-router";
+import { Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { HeroUINativeProvider } from "heroui-native";
-import { useEffect } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
@@ -46,24 +45,7 @@ export default function AppLayout() {
 					>
 						<AuthProvider>
 							<View className="flex-1 bg-background">
-								<Stack
-									screenOptions={{ headerShown: false, gestureEnabled: false }}
-								>
-									<Stack.Screen name="(protected)" />
-									<Stack.Screen name="welcome" />
-									<Stack.Screen
-										name="sign-up"
-										options={{
-											...authModalOptions,
-											headerTitle: "Inscription",
-										}}
-									/>
-									<Stack.Screen
-										name="sign-in"
-										options={{ ...authModalOptions, headerTitle: "Connexion" }}
-									/>
-								</Stack>
-								<AuthRedirector />
+								<RootStack />
 								<AuthLoadingOverlay />
 							</View>
 						</AuthProvider>
@@ -71,6 +53,38 @@ export default function AppLayout() {
 				</HeroUINativeProvider>
 			</ThemeProvider>
 		</GestureHandlerRootView>
+	);
+}
+
+// The only access rule of the app: signed in, the protected group; signed out, welcome and the
+// auth modals. Rendering nothing until the initial session is known keeps the splash screen up, so
+// a cold start (or a deep link) lands on the right screen without passing through the other one.
+function RootStack() {
+	const { isReady, session } = useAuth();
+
+	if (!isReady) {
+		return null;
+	}
+
+	return (
+		<Stack screenOptions={{ headerShown: false, gestureEnabled: false }}>
+			<Stack.Protected guard={!!session}>
+				<Stack.Screen name="(protected)" />
+			</Stack.Protected>
+			<Stack.Protected guard={!session}>
+				<Stack.Screen name="welcome" />
+				<Stack.Screen
+					name="sign-up"
+					options={{ ...authModalOptions, headerTitle: "Inscription" }}
+				/>
+				<Stack.Screen
+					name="sign-in"
+					options={{ ...authModalOptions, headerTitle: "Connexion" }}
+				/>
+			</Stack.Protected>
+			{/* OAuth callback (hero-app://auth): reached signed in or signed out */}
+			<Stack.Screen name="auth" />
+		</Stack>
 	);
 }
 
@@ -86,29 +100,4 @@ function AuthLoadingOverlay() {
 			<ActivityIndicator size="large" />
 		</View>
 	);
-}
-
-function AuthRedirector() {
-	const { isLoading, session } = useAuth();
-	const router = useRouter();
-	const segments = useSegments();
-
-	useEffect(() => {
-		if (isLoading) {
-			return;
-		}
-
-		const inProtectedGroup = segments[0] === "(protected)";
-
-		if (session && !inProtectedGroup) {
-			router.replace("/(protected)/(tabs)");
-			return;
-		}
-
-		if (!session && inProtectedGroup) {
-			router.replace("/welcome");
-		}
-	}, [isLoading, session, segments, router]);
-
-	return null;
 }
