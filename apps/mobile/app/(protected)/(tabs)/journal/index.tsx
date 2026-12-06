@@ -59,7 +59,8 @@ function dayTitle(day: string, today: string) {
 
 // The journal (ADR-0003): the indicators the user defined, noted day by day. Each value is saved as
 // soon as it is entered. Weekly indicators are noted once for the week shown, on its Monday. The
-// day-by-day view opens it on a day with a `day` parameter ('yyyy-MM-dd').
+// day-by-day view opens it on a day with a `day` parameter ('yyyy-MM-dd'). No safe area edge: the
+// native tab bar leaves room for itself at the bottom.
 export default function Journal() {
 	const router = useRouter();
 	const params = useLocalSearchParams<{ day?: string }>();
@@ -181,6 +182,7 @@ export default function Journal() {
 	if (!indicatorsQuery.data) {
 		return (
 			<Screen
+				edges={[]}
 				refreshControl={
 					<RefreshControl refreshing={refreshing} onRefresh={refresh} />
 				}
@@ -199,6 +201,7 @@ export default function Journal() {
 		const hasArchived = indicatorsQuery.data.length > 0;
 		return (
 			<Screen
+				edges={[]}
 				contentContainerClassName="flex-grow justify-center gap-6 p-6"
 				refreshControl={
 					<RefreshControl refreshing={refreshing} onRefresh={refresh} />
@@ -244,6 +247,7 @@ export default function Journal() {
 
 	return (
 		<Screen
+			edges={[]}
 			keyboard
 			contentContainerClassName="gap-6"
 			refreshControl={

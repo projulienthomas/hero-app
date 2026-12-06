@@ -4,17 +4,13 @@ import { fr } from "date-fns/locale/fr";
 import { useNavigation, useRouter } from "expo-router";
 import { Flame, Gauge, Trophy } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import {
-	AppState,
-	Pressable,
-	RefreshControl,
-	ScrollView,
-	View,
-} from "react-native";
+import { AppState, Pressable, RefreshControl, View } from "react-native";
 
 import { DayStrip } from "@/components/day-strip";
 import { PathwaySummary, ProposalBanner } from "@/components/pathway-summary";
 import { ProgressRing } from "@/components/progress-ring";
+import { Screen } from "@/components/screen";
+import { TimerHomeEntry } from "@/components/timer-home-entry";
 import { TodayCard } from "@/components/today-card";
 import { Text } from "@/components/ui/text";
 import { WeeklyBars } from "@/components/weekly-bars";
@@ -248,6 +244,9 @@ export default function Home() {
 		pathwaysQuery.refetch();
 	};
 
+	// The tab's stack passes the tab's focus on to this screen: coming back to the tab, or back from a
+	// screen pushed over the tabs, both refresh it. (useFocusEffect listens to the same event, but needs
+	// a memoised callback.)
 	useEffect(
 		() => navigation.addListener("focus", () => setNow(new Date())),
 		[navigation],
@@ -269,10 +268,10 @@ export default function Home() {
 	}, [wakeAt]);
 
 	return (
-		<ScrollView
-			className="flex-1 bg-background"
-			contentContainerClassName="gap-6 p-4 pb-16"
-			showsVerticalScrollIndicator={false}
+		// The native tab bar leaves room for itself at the bottom
+		<Screen
+			edges={[]}
+			contentContainerClassName="gap-6"
 			refreshControl={
 				<RefreshControl
 					refreshing={refreshing}
@@ -323,6 +322,8 @@ export default function Home() {
 			{!isLoading && !error && pathwaysQuery.data && (
 				<PathwaySummary main={followed[0] ?? null} tracks={followed.slice(1)} />
 			)}
+
+			<TimerHomeEntry />
 
 			<View className="gap-3">
 				<Text className="text-xl font-bold">Progression</Text>
@@ -400,6 +401,6 @@ export default function Home() {
 					</View>
 				</View>
 			</View>
-		</ScrollView>
+		</Screen>
 	);
 }

@@ -1,5 +1,6 @@
 import { LegendList } from "@legendapp/list";
-import { useRouter } from "expo-router";
+import { Stack, useRouter } from "expo-router";
+import { MessageSquareText } from "lucide-react-native";
 import React, { useState } from "react";
 import {
 	ActivityIndicator,
@@ -8,21 +9,26 @@ import {
 	View,
 } from "react-native";
 
-import NewSessionButton from "@/components/new-session-button";
+import {
+	NewSessionHeaderButton,
+	NewSessionSheet,
+} from "@/components/new-session-button";
+import { Screen } from "@/components/screen";
 import { Text } from "@/components/ui/text";
 import { TypeSessionBadge } from "@/components/ui/type-session-badge";
+import { errorMessage } from "@/lib/errors";
 import { useSessionsPages } from "@/lib/queries/sessions";
 import { useThemeColors } from "@/lib/theme";
-import { MessageSquareText } from "lucide-react-native";
 
-export default function List() {
+// The sessions, newest first, loaded page by page. "+" in the header starts a new one.
+export default function Sessions() {
 	const themeColors = useThemeColors();
 	const router = useRouter();
 	const sessionsPages = useSessionsPages();
 	const [refreshing, setRefreshing] = useState(false);
+	const [isSheetOpen, setIsSheetOpen] = useState(false);
 
 	const sessions = sessionsPages.data?.pages.flat() ?? [];
-	const isLoading = sessionsPages.isLoading;
 	const isLoadingMore = sessionsPages.isFetchingNextPage;
 
 	const onRefresh = async () => {
@@ -42,15 +48,35 @@ export default function List() {
 	};
 
 	return (
-		<View className="flex-1 items-center justify-center bg-background p-4 w-full gap-y-4">
-			{isLoading && sessions.length === 0 ? (
-				<ActivityIndicator size="large" color={themeColors.primary} />
-			) : (
+		<>
+			<Stack.Screen
+				options={{
+					headerRight: () => (
+						<NewSessionHeaderButton onPress={() => setIsSheetOpen(true)} />
+					),
+				}}
+			/>
+			{/* The list scrolls by itself; the native tab bar leaves room for itself at the bottom */}
+			<Screen
+				scroll={false}
+				edges={[]}
+				contentContainerClassName="px-4"
+				state={{
+					isLoading: sessionsPages.isLoading,
+					error:
+						!sessionsPages.data &&
+						errorMessage(
+							sessionsPages.error,
+							"Impossible de charger les séances.",
+						),
+					onRetry: () => sessionsPages.refetch(),
+				}}
+			>
 				<LegendList
-					style={{ width: "100%" }}
 					data={sessions}
 					keyExtractor={(item) => item.id}
 					estimatedItemSize={60}
+					contentInsetAdjustmentBehavior="automatic"
 					onEndReached={loadMore}
 					onEndReachedThreshold={0.5}
 					refreshControl={
@@ -87,18 +113,9 @@ export default function List() {
 						</TouchableOpacity>
 					)}
 					ListEmptyComponent={
-						sessionsPages.error ? (
-							<Text
-								onPress={() => sessionsPages.refetch()}
-								className="text-center text-foreground py-6"
-							>
-								Impossible de charger les séances. Toucher pour réessayer.
-							</Text>
-						) : !isLoading ? (
-							<Text className="text-center text-foreground py-6">
-								Aucune séance pour le moment.
-							</Text>
-						) : null
+						<Text className="text-center text-foreground py-6">
+							Aucune séance pour le moment.
+						</Text>
 					}
 					ListFooterComponent={
 						isLoadingMore ? (
@@ -108,8 +125,11 @@ export default function List() {
 						) : null
 					}
 				/>
-			)}
-			<NewSessionButton />
-		</View>
+			</Screen>
+			<NewSessionSheet
+				isOpen={isSheetOpen}
+				onClose={() => setIsSheetOpen(false)}
+			/>
+		</>
 	);
 }
