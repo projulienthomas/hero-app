@@ -240,6 +240,26 @@ export function pinnedIndicators<T extends Indicator>(indicators: T[]): T[] {
 		.slice(0, MAX_PINNED);
 }
 
+/**
+ * The changes that archive an indicator or bring it back. An archived indicator leaves the home
+ * screen, so it is unpinned; one brought back stays pinned only while the home screen has room, so
+ * restoring never makes a third pinned indicator that the home screen would silently leave out.
+ */
+export function archiveChanges(
+	indicator: Pick<Indicator, "pinned">,
+	archived: boolean,
+	/** Other indicators shown on the home screen (`pinnedIndicators` without this one) */
+	pinnedOthers: number,
+): { archived_at: string | null; pinned: boolean } {
+	if (archived) {
+		return { archived_at: new Date().toISOString(), pinned: false };
+	}
+	return {
+		archived_at: null,
+		pinned: indicator.pinned && pinnedOthers < MAX_PINNED,
+	};
+}
+
 export function byPosition(
 	a: Pick<Indicator, "position" | "name">,
 	b: Pick<Indicator, "position" | "name">,

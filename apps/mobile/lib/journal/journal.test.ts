@@ -31,6 +31,7 @@ import {
 } from "./export.ts";
 import {
 	activeIndicators,
+	archiveChanges,
 	draftFromIndicator,
 	emptyDraft,
 	groupIndicators,
@@ -446,6 +447,22 @@ test("two indicators at most are pinned, in their order, archived ones left out"
 		["amount", "mood"],
 	);
 	assert.equal(MAX_PINNED, 2);
+});
+
+test("archiving unpins an indicator, bringing it back pins it again only while there is room", () => {
+	const archived = archiveChanges({ pinned: true }, true, 0);
+	assert.equal(archived.pinned, false);
+	assert.notEqual(archived.archived_at, null);
+	assert.deepEqual(archiveChanges({ pinned: true }, false, 1), {
+		archived_at: null,
+		pinned: true,
+	});
+	// The home screen already shows two: a third would be left out without a word
+	assert.deepEqual(archiveChanges({ pinned: true }, false, MAX_PINNED), {
+		archived_at: null,
+		pinned: false,
+	});
+	assert.equal(archiveChanges({ pinned: false }, false, 0).pinned, false);
 });
 
 test("groups stand where their first indicator is, archived ones are left out", () => {
