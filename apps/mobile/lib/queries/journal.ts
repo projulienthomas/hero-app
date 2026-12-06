@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	keepPreviousData,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 
 import { supabase } from "@/config/supabase";
 import type { IndicatorValues } from "@/lib/journal/indicators";
@@ -29,6 +34,8 @@ export function useIndicators() {
 export function useIndicatorEntries(from: string | null, to: string) {
 	return useQuery({
 		queryKey: queryKeys.indicatorEntriesRange(from, to),
+		// Another week or month keeps the previous one on screen until it arrives
+		placeholderData: keepPreviousData,
 		queryFn: (): Promise<IndicatorEntry[]> =>
 			fetchAllPages((first, last) => {
 				const query = supabase
