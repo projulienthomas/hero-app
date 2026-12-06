@@ -1,8 +1,5 @@
-import {
-	BottomSheet,
-	BottomSheetScrollView,
-} from "@expo/ui/community/bottom-sheet";
-import { Stack, useRouter } from "expo-router";
+import { MenuView, type MenuAction } from "@expo/ui/community/menu";
+import { useRouter } from "expo-router";
 import {
 	ChevronDown,
 	ChevronUp,
@@ -12,7 +9,7 @@ import {
 	SlidersHorizontal,
 	XIcon,
 } from "lucide-react-native";
-import React, { useRef, useState } from "react";
+import React, { useState } from "react";
 import {
 	ActivityIndicator,
 	Alert,
@@ -25,6 +22,7 @@ import { errorMessage } from "@/lib/errors";
 import { DayCadenceCard } from "@/components/day-cadence-card";
 import { MovementPicker } from "@/components/movement-picker";
 import { SafeAreaView } from "@/components/safe-area-view";
+import { Sheet } from "@/components/sheet";
 import { Button, Input } from "heroui-native";
 import { Text } from "@/components/ui/text";
 import { activeProgramFirst } from "@/lib/program/rotation";
@@ -49,8 +47,7 @@ import {
 	type ProgramDay,
 	type ProgramListItem,
 } from "@/lib/queries/types";
-import { sheetBackgroundStyle, useThemeColors } from "@/lib/theme";
-import { useColorScheme } from "@/lib/useColorScheme";
+import { useThemeColors } from "@/lib/theme";
 
 // Fixed height: the picker can list more movements than fit on screen
 const PICKER_SNAP_POINTS = ["90%"];
@@ -68,11 +65,7 @@ interface ExerciseProgram {
 }
 
 export default function ProgramPage() {
-	const { colorScheme } = useColorScheme();
 	const themeColors = useThemeColors();
-
-	// Bottom sheet ref
-	const bottomSheetRef = useRef<BottomSheet>(null);
 
 	// The user's programs, the active one first. The one shown here is edited without becoming active.
 	const profileQuery = useProfile();
@@ -107,6 +100,7 @@ export default function ProgramPage() {
 	// Local draft, edited until saved
 	const [exercises, setExercises] = useState<ExerciseProgram[]>([]);
 	const [targetExercise, setTargetExercise] = useState<number | null>(null);
+	const [isPickerOpen, setIsPickerOpen] = useState(false);
 	// Day being named: a new one (id null) or an existing one
 	const [dayName, setDayName] = useState<{
 		id: string | null;
@@ -272,36 +266,40 @@ export default function ProgramPage() {
 		);
 	};
 
-	// Tapping the program shown opens its actions
-	const openProgramMenu = (target: ProgramListItem) => {
+	// Tapping the program shown opens its menu
+	const programMenuActions = (target: ProgramListItem): MenuAction[] => [
+		{ id: "rename", title: "Renommer", image: "pencil" },
+		...(target.id !== activeProgramId
+			? [
+					{
+						id: "activate",
+						title: "Définir comme programme actif",
+						image: "checkmark.circle" as const,
+					},
+				]
+			: []),
+		...(programs.length > 1
+			? [
+					{
+						id: "delete",
+						title: "Supprimer",
+						image: "trash" as const,
+						attributes: { destructive: true },
+					},
+				]
+			: []),
+	];
+
+	const onProgramMenuAction = (target: ProgramListItem, action: string) => {
 		if (blockedByDraft()) return;
-		Alert.alert(target.name, undefined, [
-			{
-				text: "Renommer",
-				onPress: () => {
-					setDayName(null);
-					setProgramName({ id: target.id, value: target.name });
-				},
-			},
-			...(target.id !== activeProgramId
-				? [
-						{
-							text: "Définir comme programme actif",
-							onPress: () => activateProgram(target),
-						},
-					]
-				: []),
-			...(programs.length > 1
-				? [
-						{
-							text: "Supprimer",
-							style: "destructive" as const,
-							onPress: () => confirmDeleteProgram(target),
-						},
-					]
-				: []),
-			{ text: "Annuler", style: "cancel" },
-		]);
+		if (action === "rename") {
+			setDayName(null);
+			setProgramName({ id: target.id, value: target.name });
+		} else if (action === "activate") {
+			activateProgram(target);
+		} else if (action === "delete") {
+			confirmDeleteProgram(target);
+		}
 	};
 
 	const moveDay = (dayId: string, offset: -1 | 1) => {
@@ -346,35 +344,54 @@ export default function ProgramPage() {
 		return true;
 	};
 
-	// Tapping the selected day opens its actions
-	const openDayMenu = (target: ProgramDay) => {
-		if (blockedByDraft()) return;
+	// Tapping the selected day opens its menu
+	const dayMenuActions = (target: ProgramDay): MenuAction[] => {
 		const index = days.findIndex((d) => d.id === target.id);
-		Alert.alert(target.name, undefined, [
-			{
-				text: "Renommer",
-				onPress: () => {
-					setProgramName(null);
-					setDayName({ id: target.id, value: target.name });
-				},
-			},
+		return [
+			{ id: "rename", title: "Renommer", image: "pencil" },
 			...(index > 0
-				? [{ text: "Déplacer avant", onPress: () => moveDay(target.id, -1) }]
+				? [
+						{
+							id: "move-before",
+							title: "Déplacer avant",
+							image: "arrow.left" as const,
+						},
+					]
 				: []),
 			...(index < days.length - 1
-				? [{ text: "Déplacer après", onPress: () => moveDay(target.id, 1) }]
+				? [
+						{
+							id: "move-after",
+							title: "Déplacer après",
+							image: "arrow.right" as const,
+						},
+					]
 				: []),
 			...(days.length > 1
 				? [
 						{
-							text: "Supprimer",
-							style: "destructive" as const,
-							onPress: () => confirmDeleteDay(target),
+							id: "delete",
+							title: "Supprimer",
+							image: "trash" as const,
+							attributes: { destructive: true },
 						},
 					]
 				: []),
-			{ text: "Annuler", style: "cancel" },
-		]);
+		];
+	};
+
+	const onDayMenuAction = (target: ProgramDay, action: string) => {
+		if (blockedByDraft()) return;
+		if (action === "rename") {
+			setProgramName(null);
+			setDayName({ id: target.id, value: target.name });
+		} else if (action === "move-before") {
+			moveDay(target.id, -1);
+		} else if (action === "move-after") {
+			moveDay(target.id, 1);
+		} else if (action === "delete") {
+			confirmDeleteDay(target);
+		}
 	};
 
 	// The slot screen saves on its own and reloads the day: unsaved changes here would be lost
@@ -401,12 +418,12 @@ export default function ProgramPage() {
 
 	const openAddExercise = () => {
 		setTargetExercise(null);
-		bottomSheetRef.current?.snapToIndex(0);
+		setIsPickerOpen(true);
 	};
 
 	const openAddAlternative = (index: number) => {
 		setTargetExercise(index);
-		bottomSheetRef.current?.snapToIndex(0);
+		setIsPickerOpen(true);
 	};
 
 	const handleSelect = (exercise: MovementRef) => {
@@ -421,7 +438,7 @@ export default function ProgramPage() {
 			updated[targetExercise].alternatives.push(exercise);
 			setExercises(updated);
 		}
-		bottomSheetRef.current?.close();
+		setIsPickerOpen(false);
 	};
 
 	const moveExerciseUp = (index: number) => {
@@ -501,14 +518,6 @@ export default function ProgramPage() {
 
 	return (
 		<>
-			<Stack.Screen
-				options={{
-					title: "Programme",
-					headerShown: true,
-					headerBackTitle: "Back",
-					headerShadowVisible: true,
-				}}
-			/>
 			<SafeAreaView className="flex-1 bg-background" edges={["bottom"]}>
 				<ScrollView
 					className="flex-1 px-4 pt-4"
@@ -526,29 +535,8 @@ export default function ProgramPage() {
 							<View className="flex-row gap-2">
 								{programs.map((p) => {
 									const shown = p.id === programId;
-									return (
-										<TouchableOpacity
-											key={p.id}
-											onPress={() => {
-												if (shown) {
-													openProgramMenu(p);
-													return;
-												}
-												if (blockedByDraft()) return;
-												selectProgram(p.id);
-											}}
-											accessibilityState={{ selected: shown }}
-											accessibilityHint={
-												shown
-													? "Renommer, rendre actif ou supprimer ce programme"
-													: undefined
-											}
-											className={`flex-row items-center gap-1 px-4 py-2 rounded-lg border ${
-												shown
-													? "bg-foreground border-foreground"
-													: "border-border bg-default/30"
-											}`}
-										>
+									const chip = (
+										<>
 											<Text
 												className={
 													shown
@@ -572,6 +560,42 @@ export default function ProgramPage() {
 											{shown && (
 												<ChevronDown size={14} color={themeColors.background} />
 											)}
+										</>
+									);
+									// The program shown opens its menu (native, anchored on the chip)
+									if (shown) {
+										return (
+											<MenuView
+												key={p.id}
+												title={p.name}
+												actions={programMenuActions(p)}
+												onPressAction={(event) =>
+													onProgramMenuAction(p, event.nativeEvent.event)
+												}
+											>
+												<View
+													accessible
+													accessibilityRole="button"
+													accessibilityState={{ selected: true }}
+													accessibilityHint="Renommer, rendre actif ou supprimer ce programme"
+													className="flex-row items-center gap-1 px-4 py-2 rounded-lg border bg-foreground border-foreground"
+												>
+													{chip}
+												</View>
+											</MenuView>
+										);
+									}
+									return (
+										<TouchableOpacity
+											key={p.id}
+											onPress={() => {
+												if (blockedByDraft()) return;
+												selectProgram(p.id);
+											}}
+											accessibilityState={{ selected: false }}
+											className="flex-row items-center gap-1 px-4 py-2 rounded-lg border border-border bg-default/30"
+										>
+											{chip}
 										</TouchableOpacity>
 									);
 								})}
@@ -626,37 +650,40 @@ export default function ProgramPage() {
 							className="mb-4"
 						>
 							<View className="flex-row gap-2">
-								{days.map((d) => (
-									<TouchableOpacity
-										key={d.id}
-										onPress={() =>
-											day?.id === d.id ? openDayMenu(d) : setSelectedDayId(d.id)
-										}
-										accessibilityHint={
-											day?.id === d.id
-												? "Renommer, déplacer ou supprimer ce jour"
-												: undefined
-										}
-										className={`flex-row items-center gap-1 px-4 py-2 rounded-lg border ${
-											day?.id === d.id
-												? "bg-foreground border-foreground"
-												: "border-border bg-default/30"
-										}`}
-									>
-										<Text
-											className={
-												day?.id === d.id
-													? "text-background font-medium"
-													: "text-foreground"
+								{days.map((d) =>
+									// The selected day opens its menu (native, anchored on the chip)
+									day?.id === d.id ? (
+										<MenuView
+											key={d.id}
+											title={d.name}
+											actions={dayMenuActions(d)}
+											onPressAction={(event) =>
+												onDayMenuAction(d, event.nativeEvent.event)
 											}
 										>
-											{d.name}
-										</Text>
-										{day?.id === d.id && (
-											<ChevronDown size={14} color={themeColors.background} />
-										)}
-									</TouchableOpacity>
-								))}
+											<View
+												accessible
+												accessibilityRole="button"
+												accessibilityState={{ selected: true }}
+												accessibilityHint="Renommer, déplacer ou supprimer ce jour"
+												className="flex-row items-center gap-1 px-4 py-2 rounded-lg border bg-foreground border-foreground"
+											>
+												<Text className="text-background font-medium">
+													{d.name}
+												</Text>
+												<ChevronDown size={14} color={themeColors.background} />
+											</View>
+										</MenuView>
+									) : (
+										<TouchableOpacity
+											key={d.id}
+											onPress={() => setSelectedDayId(d.id)}
+											className="flex-row items-center gap-1 px-4 py-2 rounded-lg border border-border bg-default/30"
+										>
+											<Text className="text-foreground">{d.name}</Text>
+										</TouchableOpacity>
+									),
+								)}
 								<TouchableOpacity
 									onPress={() => {
 										if (blockedByDraft()) return;
@@ -760,7 +787,7 @@ export default function ProgramPage() {
 												onPress={() => openAddAlternative(index)}
 												className="p-2 rounded-lg bg-foreground/10"
 											>
-												<PlusCircle size={16} color="#0891b2" />
+												<PlusCircle size={16} color={themeColors.brand} />
 											</TouchableOpacity>
 											<TouchableOpacity
 												disabled={index === 0}
@@ -798,12 +825,9 @@ export default function ProgramPage() {
 											</TouchableOpacity>
 											<TouchableOpacity
 												onPress={() => removeExercise(index)}
-												className="p-2 rounded-lg bg-red-100 dark:bg-red-900/30"
+												className="p-2 rounded-lg bg-danger-soft"
 											>
-												<Minus
-													size={16}
-													color={colorScheme === "dark" ? "#fca5a5" : "#dc2626"}
-												/>
+												<Minus size={16} color={themeColors.destructive} />
 											</TouchableOpacity>
 										</View>
 									</View>
@@ -861,13 +885,11 @@ export default function ProgramPage() {
 														</TouchableOpacity>
 														<TouchableOpacity
 															onPress={() => removeAlternative(index, altIndex)}
-															className="p-1 rounded bg-red-100 dark:bg-red-900/30"
+															className="p-1 rounded bg-danger-soft"
 														>
 															<Minus
 																size={14}
-																color={
-																	colorScheme === "dark" ? "#fca5a5" : "#dc2626"
-																}
+																color={themeColors.destructive}
 															/>
 														</TouchableOpacity>
 													</View>
@@ -901,58 +923,43 @@ export default function ProgramPage() {
 				</View>
 
 				{/* Exercise Picker BottomSheet */}
-				<BottomSheet
-					ref={bottomSheetRef}
-					index={-1}
+				<Sheet
+					isOpen={isPickerOpen}
+					onClose={() => setIsPickerOpen(false)}
 					snapPoints={PICKER_SNAP_POINTS}
-					enableDynamicSizing={false}
-					enablePanDownToClose={true}
-					backgroundStyle={sheetBackgroundStyle(themeColors)}
-					handleIndicatorStyle={{
-						backgroundColor: themeColors.mutedForeground,
-					}}
+					title={
+						targetExercise === null
+							? "Choisir un exercice"
+							: "Choisir une alternative"
+					}
 				>
-					<BottomSheetScrollView
-						keyboardShouldPersistTaps="handled"
-						contentContainerStyle={{
-							padding: 24,
-							paddingBottom: 24,
-							flexGrow: 1,
-						}}
+					{isLoadingTypes ? (
+						<View className="items-center py-8">
+							<ActivityIndicator size="large" />
+							<Text className="text-muted mt-2">Chargement…</Text>
+						</View>
+					) : availableExercises.length === 0 ? (
+						<View className="bg-default/30 rounded-lg p-6 items-center">
+							<Text className="text-muted text-center">
+								Aucun exercice. Crée-en un dans « Mes exercices ».
+							</Text>
+						</View>
+					) : (
+						<MovementPicker
+							movements={availableExercises}
+							selectedId={null}
+							onPick={handleSelect}
+						/>
+					)}
+					<Button
+						onPress={() => setIsPickerOpen(false)}
+						variant="outline"
+						className="mt-4"
 					>
-						<Text className="text-xl font-bold mb-4">
-							{targetExercise === null
-								? "Choisir un exercice"
-								: "Choisir une alternative"}
-						</Text>
-						{isLoadingTypes ? (
-							<View className="items-center py-8">
-								<ActivityIndicator size="large" />
-								<Text className="text-muted mt-2">Chargement…</Text>
-							</View>
-						) : availableExercises.length === 0 ? (
-							<View className="bg-default/30 rounded-lg p-6 items-center">
-								<Text className="text-muted text-center">
-									Aucun exercice. Crée-en un dans « Mes exercices ».
-								</Text>
-							</View>
-						) : (
-							<MovementPicker
-								movements={availableExercises}
-								selectedId={null}
-								onPick={handleSelect}
-							/>
-						)}
-						<Button
-							onPress={() => bottomSheetRef.current?.close()}
-							variant="outline"
-							className="mt-4"
-						>
-							<XIcon size={16} color={themeColors.mutedForeground} />
-							<Button.Label>Fermer</Button.Label>
-						</Button>
-					</BottomSheetScrollView>
-				</BottomSheet>
+						<XIcon size={16} color={themeColors.mutedForeground} />
+						<Button.Label>Fermer</Button.Label>
+					</Button>
+				</Sheet>
 			</SafeAreaView>
 		</>
 	);
