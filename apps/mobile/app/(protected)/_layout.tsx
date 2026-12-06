@@ -11,10 +11,11 @@ export const unstable_settings = {
 // One presentation rule: consulting is a push; creating or editing is a modal with « Annuler » and
 // « Enregistrer » in its header and the unsaved changes guard (components/form-header.tsx,
 // form-guard.ts); choosing is a sheet; destroying is an alert. The program stays a push: it is a
-// workshop of days and exercises that opens its own modals.
+// workshop of days and exercises that opens its own modals. Route names follow it: `x/[id]` consults,
+// `x-edit/[id]` creates or edits.
 const EDIT_MODAL = { presentation: "modal" } as const;
 
-// `exercise/[id]?edit=1`: the edit form of a logged exercise
+// `logged-exercise/[id]?edit=1`: the edit form of a logged exercise
 function isEditParam(params: object | undefined) {
 	return (params as { edit?: string } | undefined)?.edit === "1";
 }
@@ -47,19 +48,19 @@ export default function ProtectedLayout() {
 				{/* A logged exercise is consulted (push); « Modifier » opens the same screen again with
 				    `edit=1`, as a modal */}
 				<Stack.Screen
-					name="exercise/[id]"
+					name="logged-exercise/[id]"
 					options={({ route }) => ({
 						headerTitle: "Exercice",
 						presentation: isEditParam(route.params) ? "modal" : "card",
 					})}
 				/>
 				<Stack.Screen
-					name="exercise-type/[id]"
+					name="movement-edit/[id]"
 					options={{ ...EDIT_MODAL, headerTitle: "Exercice" }}
 				/>
 				{/* Logged in the middle of a session: a swipe down never closes it, only « Annuler » */}
 				<Stack.Screen
-					name="do-exercise"
+					name="logged-exercise/new"
 					options={{
 						...EDIT_MODAL,
 						gestureEnabled: false,
@@ -71,7 +72,7 @@ export default function ProtectedLayout() {
 					options={{ headerTitle: "Exercice" }}
 				/>
 				<Stack.Screen
-					name="slot/[id]"
+					name="slot-edit/[id]"
 					options={{ ...EDIT_MODAL, headerTitle: "Réglages" }}
 				/>
 				<Stack.Screen
@@ -79,13 +80,13 @@ export default function ProtectedLayout() {
 					options={{ headerTitle: "Séance guidée" }}
 				/>
 				<Stack.Screen
-					name="exercise-types"
+					name="movements"
 					options={{ headerTitle: "Mes exercices type" }}
 				/>
 				<Stack.Screen name="stats" options={{ headerTitle: "Statistiques" }} />
 				<Stack.Screen name="program" options={{ headerTitle: "Programme" }} />
 				<Stack.Screen
-					name="informations"
+					name="profile"
 					options={{ ...EDIT_MODAL, headerTitle: "Modifier mon profil" }}
 				/>
 				<Stack.Screen name="timer" options={{ headerTitle: "Minuteur" }} />
@@ -94,7 +95,7 @@ export default function ProtectedLayout() {
 					options={{ headerTitle: "Indicateurs" }}
 				/>
 				<Stack.Screen
-					name="indicator/[id]"
+					name="indicator-edit/[id]"
 					options={{ ...EDIT_MODAL, headerTitle: "Indicateur" }}
 				/>
 				<Stack.Screen name="days" options={{ headerTitle: "Jour par jour" }} />
@@ -139,7 +140,7 @@ export default function ProtectedLayout() {
 						sheetGrabberVisible: true,
 					}}
 				/>
-				<Stack.Screen name="trophy" options={{ headerTitle: "Trophées" }} />
+				<Stack.Screen name="trophies" options={{ headerTitle: "Trophées" }} />
 			</Stack>
 			<TimerPill />
 		</>

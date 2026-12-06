@@ -109,7 +109,7 @@ export default function Indicators() {
 				onRetry: () => indicatorsQuery.refetch(),
 			}}
 		>
-			<Button onPress={() => router.push("/indicator/new")}>
+			<Button onPress={() => router.push("/indicator-edit/new")}>
 				<PlusCircle size={18} color={themeColors.accentForeground} />
 				<Button.Label>Ajouter un indicateur</Button.Label>
 			</Button>
@@ -125,7 +125,7 @@ export default function Indicators() {
 								isSelected={false}
 								onPress={() =>
 									router.push({
-										pathname: "/indicator/[id]",
+										pathname: "/indicator-edit/[id]",
 										params: { id: "new", template: template.name },
 									})
 								}
@@ -151,7 +151,7 @@ export default function Indicators() {
 						>
 							<Pressable
 								className="flex-1"
-								onPress={() => router.push(`/indicator/${indicator.id}`)}
+								onPress={() => router.push(`/indicator-edit/${indicator.id}`)}
 								accessibilityRole="button"
 								accessibilityLabel={`Modifier ${indicator.name}`}
 							>
@@ -218,7 +218,7 @@ export default function Indicators() {
 						>
 							<Pressable
 								className="flex-1"
-								onPress={() => router.push(`/indicator/${indicator.id}`)}
+								onPress={() => router.push(`/indicator-edit/${indicator.id}`)}
 								accessibilityRole="button"
 								accessibilityLabel={`Modifier ${indicator.name}`}
 							>

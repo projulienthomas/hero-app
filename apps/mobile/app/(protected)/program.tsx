@@ -63,7 +63,7 @@ interface ExerciseProgram {
 	slotId?: string;
 	/** "3 × 4-6 / 6-8 / 8-10", for existing slots */
 	summary?: string;
-	exerciseType: MovementRef;
+	movement: MovementRef;
 	alternatives: MovementRef[];
 	order: number;
 }
@@ -95,7 +95,7 @@ export default function ProgramPage() {
 	const days = programQuery.data?.program_days ?? [];
 	const [selectedDayId, setSelectedDayId] = useState<string | null>(null);
 	const day = days.find((d) => d.id === selectedDayId) ?? days[0] ?? null;
-	const exerciseTypesQuery = useMovements();
+	const movementsQuery = useMovements();
 	const saveProgramMutation = useSaveProgramDay();
 	const createDay = useCreateProgramDay();
 	const renameDay = useRenameProgramDay();
@@ -123,10 +123,10 @@ export default function ProgramPage() {
 	} | null>(null);
 	const programChipsRef = useRef<ScrollViewInstance>(null);
 
-	const availableExercises = exerciseTypesQuery.data ?? [];
+	const availableExercises = movementsQuery.data ?? [];
 	const isLoading =
 		profileQuery.isLoading || programsQuery.isLoading || programQuery.isLoading;
-	const isLoadingTypes = exerciseTypesQuery.isLoading;
+	const isLoadingTypes = movementsQuery.isLoading;
 	const isSaving = saveProgramMutation.isPending;
 	const router = useRouter();
 
@@ -154,7 +154,7 @@ export default function ProgramPage() {
 				return {
 					slotId: slot.id,
 					summary: parts.length > 0 ? parts.join(" · ") : undefined,
-					exerciseType: slot.movement,
+					movement: slot.movement,
 					alternatives: slot.alternatives.map(
 						(alternative) => alternative.movement,
 					),
@@ -492,7 +492,7 @@ export default function ProgramPage() {
 			);
 			return;
 		}
-		router.push(`/slot/${slotId}?programId=${programId}`);
+		router.push(`/slot-edit/${slotId}?programId=${programId}`);
 	};
 
 	const openAddExercise = () => {
@@ -510,7 +510,7 @@ export default function ProgramPage() {
 			const newOrder = exercises.length + 1;
 			setExercises([
 				...exercises,
-				{ exerciseType: exercise, order: newOrder, alternatives: [] },
+				{ movement: exercise, order: newOrder, alternatives: [] },
 			]);
 		} else {
 			const updated = [...exercises];
@@ -580,7 +580,7 @@ export default function ProgramPage() {
 				dayId: day.id,
 				slots: exercises.map((ex) => ({
 					id: ex.slotId,
-					movementId: ex.exerciseType.id,
+					movementId: ex.movement.id,
 					alternativeIds: ex.alternatives.map((alt) => alt.id),
 				})),
 			},
@@ -859,7 +859,7 @@ export default function ProgramPage() {
 								<View className="flex-row items-center justify-between">
 									<View className="flex-1">
 										<Text className="text-lg font-semibold text-foreground">
-											{exercise.order}. {exercise.exerciseType.name}
+											{exercise.order}. {exercise.movement.name}
 										</Text>
 										<Text className="text-sm text-muted">
 											{exercise.summary ?? "3 × 8-12 (par défaut)"}
@@ -870,7 +870,7 @@ export default function ProgramPage() {
 											<TouchableOpacity
 												onPress={() => openSlotSettings(exercise.slotId!)}
 												accessibilityRole="button"
-												accessibilityLabel={`Régler ${exercise.exerciseType.name}`}
+												accessibilityLabel={`Régler ${exercise.movement.name}`}
 												className="p-2 rounded-lg bg-default/50"
 											>
 												<SlidersHorizontal

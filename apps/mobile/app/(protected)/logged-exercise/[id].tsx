@@ -76,7 +76,7 @@ function MovementNotes(props: { notes: string }) {
 	);
 }
 
-// The edit form of a logged exercise (`exercise/[id]?edit=1`, a modal): its movement, its working
+// The edit form of a logged exercise (`logged-exercise/[id]?edit=1`, a modal): its movement, its working
 // sets and its note. Warm-ups, finishers, sides and targets are kept as they were.
 function ExerciseForm(props: {
 	exercise: LoggedExerciseWithSession;
@@ -272,7 +272,7 @@ function ExerciseForm(props: {
 
 // A logged exercise of a session: consulted here (a push), edited in a modal (`edit=1`) opened by
 // « Modifier » in the header
-export default function ExerciseDetail() {
+export default function LoggedExerciseDetail() {
 	const params = useLocalSearchParams<{ id: string; edit?: string }>();
 	const router = useRouter();
 	const themeColors = useThemeColors();
@@ -362,7 +362,7 @@ export default function ExerciseDetail() {
 			<EditHeader
 				onEdit={() =>
 					router.push({
-						pathname: "/exercise/[id]",
+						pathname: "/logged-exercise/[id]",
 						params: { id: exercise.id, edit: "1" },
 					})
 				}

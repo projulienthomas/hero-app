@@ -37,24 +37,23 @@ const SNAP_POINTS = ["50%", "90%"];
 export default function Stats() {
 	const themeColors = useThemeColors();
 	const { width } = useWindowDimensions();
-	const exerciseTypesQuery = useMovements();
+	const movementsQuery = useMovements();
 	const [pickedTypeId, setPickedTypeId] = useState<string | null>(null);
 	const [isPickerOpen, setIsPickerOpen] = useState(false);
 
 	const lastLoggedQuery = useLastLoggedMovementId();
 
-	const allExerciseTypes = exerciseTypesQuery.data ?? [];
-	const isLoadingTypes =
-		exerciseTypesQuery.isLoading || lastLoggedQuery.isLoading;
+	const allMovements = movementsQuery.data ?? [];
+	const isLoadingTypes = movementsQuery.isLoading || lastLoggedQuery.isLoading;
 	// Default to the last movement logged, else the user's first movement by name (the library comes after)
-	const selectedExerciseType =
-		allExerciseTypes.find((type) => type.id === pickedTypeId) ??
-		allExerciseTypes.find((type) => type.id === lastLoggedQuery.data) ??
-		allExerciseTypes.find((type) => !isLibraryMovement(type)) ??
-		allExerciseTypes[0] ??
+	const selectedMovement =
+		allMovements.find((type) => type.id === pickedTypeId) ??
+		allMovements.find((type) => type.id === lastLoggedQuery.data) ??
+		allMovements.find((type) => !isLibraryMovement(type)) ??
+		allMovements[0] ??
 		null;
 
-	const historyQuery = useMovementHistory(selectedExerciseType?.id ?? null);
+	const historyQuery = useMovementHistory(selectedMovement?.id ?? null);
 	const isLoading = isLoadingTypes || historyQuery.isLoading;
 	// One entry per recorded exercise, sets as arrays ordered by set_order
 	const exercise = (historyQuery.data ?? [])
@@ -64,8 +63,8 @@ export default function Stats() {
 			weight: setsToArrays(item.logged_sets).weights,
 		}));
 
-	const onExerciseTypeChange = (exerciseType: Movement) => {
-		setPickedTypeId(exerciseType.id);
+	const onMovementChange = (movement: Movement) => {
+		setPickedTypeId(movement.id);
 	};
 
 	const formatXAxis = (tickFormat: string) => {
@@ -102,13 +101,13 @@ export default function Stats() {
 				width="full"
 				state={{
 					error:
-						!!exerciseTypesQuery.error &&
-						!exerciseTypesQuery.data &&
+						!!movementsQuery.error &&
+						!movementsQuery.data &&
 						errorMessage(
-							exerciseTypesQuery.error,
+							movementsQuery.error,
 							"Impossible de charger les exercices.",
 						),
-					onRetry: () => exerciseTypesQuery.refetch(),
+					onRetry: () => movementsQuery.refetch(),
 				}}
 			>
 				{/* Exercise Type Selection */}
@@ -117,7 +116,7 @@ export default function Stats() {
 						<View className="bg-default/30 rounded-lg p-4">
 							<ActivityIndicator size="small" />
 						</View>
-					) : allExerciseTypes.length === 0 ? (
+					) : allMovements.length === 0 ? (
 						<View className="bg-default/30 rounded-lg p-4">
 							<Text className="text-muted text-center">
 								Aucun exercice disponible.
@@ -129,8 +128,8 @@ export default function Stats() {
 							className="flex-row items-center w-full h-20 bg-default rounded-md justify-between p-4"
 						>
 							<Text className="text-foreground">
-								{selectedExerciseType
-									? selectedExerciseType.name
+								{selectedMovement
+									? selectedMovement.name
 									: "Sélectionne un exercice"}
 							</Text>
 							<AlignJustifyIcon
@@ -347,7 +346,7 @@ export default function Stats() {
 				openAt={1}
 				contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 100 }}
 			>
-				{allExerciseTypes.length === 0 ? (
+				{allMovements.length === 0 ? (
 					<View className="py-8 items-center">
 						<Text className="text-muted text-center">
 							Aucun exercice disponible
@@ -355,10 +354,10 @@ export default function Stats() {
 					</View>
 				) : (
 					<MovementPicker
-						movements={allExerciseTypes}
-						selectedId={selectedExerciseType?.id ?? null}
+						movements={allMovements}
+						selectedId={selectedMovement?.id ?? null}
 						onPick={(type) => {
-							onExerciseTypeChange(type);
+							onMovementChange(type);
 							setIsPickerOpen(false);
 						}}
 					/>

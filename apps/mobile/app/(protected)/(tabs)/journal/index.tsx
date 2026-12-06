@@ -216,7 +216,7 @@ export default function Journal() {
 						suis son évolution dans le temps.
 					</Text>
 				</View>
-				<Button onPress={() => router.push("/indicator/new")}>
+				<Button onPress={() => router.push("/indicator-edit/new")}>
 					<PlusCircle size={18} color={themeColors.accentForeground} />
 					<Button.Label>Ajouter un indicateur</Button.Label>
 				</Button>
@@ -232,7 +232,7 @@ export default function Journal() {
 								isSelected={false}
 								onPress={() =>
 									router.push({
-										pathname: "/indicator/[id]",
+										pathname: "/indicator-edit/[id]",
 										params: { id: "new", template: template.name },
 									})
 								}

@@ -324,7 +324,7 @@ export default function Days() {
 												pathname: "/journal",
 												params: { day: selected },
 											})
-										: router.push("/indicator/new")
+										: router.push("/indicator-edit/new")
 								}
 							>
 								<NotebookPen size={16} color={colors.foreground} />

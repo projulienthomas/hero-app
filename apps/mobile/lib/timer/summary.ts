@@ -120,8 +120,15 @@ export function pillShownForMs(
 	return end === null ? Infinity : end + DONE_VISIBLE_MS - now;
 }
 
-/** Screens that already show the countdown, or keep their bottom for their own actions */
-export const PILL_HIDDEN_ON = ["timer", "do-exercise", "guided-session"];
+/**
+ * Routes that already show the countdown, or keep their bottom for their own actions: their path from
+ * `app/(protected)`, groups left out
+ */
+export const PILL_HIDDEN_ON = [
+	"timer",
+	"logged-exercise/new",
+	"guided-session",
+];
 
 /**
  * Whether the pill shows on the route of these segments (`useSegments()`, from the root: groups such
@@ -131,9 +138,11 @@ export function pillPlacement(segments: readonly string[]): {
 	isVisible: boolean;
 	isAboveTabBar: boolean;
 } {
-	const screen = segments.find((segment) => !/^\(.*\)$/.test(segment));
+	const path = segments
+		.filter((segment) => !/^\(.*\)$/.test(segment))
+		.join("/");
 	return {
-		isVisible: screen === undefined || !PILL_HIDDEN_ON.includes(screen),
+		isVisible: !PILL_HIDDEN_ON.includes(path),
 		isAboveTabBar: segments.includes("(tabs)"),
 	};
 }

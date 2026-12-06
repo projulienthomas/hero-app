@@ -12,7 +12,7 @@ import type { Trophy } from "@/lib/queries/types";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
-export default function TrophyScreen() {
+export default function Trophies() {
 	const trophiesQuery = useTrophies();
 	const [selected, setSelected] = useState<Trophy | null>(null);
 	const themeColors = useThemeColors();

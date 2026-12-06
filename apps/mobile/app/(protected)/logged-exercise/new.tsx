@@ -89,7 +89,7 @@ type SetDraft = { reps: string; weight: string; done: boolean };
 
 // Logs an exercise of a session, as a modal that a swipe never closes: « Annuler » (with the question
 // once something is typed) or « Enregistrer », which goes back to the session
-export default function DoExercise() {
+export default function NewLoggedExercise() {
 	const router = useRouter();
 	const themeColors = useThemeColors();
 	const params = useLocalSearchParams<{

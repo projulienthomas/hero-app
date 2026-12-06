@@ -310,7 +310,7 @@ export function TodayCard(props: {
 
 				<Pressable
 					onPress={() =>
-						router.push(props.journal ? "/journal" : "/indicator/new")
+						router.push(props.journal ? "/journal" : "/indicator-edit/new")
 					}
 					accessibilityRole="button"
 					className="flex-row items-center gap-3 border-t border-border py-3 active:opacity-70"

@@ -59,7 +59,7 @@ const EMPTY_FORM: FormState = {
 
 // A movement: how a load is moved, independent of any program. Prescriptions (sets, reps, rest) live
 // in the program's slots.
-export default function MovementDetail() {
+export default function MovementEdit() {
 	const { id } = useLocalSearchParams<{ id: string }>();
 	const router = useRouter();
 	const { session } = useAuth();
@@ -168,7 +168,7 @@ export default function MovementDetail() {
 						deleteMovement.mutate(movement.id, {
 							// The movement is gone: back to the list, not to its sheet
 							onSuccess: () =>
-								guard.leave(() => router.dismissTo("/exercise-types")),
+								guard.leave(() => router.dismissTo("/movements")),
 							onError: (error) =>
 								Alert.alert(
 									"Erreur",
