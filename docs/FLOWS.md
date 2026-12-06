@@ -47,13 +47,13 @@ flowchart TD
 
 - **Home**: previous session (opens the Séances tab), trophy progress, shortcut to create an exercise type.
 - **Séances** tab: list of sessions, newest first.
-- **Settings** tab: Mes exercices (exercise library and editor), Stats, Trophées, Timer, Informations (profile), Programme (order and alternatives per session type, saved with `save_program`), feedback, theme, sign out.
+- **Settings** tab, a grouped list: Entraînement (Programme, Mes exercices, Parcours, Statistiques, Trophées, Minuteur), Journal (Indicateurs, Courbes, Rappels), Données (export and both imports), Compte (Profil, Apparence light / dark / auto, Feedback in a form sheet, Crédits, sign out last).
 
 ### Follow a pathway
 
 ```mermaid
 flowchart TD
-  settings["Settings: Parcours tile"] --> list["pathways<br/>main pathway · tracks · archived"]
+  settings["Settings: Parcours"] --> list["pathways<br/>main pathway · tracks · archived"]
   homeEmpty["Home: Suis un parcours en étapes"] --> create
   list --> create["pathway-edit/new<br/>name · note · baseline period · stages"]
   create --> stageEdit["stage-edit/[id]<br/>indicative length · program days · criteria · groups k of n · watch rules"]
@@ -82,7 +82,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  settings["Settings: Rappels tile"] --> screen["reminders<br/>Séances du jour · Journal du soir<br/>on / off · time"]
+  settings["Settings: Rappels"] --> screen["reminders<br/>Séances du jour · Journal du soir<br/>on / off · time"]
   screen -- "turn one on" --> permission{"System permission"}
   permission -- refused --> denied["Notifications désactivées<br/>Ouvrir les réglages"]
   permission -- given --> plan
@@ -103,6 +103,7 @@ flowchart TD
   settings[Settings] --> export["export<br/>JSON (everything) · CSV (journal)"]
   export --> share[Share sheet: Files, mail, another app]
   settings --> importJson["import<br/>Importer un parcours"]
+  pathwaysList["pathways: Importer un parcours"] --> importJson
   settings --> importCsv["import-journal<br/>Importer un journal"]
   importJson --> source{"File picker or pasted text"}
   importCsv --> source

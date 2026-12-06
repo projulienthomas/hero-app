@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { Button } from "heroui-native";
-import { ChevronRight, Plus } from "lucide-react-native";
+import { ChevronRight, FileUp, Plus } from "lucide-react-native";
 import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 
 import { positionText } from "@/components/pathway-summary";
@@ -94,6 +94,11 @@ export default function PathwaysScreen() {
 					>
 						<Plus size={16} color={colors.foreground} />
 						<Button.Label>Créer un parcours</Button.Label>
+					</Button>
+					{/* The same screen as Réglages → Importer un parcours */}
+					<Button variant="ghost" onPress={() => router.push("/import")}>
+						<FileUp size={16} color={colors.foreground} />
+						<Button.Label>Importer un parcours</Button.Label>
 					</Button>
 					{archived.length > 0 && (
 						<View className="gap-3 pt-4">

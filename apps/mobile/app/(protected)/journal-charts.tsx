@@ -1,9 +1,15 @@
+import { SegmentedControl } from "@expo/ui/community/segmented-control";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale/fr";
 import { Button } from "heroui-native";
 import { Minus, TrendingDown, TrendingUp } from "lucide-react-native";
 import { useState, type ReactNode } from "react";
-import { ActivityIndicator, Dimensions, ScrollView, View } from "react-native";
+import {
+	ActivityIndicator,
+	ScrollView,
+	useWindowDimensions,
+	View,
+} from "react-native";
 import {
 	VictoryAxis,
 	VictoryChart,
@@ -11,7 +17,6 @@ import {
 	VictoryScatter,
 } from "victory-native";
 
-import { Chip } from "@/components/chip";
 import { SafeAreaView } from "@/components/safe-area-view";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
@@ -36,10 +41,7 @@ import { byPosition, type Indicator } from "@/lib/journal/indicators";
 import { formatNumber, type Entry } from "@/lib/journal/values";
 import { useIndicatorEntries, useIndicators } from "@/lib/queries/journal";
 import { useThemeColors, type ThemeColors } from "@/lib/theme";
-
-const { width } = Dimensions.get("window");
-// Screen padding and card padding on both sides
-const CHART_WIDTH = width - 64;
+import { useColorScheme } from "@/lib/useColorScheme";
 
 const PERIOD_LABELS: Record<Period, string> = {
 	"6w": "6 semaines",
@@ -61,6 +63,9 @@ function Curve(props: {
 	today: string;
 	colors: ThemeColors;
 }) {
+	const dimensions = useWindowDimensions();
+	// Screen padding and card padding on both sides
+	const chartWidth = dimensions.width - 64;
 	const data = props.points.map((point) => ({
 		x: dateOfDayKey(point.date),
 		y: point.value,
@@ -87,7 +92,7 @@ function Curve(props: {
 
 	return (
 		<VictoryChart
-			width={CHART_WIDTH}
+			width={chartWidth}
 			height={180}
 			scale={{ x: "time" }}
 			domain={{
@@ -333,6 +338,7 @@ function IndicatorCard(props: {
 // its yes days per week, or how often each choice was picked.
 export default function JournalCharts() {
 	const themeColors = useThemeColors();
+	const { isDarkColorScheme } = useColorScheme();
 	const [period, setPeriod] = useState<Period>("6w");
 	const today = dayKeyOf(new Date());
 	const from = periodStart(period, today);
@@ -358,16 +364,16 @@ export default function JournalCharts() {
 				className="flex-1"
 				contentContainerClassName="gap-4 p-4 pb-16"
 			>
-				<View className="flex-row flex-wrap gap-2">
-					{PERIODS.map((option) => (
-						<Chip
-							key={option}
-							label={PERIOD_LABELS[option]}
-							isSelected={period === option}
-							onPress={() => setPeriod(option)}
-						/>
-					))}
-				</View>
+				<SegmentedControl
+					values={PERIODS.map((option) => PERIOD_LABELS[option])}
+					selectedIndex={PERIODS.indexOf(period)}
+					onChange={(event) => {
+						const option = PERIODS[event.nativeEvent.selectedSegmentIndex];
+						if (option) setPeriod(option);
+					}}
+					// Follows the app's theme, which can differ from the system's
+					appearance={isDarkColorScheme ? "dark" : "light"}
+				/>
 
 				{isLoading ? (
 					<View className="items-center py-16">

@@ -1,31 +1,20 @@
-import { Stack } from "expo-router";
-import {
-	LucideLoader2,
-	Monitor,
-	Moon,
-	SaveIcon,
-	Sun,
-} from "lucide-react-native";
-import React, { useEffect, useState } from "react";
-import { Alert, Pressable, ScrollView, View } from "react-native";
+import { LucideLoader2, SaveIcon } from "lucide-react-native";
+import React, { useState } from "react";
+import { Alert, ScrollView, View } from "react-native";
 
-import { Button, Input, Label } from "heroui-native";
+import { Button, Input, Label, useToast } from "heroui-native";
 import { errorMessage } from "@/lib/errors";
-import { Text } from "@/components/ui/text";
 import { useAuth } from "@/context/supabase-provider";
 import { useProfile, useUpdateProfile } from "@/lib/queries/profile";
-import {
-	type ColorSchemePreference,
-	getColorSchemePreference,
-	setColorSchemePreference,
-} from "@/lib/color-scheme-preference";
 import { useThemeColors } from "@/lib/theme";
 
+// The profile editor (Réglages → Profil). The theme is chosen in Réglages → Apparence.
 export default function Informations() {
 	const { session } = useAuth();
 	const profile = useProfile();
 	const updateProfile = useUpdateProfile();
 	const themeColors = useThemeColors();
+	const { toast } = useToast();
 
 	const [formState, setFormState] = useState({
 		firstName: "",
@@ -45,20 +34,9 @@ export default function Informations() {
 			email: profile.data.email ?? session?.user.email ?? "",
 		});
 	}
-	const [colorSchemePreference, setPreference] =
-		useState<ColorSchemePreference>("system");
-
-	useEffect(() => {
-		getColorSchemePreference().then(setPreference);
-	}, []);
 
 	const handleChange = (field: string, value: string) => {
 		setFormState({ ...formState, [field]: value });
-	};
-
-	const handleColorSchemeChange = (preference: ColorSchemePreference) => {
-		setPreference(preference);
-		setColorSchemePreference(preference);
 	};
 
 	const handleSubmit = () => {
@@ -74,12 +52,15 @@ export default function Informations() {
 			},
 			{
 				onSuccess: (result) => {
-					Alert.alert(
-						"Succès",
-						result.emailChangePending
-							? "Profil mis à jour ! Confirme ta nouvelle adresse depuis l'email reçu."
-							: "Profil mis à jour !",
-					);
+					toast.show({
+						variant: "success",
+						label: "Profil mis à jour",
+						description: result.emailChangePending
+							? "Confirme ta nouvelle adresse depuis l'email reçu."
+							: undefined,
+						// Long enough to read the email instruction
+						duration: result.emailChangePending ? 6000 : undefined,
+					});
 					setNewPassword("");
 				},
 				onError: (error) =>
@@ -93,108 +74,10 @@ export default function Informations() {
 
 	return (
 		<>
-			<Stack.Screen
-				options={{
-					headerShown: true,
-					title: "Modifier mon profil",
-					headerBackTitle: "Retour",
-					headerShadowVisible: true,
-				}}
-			/>
 			<View className="flex-1">
 				{/* Form */}
 				<ScrollView className="flex-1 p-4" showsVerticalScrollIndicator={false}>
 					<View style={{ gap: 24 }}>
-						{/* Appearance Section */}
-						<View style={{ gap: 8 }}>
-							<Label>Apparence</Label>
-							<View className="flex-row gap-2">
-								<Pressable
-									onPress={() => handleColorSchemeChange("light")}
-									className={`flex-1 flex-row items-center justify-center gap-2 p-4 rounded-lg border-2 ${
-										colorSchemePreference === "light"
-											? "border-foreground bg-foreground/10"
-											: "border-border bg-default/10"
-									}`}
-								>
-									<Sun
-										size={20}
-										color={
-											colorSchemePreference === "light"
-												? themeColors.primary
-												: themeColors.mutedForeground
-										}
-									/>
-									<Text
-										className={
-											colorSchemePreference === "light"
-												? "font-semibold text-foreground"
-												: "text-muted"
-										}
-									>
-										Clair
-									</Text>
-								</Pressable>
-
-								<Pressable
-									onPress={() => handleColorSchemeChange("dark")}
-									className={`flex-1 flex-row items-center justify-center gap-2 p-4 rounded-lg border-2 ${
-										colorSchemePreference === "dark"
-											? "border-foreground bg-foreground/10"
-											: "border-border bg-default/10"
-									}`}
-								>
-									<Moon
-										size={20}
-										color={
-											colorSchemePreference === "dark"
-												? themeColors.primary
-												: themeColors.mutedForeground
-										}
-									/>
-									<Text
-										className={
-											colorSchemePreference === "dark"
-												? "font-semibold text-foreground"
-												: "text-muted"
-										}
-									>
-										Sombre
-									</Text>
-								</Pressable>
-
-								<Pressable
-									onPress={() => handleColorSchemeChange("system")}
-									className={`flex-1 flex-row items-center justify-center gap-2 p-4 rounded-lg border-2 ${
-										colorSchemePreference === "system"
-											? "border-foreground bg-foreground/10"
-											: "border-border bg-default/10"
-									}`}
-								>
-									<Monitor
-										size={20}
-										color={
-											colorSchemePreference === "system"
-												? themeColors.primary
-												: themeColors.mutedForeground
-										}
-									/>
-									<Text
-										className={
-											colorSchemePreference === "system"
-												? "font-semibold text-foreground"
-												: "text-muted"
-										}
-									>
-										Auto
-									</Text>
-								</Pressable>
-							</View>
-						</View>
-
-						{/* Divider */}
-						<View className="h-px bg-separator" />
-
 						{/* First Name and Last Name */}
 						<View className="flex-row" style={{ gap: 16 }}>
 							<View className="flex-1" style={{ gap: 8 }}>
