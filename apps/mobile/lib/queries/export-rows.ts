@@ -11,7 +11,7 @@ import type { IndicatorEntry, IndicatorRow, PathwayDetail } from "./types";
 // Names instead of ids: the export is read by a person or a language model. Day ids only link the
 // pathways to their days; they are not written.
 const PROGRAMS_SELECT =
-	"id, name, program_days(id, name, position, cadence, cadence_count, min_gap_hours, slots(position, is_key_lift, superset_group, progression_rule, rest_seconds, rest_per_side, tempo, note, finisher_kind, finisher_count, finisher_load_step, finisher_rest_seconds, movement:movements!slots_movement_id_fkey(name), finisher_movement:movements!slots_finisher_movement_id_fkey(name), alternatives:slot_alternatives(position, reason, movement:movements(name)), set_prescriptions(position, rep_min, rep_max, load_rule, load_value, rest_seconds, label)))";
+	"id, name, archived_at, program_days(id, name, position, cadence, cadence_count, min_gap_hours, slots(position, is_key_lift, superset_group, progression_rule, rest_seconds, rest_per_side, tempo, note, finisher_kind, finisher_count, finisher_load_step, finisher_rest_seconds, movement:movements!slots_movement_id_fkey(name), finisher_movement:movements!slots_finisher_movement_id_fkey(name), alternatives:slot_alternatives(position, reason, movement:movements(name)), set_prescriptions(position, rep_min, rep_max, load_rule, load_value, rest_seconds, label)))";
 
 const SESSIONS_SELECT =
 	"date_session, label, body_weight, comment, is_done, program_day:program_days(name, program:programs(name)), logged_exercises(created_at, comment, movement:movements(name), logged_sets(set_order, kind, side, weight, reps, duration_seconds, target_weight, target_rep_min, target_rep_max, target_reason))";

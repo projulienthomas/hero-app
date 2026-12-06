@@ -3,7 +3,10 @@
 // of a user's programs has its own next day. Pure, unit-tested with `npm test`.
 
 export type RotationDay = { id: string; position: number };
-export type RotationSession = { program_day_id: string | null; date_session: string };
+export type RotationSession = {
+	program_day_id: string | null;
+	date_session: string;
+};
 
 /** Id of the day to suggest, or null when the program has no day */
 export function nextProgramDay(
@@ -44,17 +47,68 @@ export function lastSessionByDay(
 	return latest;
 }
 
-/** The active program first, then the others from the oldest to the newest */
-export function activeProgramFirst<P extends { id: string; created_at: string }>(
+type ListedProgram = {
+	id: string;
+	created_at: string;
+	archived_at?: string | null;
+};
+
+const byAge = (a: ListedProgram, b: ListedProgram) =>
+	new Date(a.created_at).getTime() - new Date(b.created_at).getTime() ||
+	a.id.localeCompare(b.id);
+
+/**
+ * The active program first, then the other current programs from the oldest to the newest, then the
+ * archived ones in the same order
+ */
+export function activeProgramFirst<P extends ListedProgram>(
 	programs: P[],
 	activeProgramId: string | null,
 ): P[] {
 	return [...programs].sort((a, b) => {
+		if (Boolean(a.archived_at) !== Boolean(b.archived_at)) {
+			return a.archived_at ? 1 : -1;
+		}
 		if (a.id === activeProgramId) return -1;
 		if (b.id === activeProgramId) return 1;
-		return (
-			new Date(a.created_at).getTime() - new Date(b.created_at).getTime() ||
-			a.id.localeCompare(b.id)
-		);
+		return byAge(a, b);
 	});
+}
+
+/** The programs not archived, from the oldest to the newest */
+export function currentPrograms<P extends ListedProgram>(programs: P[]): P[] {
+	return programs.filter((program) => !program.archived_at).sort(byAge);
+}
+
+/**
+ * The program whose next day is suggested: the profile's active program when it is not archived,
+ * else the oldest program not archived, else none
+ */
+export function activeProgramOf<P extends ListedProgram>(
+	programs: P[],
+	activeProgramId: string | null,
+): P | null {
+	const current = currentPrograms(programs);
+	return (
+		current.find((program) => program.id === activeProgramId) ??
+		current[0] ??
+		null
+	);
+}
+
+/**
+ * What the new session sheet offers: the active program (when set and not archived), then the other
+ * current programs from the oldest to the newest. Archived programs are never offered.
+ */
+export function sessionPrograms<P extends ListedProgram>(
+	programs: P[],
+	activeProgramId: string | null,
+): { active: P | null; others: P[] } {
+	const current = currentPrograms(programs);
+	const active =
+		current.find((program) => program.id === activeProgramId) ?? null;
+	return {
+		active,
+		others: current.filter((program) => program !== active),
+	};
 }

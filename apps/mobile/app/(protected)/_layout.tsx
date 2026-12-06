@@ -1,20 +1,14 @@
-import { Redirect, Stack } from "expo-router";
+import { Stack } from "expo-router";
 
 import { ReminderSync } from "@/components/reminder-sync";
 import { ResumeGuidedSession } from "@/components/resume-guided-session";
-import { useAuth } from "@/context/supabase-provider";
 
 export const unstable_settings = {
 	initialRouteName: "(tabs)",
 };
 
+// Only mounted signed in: the root layout guards this group (Stack.Protected)
 export default function ProtectedLayout() {
-	const { session } = useAuth();
-
-	if (!session) {
-		return <Redirect href="/welcome" />;
-	}
-
 	return (
 		<>
 			<ResumeGuidedSession />

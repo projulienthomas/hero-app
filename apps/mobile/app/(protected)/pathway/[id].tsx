@@ -13,17 +13,12 @@ import {
 	Star,
 } from "lucide-react-native";
 import { useState } from "react";
-import {
-	ActivityIndicator,
-	Alert,
-	Pressable,
-	ScrollView,
-	View,
-} from "react-native";
+import { Alert, Pressable, View } from "react-native";
 
 import { positionText } from "@/components/pathway-summary";
 import { PathwayTimeline, StageDots } from "@/components/pathway-timeline";
 import { ProgressRing } from "@/components/progress-ring";
+import { Screen } from "@/components/screen";
 import {
 	TransitionSheet,
 	type SheetRequest,
@@ -33,7 +28,7 @@ import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import { dayKeyOf } from "@/lib/journal/dates";
 import { plural, shortDay, stageSummaryText } from "@/lib/pathway/explain";
-import { activeDays, sessionFacts, type DayKey } from "@/lib/pathway/model";
+import { criteriaDays, sessionFacts, type DayKey } from "@/lib/pathway/model";
 import {
 	currentPathways,
 	overviewOf,
@@ -147,27 +142,17 @@ export default function PathwayScreen() {
 	const all = data.pathways.data ?? [];
 	const pathway = all.find((item) => item.id === params.id);
 
-	if (data.isLoading) {
+	if (data.isLoading || data.error || !pathway) {
 		return (
-			<View className="flex-1 items-center justify-center bg-background">
-				<ActivityIndicator />
-			</View>
-		);
-	}
-	if (data.error || !pathway) {
-		return (
-			<View className="flex-1 items-center justify-center gap-4 bg-background p-6">
-				<Text className="text-center text-muted">
-					{data.error
+			<Screen
+				state={{
+					isLoading: data.isLoading,
+					error: data.error
 						? errorMessage(data.error, "Impossible de charger ce parcours.")
-						: "Ce parcours n’existe plus."}
-				</Text>
-				{data.error ? (
-					<Button variant="secondary" onPress={data.refetch}>
-						<Button.Label>Réessayer</Button.Label>
-					</Button>
-				) : null}
-			</View>
+						: "Ce parcours n’existe plus.",
+					onRetry: data.error ? data.refetch : undefined,
+				}}
+			/>
 		);
 	}
 
@@ -176,7 +161,7 @@ export default function PathwayScreen() {
 		indicators: data.indicators.data ?? [],
 		entries: data.entries.data ?? [],
 		sessions: sessionFacts(data.sessions.data ?? []),
-		programDays: activeDays(data.programs.data ?? []),
+		programDays: criteriaDays(data.programs.data ?? []),
 	};
 	const overview = overviewOf(pathway, journal, data.snoozes);
 	const state = overview.state;
@@ -262,9 +247,9 @@ export default function PathwayScreen() {
 
 	return (
 		<>
+			{/* The header keeps the layout's title: the pathway's name is the first heading below */}
 			<Stack.Screen
 				options={{
-					headerTitle: pathway.name,
 					headerRight: () => (
 						<Pressable
 							onPress={() => router.push(`/pathway-edit/${pathway.id}`)}
@@ -276,10 +261,8 @@ export default function PathwayScreen() {
 					),
 				}}
 			/>
-			<ScrollView
-				className="flex-1 bg-background"
-				contentContainerClassName="gap-6 p-4 pb-20"
-			>
+			<Screen contentContainerClassName="gap-6">
+				<Text className="text-2xl font-bold">{pathway.name}</Text>
 				<View className="gap-4 rounded-2xl bg-surface p-4">
 					<View className="gap-0.5">
 						<Text className="text-xs font-semibold uppercase tracking-wide text-muted">
@@ -562,7 +545,7 @@ export default function PathwayScreen() {
 						<Button.Label>En faire le parcours principal</Button.Label>
 					</Button>
 				)}
-			</ScrollView>
+			</Screen>
 
 			<TransitionSheet
 				request={sheet?.request ?? null}

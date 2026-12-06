@@ -14,16 +14,19 @@ import {
 	ActivityIndicator,
 	Alert,
 	Keyboard,
-	KeyboardAvoidingView,
-	Platform,
 	Pressable,
-	ScrollView,
 	View,
 } from "react-native";
 
 import { MovementFrames } from "@/components/movement-frames";
 import { MovementThumbnail } from "@/components/movement-thumbnail";
 import { RestPanel } from "@/components/rest-panel";
+import {
+	Screen,
+	SCREEN_CONTENT,
+	ScreenLoading,
+	ScreenMessage,
+} from "@/components/screen";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import { hasNoLoad } from "@/lib/queries/types";
@@ -276,21 +279,12 @@ export default function GuidedSession() {
 	}
 
 	if (guided.isLoading) {
-		return (
-			<View className="flex-1 items-center justify-center bg-background">
-				<ActivityIndicator size="large" />
-			</View>
-		);
+		return <ScreenLoading />;
 	}
 
 	if (!guided.day || guided.queue.length === 0) {
 		return (
-			<View className="flex-1 items-center justify-center bg-background p-6">
-				<Text className="text-center text-muted">
-					Cette séance n’est liée à aucun jour du programme, ou ce jour n’a pas
-					d’exercice. La séance guidée suit les exercices d’un jour.
-				</Text>
-			</View>
+			<ScreenMessage message="Cette séance n’est liée à aucun jour du programme, ou ce jour n’a pas d’exercice. La séance guidée suit les exercices d’un jour." />
 		);
 	}
 
@@ -321,298 +315,294 @@ export default function GuidedSession() {
 	).length;
 
 	return (
-		<KeyboardAvoidingView
-			className="flex-1 bg-background"
-			behavior={Platform.OS === "ios" ? "padding" : undefined}
-			keyboardVerticalOffset={100}
-		>
-			<ScrollView
-				className="flex-1"
-				contentContainerClassName="p-4 gap-4 pb-32"
-				keyboardShouldPersistTaps="handled"
-				keyboardDismissMode="on-drag"
-			>
-				<View className="flex-row items-center justify-between">
-					<Text className="text-lg font-semibold">{guided.day.name}</Text>
-					<Text className="text-sm text-muted">
-						{doneCount}/{guided.queue.length} séries
-					</Text>
+		<Screen
+			keyboard
+			// Room for the finish button laid over the end of the list
+			contentContainerClassName="gap-4 pb-16"
+			footer={
+				<View className="absolute bottom-8 left-4 right-4">
+					<View className={SCREEN_CONTENT}>
+						<Button
+							variant={guided.isFinished ? "primary" : "secondary"}
+							onPress={handleFinish}
+							isDisabled={isFinishing}
+						>
+							{isFinishing ? (
+								<ActivityIndicator size="small" />
+							) : (
+								<Button.Label>Terminer la séance</Button.Label>
+							)}
+						</Button>
+					</View>
 				</View>
+			}
+		>
+			<View className="flex-row items-center justify-between">
+				<Text className="text-lg font-semibold">{guided.day.name}</Text>
+				<Text className="text-sm text-muted">
+					{doneCount}/{guided.queue.length} séries
+				</Text>
+			</View>
 
-				{step && movement ? (
-					<View className="rounded-2xl border border-border bg-surface p-4 gap-3">
-						<View className="flex-row items-center gap-3">
-							<Pressable
-								onPress={() => setShowFrames((v) => !v)}
-								disabled={movement.image_paths.length === 0}
-								accessibilityRole="button"
-								accessibilityLabel={
-									showFrames ? "Masquer le mouvement" : "Voir le mouvement"
-								}
-							>
-								<MovementThumbnail movement={movement} />
-							</Pressable>
-							<View className="flex-1">
-								<Text className="text-xl font-bold">{movement.name}</Text>
-								<Text className="text-sm text-muted">
-									{step.kind === "working"
-										? `Série ${step.setIndex + 1}/${setCount}`
-										: partLabel(step).replace(/^./, (c) => c.toUpperCase())}
-									{sideLabel(step.side) ? ` · ${sideLabel(step.side)}` : ""}
-									{supersetMembers.length > 1
-										? ` · superset avec ${supersetMembers
-												.filter((s) => s.id !== step.slotId)
-												.map((s) => s.movement.name)
-												.join(", ")}`
-										: ""}
-								</Text>
-							</View>
-						</View>
-
-						{showFrames && (
-							<MovementFrames key={movement.id} movement={movement} />
-						)}
-
-						{canSwap && (
-							<View className="gap-2">
-								<Text className="text-sm text-muted">
-									Exercice fait aujourd’hui
-								</Text>
-								<View className="flex-row flex-wrap gap-2">
-									{alternatives.map((option) => (
-										<Pressable
-											key={option.id}
-											onPress={() => guided.swap(step.slotId, option.id)}
-											accessibilityRole="button"
-											accessibilityState={{
-												selected: option.id === movement.id,
-											}}
-											className={cn(
-												"px-3 py-1.5 rounded-lg border",
-												option.id === movement.id
-													? "bg-foreground border-foreground"
-													: "border-border bg-default/30",
-											)}
-										>
-											<Text
-												className={cn(
-													"text-sm",
-													option.id === movement.id
-														? "text-background font-medium"
-														: "text-foreground",
-												)}
-											>
-												{option.name}
-											</Text>
-										</Pressable>
-									))}
-								</View>
-							</View>
-						)}
-
-						{target?.reason === "calibration" && !noLoad ? (
+			{step && movement ? (
+				<View className="rounded-2xl border border-border bg-surface p-4 gap-3">
+					<View className="flex-row items-center gap-3">
+						<Pressable
+							onPress={() => setShowFrames((v) => !v)}
+							disabled={movement.image_paths.length === 0}
+							accessibilityRole="button"
+							accessibilityLabel={
+								showFrames ? "Masquer le mouvement" : "Voir le mouvement"
+							}
+						>
+							<MovementThumbnail movement={movement} />
+						</Pressable>
+						<View className="flex-1">
+							<Text className="text-xl font-bold">{movement.name}</Text>
 							<Text className="text-sm text-muted">
-								{unit === "s"
-									? "Pas d’historique : tiens le temps qui te va, la prochaine fois l’app partira de là."
-									: "Pas d’historique : commence léger et trouve ta charge."}
+								{step.kind === "working"
+									? `Série ${step.setIndex + 1}/${setCount}`
+									: partLabel(step).replace(/^./, (c) => c.toUpperCase())}
+								{sideLabel(step.side) ? ` · ${sideLabel(step.side)}` : ""}
+								{supersetMembers.length > 1
+									? ` · superset avec ${supersetMembers
+											.filter((s) => s.id !== step.slotId)
+											.map((s) => s.movement.name)
+											.join(", ")}`
+									: ""}
 							</Text>
-						) : (
-							targetLabel(target, unit) && (
-								<View className="gap-0.5">
-									<View className="flex-row items-center gap-1">
-										<Text className="text-base">
-											Objectif : {targetLabel(target, unit)}
-										</Text>
-										{target?.reason === "increase" && (
-											<ArrowUpIcon size={16} color={themeColors.brand} />
-										)}
-									</View>
-									{reasonLabel(step, target, noLoad) && (
-										<Text className="text-sm text-muted">
-											{reasonLabel(step, target, noLoad)}
-										</Text>
-									)}
-								</View>
-							)
-						)}
-						{last && (
-							<Text
-								className="text-sm text-muted"
-								accessibilityLabel={`La dernière fois, ${format(new Date(last.date), "EEEE d MMMM", { locale: fr })} : ${last.sets.map((set) => setLabel(set, unit)).join(", ")}`}
-							>
-								{`Dernière fois (${format(new Date(last.date), "EEE d MMM", { locale: fr })}) : `}
-								{last.sets.map((set, i) => (
-									<Text
-										key={i}
+						</View>
+					</View>
+
+					{showFrames && (
+						<MovementFrames key={movement.id} movement={movement} />
+					)}
+
+					{canSwap && (
+						<View className="gap-2">
+							<Text className="text-sm text-muted">
+								Exercice fait aujourd’hui
+							</Text>
+							<View className="flex-row flex-wrap gap-2">
+								{alternatives.map((option) => (
+									<Pressable
+										key={option.id}
+										onPress={() => guided.swap(step.slotId, option.id)}
+										accessibilityRole="button"
+										accessibilityState={{
+											selected: option.id === movement.id,
+										}}
 										className={cn(
-											"text-sm",
-											i === last.setIndex
-												? "font-semibold text-foreground"
-												: "text-muted",
+											"px-3 py-1.5 rounded-lg border",
+											option.id === movement.id
+												? "bg-foreground border-foreground"
+												: "border-border bg-default/30",
 										)}
 									>
-										{i > 0 ? " · " : ""}
-										{setLabel(set, unit)}
-									</Text>
+										<Text
+											className={cn(
+												"text-sm",
+												option.id === movement.id
+													? "text-background font-medium"
+													: "text-foreground",
+											)}
+										>
+											{option.name}
+										</Text>
+									</Pressable>
 								))}
-							</Text>
-						)}
-						{slot?.tempo && (
-							<Text className="text-sm text-muted">Tempo : {slot.tempo}</Text>
-						)}
-						{slot?.note && (
-							<Text className="text-sm text-muted">{slot.note}</Text>
-						)}
-
-						<View className="flex-row gap-3">
-							{!noLoad && (
-								<View className="flex-1">
-									<Text className="text-sm text-muted mb-1">Charge (kg)</Text>
-									<Input
-										variant="secondary"
-										value={weight}
-										onChangeText={setWeight}
-										keyboardType="decimal-pad"
-										placeholder="0"
-										accessibilityLabel="Charge en kilos"
-									/>
-								</View>
-							)}
-							<View className="flex-1">
-								<Text className="text-sm text-muted mb-1">
-									{unit === "s" ? "Durée (s)" : "Reps"}
-								</Text>
-								<Input
-									variant="secondary"
-									value={reps}
-									onChangeText={setReps}
-									keyboardType="number-pad"
-									placeholder={target?.repMax?.toString() ?? "0"}
-									accessibilityLabel={
-										unit === "s" ? "Durée en secondes" : "Répétitions"
-									}
-								/>
 							</View>
 						</View>
+					)}
 
-						<Button onPress={handleDone}>
-							<CheckIcon
-								size={18}
-								color={themeColors.accentForeground}
-								strokeWidth={2}
-							/>
-							<Button.Label>Série faite</Button.Label>
-						</Button>
-						<Button
-							variant="ghost"
-							size="sm"
-							onPress={() => {
-								Keyboard.dismiss();
-								guided.skip(index);
-							}}
-						>
-							<SkipForwardIcon size={16} color={themeColors.foreground} />
-							<Button.Label>Passer cette série</Button.Label>
-						</Button>
-					</View>
-				) : (
-					<View className="rounded-2xl bg-default p-4">
-						<Text className="text-lg font-semibold">
-							Toutes les séries sont faites
-						</Text>
+					{target?.reason === "calibration" && !noLoad ? (
 						<Text className="text-sm text-muted">
-							Termine la séance pour l’enregistrer.
+							{unit === "s"
+								? "Pas d’historique : tiens le temps qui te va, la prochaine fois l’app partira de là."
+								: "Pas d’historique : commence léger et trouve ta charge."}
 						</Text>
-					</View>
-				)}
-
-				{(guided.sendError || guided.isSending) && (
-					<Pressable
-						onPress={guided.retry}
-						disabled={guided.isSending}
-						className="flex-row items-center gap-2 rounded-xl bg-default px-3 py-2"
-					>
-						{guided.isSending ? (
-							<ActivityIndicator size="small" />
-						) : (
-							<CloudOffIcon size={16} color={themeColors.mutedForeground} />
-						)}
-						<Text className="flex-1 text-sm text-muted">
-							{guided.isSending
-								? "Envoi…"
-								: "Pas envoyé : les séries sont gardées sur le téléphone. Toucher pour réessayer."}
-						</Text>
-					</Pressable>
-				)}
-
-				{showRest && rest && (
-					<RestPanel
-						timer={rest}
-						now={guided.now}
-						nextLabel={step ? stepLabel(step) : null}
-						onAdjust={guided.changeRest}
-						onSkip={guided.stopRest}
-					/>
-				)}
-
-				<View className="gap-1">
-					<Text className="text-sm font-medium text-muted mb-1">
-						Programme du jour
-					</Text>
-					{guided.queue.map((s, i) => {
-						const logged = draft?.sets[s.key];
-						const skipped = draft?.skipped.includes(s.key);
-						const stepMovement = guided.movementOf(s);
-						const withoutLoad = stepMovement ? hasNoLoad(stepMovement) : false;
-						return (
-							<Pressable
-								key={s.key}
-								onPress={() => guided.goTo(i)}
-								accessibilityRole="button"
-								className={cn(
-									"flex-row items-center justify-between rounded-lg px-3 py-2",
-									i === index ? "bg-default" : "",
+					) : (
+						targetLabel(target, unit) && (
+							<View className="gap-0.5">
+								<View className="flex-row items-center gap-1">
+									<Text className="text-base">
+										Objectif : {targetLabel(target, unit)}
+									</Text>
+									{target?.reason === "increase" && (
+										<ArrowUpIcon size={16} color={themeColors.brand} />
+									)}
+								</View>
+								{reasonLabel(step, target, noLoad) && (
+									<Text className="text-sm text-muted">
+										{reasonLabel(step, target, noLoad)}
+									</Text>
 								)}
-							>
+							</View>
+						)
+					)}
+					{last && (
+						<Text
+							className="text-sm text-muted"
+							accessibilityLabel={`La dernière fois, ${format(new Date(last.date), "EEEE d MMMM", { locale: fr })} : ${last.sets.map((set) => setLabel(set, unit)).join(", ")}`}
+						>
+							{`Dernière fois (${format(new Date(last.date), "EEE d MMM", { locale: fr })}) : `}
+							{last.sets.map((set, i) => (
 								<Text
+									key={i}
 									className={cn(
-										"text-sm flex-1",
-										(logged || skipped) && "text-muted",
-										i === index && "font-semibold",
+										"text-sm",
+										i === last.setIndex
+											? "font-semibold text-foreground"
+											: "text-muted",
 									)}
 								>
-									{stepLabel(s)}
+									{i > 0 ? " · " : ""}
+									{setLabel(set, unit)}
 								</Text>
-								<Text className="text-sm text-muted">
-									{logged
-										? withoutLoad
-											? `${logged.reps} ${s.measure === "duration" ? "s" : "reps"}`
-											: s.measure === "duration"
-												? `${logged.weight} kg · ${logged.reps} s`
-												: `${logged.weight} × ${logged.reps}`
-										: skipped
-											? "passée"
-											: ""}
-								</Text>
-							</Pressable>
-						);
-					})}
-				</View>
-			</ScrollView>
+							))}
+						</Text>
+					)}
+					{slot?.tempo && (
+						<Text className="text-sm text-muted">Tempo : {slot.tempo}</Text>
+					)}
+					{slot?.note && (
+						<Text className="text-sm text-muted">{slot.note}</Text>
+					)}
 
-			<View className="absolute bottom-8 left-4 right-4">
-				<Button
-					variant={guided.isFinished ? "primary" : "secondary"}
-					onPress={handleFinish}
-					isDisabled={isFinishing}
+					<View className="flex-row gap-3">
+						{!noLoad && (
+							<View className="flex-1">
+								<Text className="text-sm text-muted mb-1">Charge (kg)</Text>
+								<Input
+									variant="secondary"
+									value={weight}
+									onChangeText={setWeight}
+									keyboardType="decimal-pad"
+									placeholder="0"
+									accessibilityLabel="Charge en kilos"
+								/>
+							</View>
+						)}
+						<View className="flex-1">
+							<Text className="text-sm text-muted mb-1">
+								{unit === "s" ? "Durée (s)" : "Reps"}
+							</Text>
+							<Input
+								variant="secondary"
+								value={reps}
+								onChangeText={setReps}
+								keyboardType="number-pad"
+								placeholder={target?.repMax?.toString() ?? "0"}
+								accessibilityLabel={
+									unit === "s" ? "Durée en secondes" : "Répétitions"
+								}
+							/>
+						</View>
+					</View>
+
+					<Button onPress={handleDone}>
+						<CheckIcon
+							size={18}
+							color={themeColors.accentForeground}
+							strokeWidth={2}
+						/>
+						<Button.Label>Série faite</Button.Label>
+					</Button>
+					<Button
+						variant="ghost"
+						size="sm"
+						onPress={() => {
+							Keyboard.dismiss();
+							guided.skip(index);
+						}}
+					>
+						<SkipForwardIcon size={16} color={themeColors.foreground} />
+						<Button.Label>Passer cette série</Button.Label>
+					</Button>
+				</View>
+			) : (
+				<View className="rounded-2xl bg-default p-4">
+					<Text className="text-lg font-semibold">
+						Toutes les séries sont faites
+					</Text>
+					<Text className="text-sm text-muted">
+						Termine la séance pour l’enregistrer.
+					</Text>
+				</View>
+			)}
+
+			{(guided.sendError || guided.isSending) && (
+				<Pressable
+					onPress={guided.retry}
+					disabled={guided.isSending}
+					className="flex-row items-center gap-2 rounded-xl bg-default px-3 py-2"
 				>
-					{isFinishing ? (
+					{guided.isSending ? (
 						<ActivityIndicator size="small" />
 					) : (
-						<Button.Label>Terminer la séance</Button.Label>
+						<CloudOffIcon size={16} color={themeColors.mutedForeground} />
 					)}
-				</Button>
+					<Text className="flex-1 text-sm text-muted">
+						{guided.isSending
+							? "Envoi…"
+							: "Pas envoyé : les séries sont gardées sur le téléphone. Toucher pour réessayer."}
+					</Text>
+				</Pressable>
+			)}
+
+			{showRest && rest && (
+				<RestPanel
+					timer={rest}
+					now={guided.now}
+					nextLabel={step ? stepLabel(step) : null}
+					onAdjust={guided.changeRest}
+					onSkip={guided.stopRest}
+				/>
+			)}
+
+			<View className="gap-1">
+				<Text className="text-sm font-medium text-muted mb-1">
+					Programme du jour
+				</Text>
+				{guided.queue.map((s, i) => {
+					const logged = draft?.sets[s.key];
+					const skipped = draft?.skipped.includes(s.key);
+					const stepMovement = guided.movementOf(s);
+					const withoutLoad = stepMovement ? hasNoLoad(stepMovement) : false;
+					return (
+						<Pressable
+							key={s.key}
+							onPress={() => guided.goTo(i)}
+							accessibilityRole="button"
+							className={cn(
+								"flex-row items-center justify-between rounded-lg px-3 py-2",
+								i === index ? "bg-default" : "",
+							)}
+						>
+							<Text
+								className={cn(
+									"text-sm flex-1",
+									(logged || skipped) && "text-muted",
+									i === index && "font-semibold",
+								)}
+							>
+								{stepLabel(s)}
+							</Text>
+							<Text className="text-sm text-muted">
+								{logged
+									? withoutLoad
+										? `${logged.reps} ${s.measure === "duration" ? "s" : "reps"}`
+										: s.measure === "duration"
+											? `${logged.weight} kg · ${logged.reps} s`
+											: `${logged.weight} × ${logged.reps}`
+									: skipped
+										? "passée"
+										: ""}
+							</Text>
+						</Pressable>
+					);
+				})}
 			</View>
-		</KeyboardAvoidingView>
+		</Screen>
 	);
 }

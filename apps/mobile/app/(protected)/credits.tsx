@@ -1,12 +1,7 @@
 import { ExternalLink } from "lucide-react-native";
-import {
-	ActivityIndicator,
-	Linking,
-	Pressable,
-	ScrollView,
-	View,
-} from "react-native";
+import { Linking, Pressable, View } from "react-native";
 
+import { Screen } from "@/components/screen";
 import { Text } from "@/components/ui/text";
 import { useMovementImageSources, useMovements } from "@/lib/queries/movements";
 import type { Movement } from "@/lib/queries/types";
@@ -18,20 +13,12 @@ export default function Credits() {
 	const sources = useMovementImageSources();
 	const movements = useMovements();
 
-	if (sources.isPending) {
-		return (
-			<View className="flex-1 items-center justify-center bg-background">
-				<ActivityIndicator />
-			</View>
-		);
-	}
-
 	const library = (movements.data ?? []).filter((m) => m.owner_id === null);
 
 	return (
-		<ScrollView
-			className="flex-1 bg-background"
-			contentContainerClassName="gap-6 p-4"
+		<Screen
+			contentContainerClassName="gap-6"
+			state={{ isLoading: sources.isPending }}
 		>
 			<Text className="text-muted">
 				La plupart des exercices de la bibliothèque viennent de free-exercise-db
@@ -71,7 +58,7 @@ export default function Credits() {
 					</View>
 				);
 			})}
-		</ScrollView>
+		</Screen>
 	);
 }
 

@@ -1,10 +1,11 @@
 import { useRouter } from "expo-router";
 import { Button } from "heroui-native";
 import { ChevronRight, FileUp, Plus } from "lucide-react-native";
-import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { positionText } from "@/components/pathway-summary";
 import { StageDots } from "@/components/pathway-timeline";
+import { Screen } from "@/components/screen";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import { dayKeyOf } from "@/lib/journal/dates";
@@ -55,65 +56,50 @@ export default function PathwaysScreen() {
 	const archived = all.filter((pathway) => pathway.archived_at !== null);
 
 	return (
-		<ScrollView
-			className="flex-1 bg-background"
-			contentContainerClassName="gap-3 p-4 pb-16"
+		<Screen
+			contentContainerClassName="gap-3"
+			state={{
+				isLoading: pathways.isLoading,
+				error:
+					!!pathways.error &&
+					!pathways.data &&
+					errorMessage(pathways.error, "Impossible de charger les parcours."),
+				onRetry: () => pathways.refetch(),
+			}}
 		>
-			{pathways.isLoading ? (
-				<ActivityIndicator />
-			) : pathways.error && !pathways.data ? (
-				<View className="items-center gap-4 py-8">
-					<Text className="text-center text-muted">
-						{errorMessage(
-							pathways.error,
-							"Impossible de charger les parcours.",
-						)}
-					</Text>
-					<Button variant="secondary" onPress={() => pathways.refetch()}>
-						<Button.Label>Réessayer</Button.Label>
-					</Button>
-				</View>
-			) : (
-				<>
-					{current.length === 0 && (
-						<Text className="py-4 text-center text-muted">
-							Un parcours suit des étapes sur plusieurs semaines : tu fixes les
-							critères pour passer de l’une à l’autre.
-						</Text>
-					)}
-					{current.map((pathway, index) => (
-						<PathwayRow
-							key={pathway.id}
-							pathway={pathway}
-							label={index === 0 ? "Parcours principal" : "Piste"}
-						/>
-					))}
-					<Button
-						variant="secondary"
-						onPress={() => router.push("/pathway-edit/new")}
-					>
-						<Plus size={16} color={colors.foreground} />
-						<Button.Label>Créer un parcours</Button.Label>
-					</Button>
-					{/* The same screen as Réglages → Importer un parcours */}
-					<Button variant="ghost" onPress={() => router.push("/import")}>
-						<FileUp size={16} color={colors.foreground} />
-						<Button.Label>Importer un parcours</Button.Label>
-					</Button>
-					{archived.length > 0 && (
-						<View className="gap-3 pt-4">
-							<Text className="text-sm font-medium text-muted">Archivés</Text>
-							{archived.map((pathway) => (
-								<PathwayRow
-									key={pathway.id}
-									pathway={pathway}
-									label="Archivé"
-								/>
-							))}
-						</View>
-					)}
-				</>
+			{current.length === 0 && (
+				<Text className="py-4 text-center text-muted">
+					Un parcours suit des étapes sur plusieurs semaines : tu fixes les
+					critères pour passer de l’une à l’autre.
+				</Text>
 			)}
-		</ScrollView>
+			{current.map((pathway, index) => (
+				<PathwayRow
+					key={pathway.id}
+					pathway={pathway}
+					label={index === 0 ? "Parcours principal" : "Piste"}
+				/>
+			))}
+			<Button
+				variant="secondary"
+				onPress={() => router.push("/pathway-edit/new")}
+			>
+				<Plus size={16} color={colors.foreground} />
+				<Button.Label>Créer un parcours</Button.Label>
+			</Button>
+			{/* The same screen as Réglages → Importer un parcours */}
+			<Button variant="ghost" onPress={() => router.push("/import")}>
+				<FileUp size={16} color={colors.foreground} />
+				<Button.Label>Importer un parcours</Button.Label>
+			</Button>
+			{archived.length > 0 && (
+				<View className="gap-3 pt-4">
+					<Text className="text-sm font-medium text-muted">Archivés</Text>
+					{archived.map((pathway) => (
+						<PathwayRow key={pathway.id} pathway={pathway} label="Archivé" />
+					))}
+				</View>
+			)}
+		</Screen>
 	);
 }

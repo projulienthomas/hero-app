@@ -1,5 +1,5 @@
 import { randomUUID } from "expo-crypto";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { Button } from "heroui-native";
 import {
@@ -11,16 +11,11 @@ import {
 	Shuffle,
 } from "lucide-react-native";
 import { useState } from "react";
-import {
-	ActivityIndicator,
-	Alert,
-	ScrollView,
-	View,
-	type ViewProps,
-} from "react-native";
+import { Alert, View, type ViewProps } from "react-native";
 
 import { CriterionRow } from "@/components/criterion-row";
 import { ProgressRing } from "@/components/progress-ring";
+import { Screen } from "@/components/screen";
 import {
 	TransitionSheet,
 	type SheetRequest,
@@ -37,7 +32,7 @@ import {
 	shortDay,
 	stageSummaryText,
 } from "@/lib/pathway/explain";
-import { activeDays, sessionFacts } from "@/lib/pathway/model";
+import { criteriaDays, sessionFacts } from "@/lib/pathway/model";
 import { overviewOf } from "@/lib/pathway/overview";
 import {
 	nextStage,
@@ -110,31 +105,21 @@ export default function StageScreen() {
 	);
 	const stage = pathway?.stages.find((item) => item.id === params.id);
 
-	if (data.isLoading) {
+	if (data.isLoading || data.error || !pathway || !stage) {
 		return (
-			<View className="flex-1 items-center justify-center bg-background">
-				<ActivityIndicator />
-			</View>
-		);
-	}
-	if (data.error || !pathway || !stage) {
-		return (
-			<View className="flex-1 items-center justify-center gap-4 bg-background p-6">
-				<Text className="text-center text-muted">
-					{data.error
+			<Screen
+				state={{
+					isLoading: data.isLoading,
+					error: data.error
 						? errorMessage(data.error, "Impossible de charger cette étape.")
-						: "Cette étape n’existe plus."}
-				</Text>
-				{data.error ? (
-					<Button variant="secondary" onPress={data.refetch}>
-						<Button.Label>Réessayer</Button.Label>
-					</Button>
-				) : null}
-			</View>
+						: "Cette étape n’existe plus.",
+					onRetry: data.error ? data.refetch : undefined,
+				}}
+			/>
 		);
 	}
 
-	const programDays = activeDays(data.programs.data ?? []);
+	const programDays = criteriaDays(data.programs.data ?? []);
 	const facts = sessionFacts(data.sessions.data ?? []);
 	const indicators = data.indicators.data ?? [];
 	const journal = {
@@ -315,11 +300,8 @@ export default function StageScreen() {
 
 	return (
 		<>
-			<Stack.Screen options={{ headerTitle: stage.name }} />
-			<ScrollView
-				className="flex-1 bg-background"
-				contentContainerClassName="gap-6 p-4 pb-20"
-			>
+			{/* The header keeps the layout's title: the stage's name is the first heading below */}
+			<Screen contentContainerClassName="gap-6">
 				<View className="flex-row items-center gap-4">
 					{isCurrent && evaluation && evaluation.total > 0 ? (
 						<ProgressRing
@@ -664,7 +646,7 @@ export default function StageScreen() {
 				<Text className="px-2 text-center text-xs text-muted">
 					{RULES_NOTICE}
 				</Text>
-			</ScrollView>
+			</Screen>
 
 			<TransitionSheet
 				request={sheet?.request ?? null}

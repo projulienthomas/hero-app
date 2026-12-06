@@ -72,11 +72,12 @@ Movements the file needs that may not exist yet. A movement named in a slot is l
 
 ### `programs`
 
-| Key      | Required | Values                                                                                         |
-| -------- | -------- | ---------------------------------------------------------------------------------------------- |
-| `name`   | yes      | 1 to 200 characters                                                                            |
-| `active` | no       | in the export, the active program; ignored by the import (the active program is never changed) |
-| `days`   | yes      | at least one day                                                                               |
+| Key        | Required | Values                                                                                                                |
+| ---------- | -------- | --------------------------------------------------------------------------------------------------------------------- |
+| `name`     | yes      | 1 to 200 characters                                                                                                   |
+| `active`   | no       | in the export, the active program; ignored by the import (the active program is never changed)                        |
+| `archived` | no       | `true`: a new program is created archived ([ADR-0006](adr/0006-program-archive.md)); an existing one is never changed |
+| `days`     | yes      | at least one day                                                                                                      |
 
 A **day**:
 
@@ -185,11 +186,20 @@ Importing the same file twice creates nothing the second time ("Rien à importer
 
 - **Indicator** that exists: left as it is. A different `type` is an error that stops the import (a type never changes).
 - **Movement** that exists (own or library): reused, left as it is.
-- **Program** that exists: reused. Its **days** that exist are left as they are, except their **cadence**, set to the file's when the file gives one. A day of the file missing from the program is created with its slots. A day that exists but has no exercise (an import cut short) gets the file's slots; one that has exercises keeps them (a warning says so).
+- **Program** that exists: reused, archived or not; the import never archives, unarchives or makes it active. Its **days** that exist are left as they are, except their **cadence**, set to the file's when the file gives one. A day of the file missing from the program is created with its slots. A day that exists but has no exercise (an import cut short) gets the file's slots; one that has exercises keeps them (a warning says so).
 - **Pathway** that exists: same id and position. Its name, note and baseline become the file's. **Stages are matched by name**: a matched stage keeps its id and takes the file's length, note, days, groups and criteria. **Criteria are replaced** by the file's; a criterion identical to a saved one keeps its id, so a confirmed manual criterion stays confirmed as long as its words do not change. Stages saved but missing from the file are **kept**, after the file's (a warning lists them): the import never deletes a stage. **Transitions are never changed.**
 - **Journal values** are never touched by the JSON import.
 
 The import is **not atomic**: steps are written one after the other (indicators, movements, programs, days, exercises, pathways, history). If one fails, the steps before it stay written and the screen says where it stopped; importing the same file again plans only what is missing.
+
+## After the import
+
+Once every step is written, the screen offers to follow what the import created, and does nothing until the user taps:
+
+- for each program created and not archived: "Suivre « X » maintenant ?" with **Rendre actif**, which makes it the active program (its next day is then suggested on the home screen);
+- for each pathway created without a `history`: **Commencer « Y »**, which opens the pathway, where "Commencer" starts it with a date.
+
+A program or a pathway that already existed, or one created archived, is not offered.
 
 ## Errors
 

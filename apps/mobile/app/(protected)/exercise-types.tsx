@@ -1,10 +1,11 @@
 import { useRouter } from "expo-router";
-import { Button, Input } from "heroui-native";
+import { Input } from "heroui-native";
 import { PlusIcon } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, SectionList, View } from "react-native";
 
 import MovementCard from "@/components/exercise-type-card";
+import { Screen, SCREEN_CONTENT } from "@/components/screen";
 import { Text } from "@/components/ui/text";
 import {
 	isLibraryMovement,
@@ -13,6 +14,7 @@ import {
 import { useMovements } from "@/lib/queries/movements";
 import type { Movement } from "@/lib/queries/types";
 import { useThemeColors } from "@/lib/theme";
+import { cn } from "@/lib/utils";
 
 export default function ExerciseTypes() {
 	const exerciseTypesQuery = useMovements();
@@ -39,41 +41,35 @@ export default function ExerciseTypes() {
 		router.push("/exercise-type/new");
 	};
 
-	if (exerciseTypesQuery.error && !exerciseTypesQuery.data) {
-		return (
-			<View className="flex-1 items-center justify-center bg-background p-4">
-				<Text className="text-sm text-muted mb-4">
-					Impossible de charger les exercices.
-				</Text>
-				<Button onPress={() => exerciseTypesQuery.refetch()}>Réessayer</Button>
-			</View>
-		);
-	}
-
-	if (!isLoading && exerciseTypes.length === 0) {
-		return (
-			<View className="flex-1 bg-background">
-				<View className="flex-1 items-center justify-center p-4">
-					<View className="flex flex-col items-center gap-4">
-						<Text className="text-sm text-muted">Aucun exercice.</Text>
-						<Button onPress={handleCreateExercise} className="w-full">
-							Créer un exercice
-						</Button>
-					</View>
-				</View>
-			</View>
-		);
-	}
-
 	return (
-		<View className="flex-1 bg-background">
+		<Screen
+			scroll={false}
+			// The list adjusts its insets to the safe area itself
+			edges={[]}
+			state={{
+				error:
+					!!exerciseTypesQuery.error &&
+					!exerciseTypesQuery.data &&
+					"Impossible de charger les exercices.",
+				onRetry: () => exerciseTypesQuery.refetch(),
+				empty: !isLoading &&
+					exerciseTypes.length === 0 && {
+						message: "Aucun exercice.",
+						action: {
+							label: "Créer un exercice",
+							onPress: handleCreateExercise,
+						},
+					},
+			}}
+		>
 			<SectionList
 				sections={isLoading ? [] : sections}
 				keyExtractor={(item) => item.id}
 				keyboardShouldPersistTaps="handled"
 				keyboardDismissMode="on-drag"
 				stickySectionHeadersEnabled={false}
-				contentContainerStyle={{ padding: 16 }}
+				contentContainerClassName={cn("p-4", SCREEN_CONTENT)}
+				contentInsetAdjustmentBehavior="automatic"
 				ListHeaderComponent={
 					<View className="gap-4 mb-2">
 						<Pressable
@@ -121,6 +117,6 @@ export default function ExerciseTypes() {
 					)
 				}
 			/>
-		</View>
+		</Screen>
 	);
 }

@@ -48,6 +48,8 @@ export type Cadence = "free" | "per_day" | "per_week";
 export type CadenceProgram = {
 	id: string;
 	name: string;
+	/** Set when the program is archived: its days are no longer expected (missing: not archived) */
+	archived_at?: string | null;
 	program_days: {
 		id: string;
 		name: string;
@@ -75,9 +77,9 @@ export type ActiveDay = {
 export type StageDay = { stage_id: string; program_day_id: string };
 
 /**
- * The program days expected now, in the programs' and the days' order. A day linked to no stage is
- * always expected. A day linked to stages is expected only while one of them is current, from the
- * day it was entered; otherwise it is left out.
+ * The program days expected now, in the programs' and the days' order. The days of an archived
+ * program are never expected. A day linked to no stage is always expected. A day linked to stages is
+ * expected only while one of them is current, from the day it was entered; otherwise it is left out.
  */
 export function activeDays(
 	programs: CadenceProgram[],
@@ -98,7 +100,8 @@ export function activeDays(
 		]);
 	}
 
-	return programs.flatMap((program) =>
+	const current = programs.filter((program) => !program.archived_at);
+	return current.flatMap((program) =>
 		[...program.program_days]
 			.sort((a, b) => a.position - b.position)
 			.flatMap((day): ActiveDay[] => {
@@ -128,6 +131,35 @@ export function activeDays(
 				];
 			}),
 	);
+}
+
+/**
+ * Every program day, for the criteria of a pathway and the names they show: the days of a current
+ * program as activeDays gives them without the stages, then those of archived programs, kept so a
+ * criterion naming one still shows its name and counts its done sessions, but free: an archived day
+ * expects nothing, so its adherence has nothing left to measure.
+ */
+export function criteriaDays(programs: CadenceProgram[]): ActiveDay[] {
+	const archived = programs.filter((program) => program.archived_at);
+	return [
+		...activeDays(programs),
+		...archived.flatMap((program) =>
+			[...program.program_days]
+				.sort((a, b) => a.position - b.position)
+				.map(
+					(day): ActiveDay => ({
+						id: day.id,
+						name: day.name,
+						programId: program.id,
+						programName: program.name,
+						cadence: "free",
+						count: null,
+						minGapHours: null,
+						activeSince: null,
+					}),
+				),
+		),
+	];
 }
 
 // Pathways ----------------------------------------------------------------------------------------

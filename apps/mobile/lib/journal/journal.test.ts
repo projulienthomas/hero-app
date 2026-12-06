@@ -712,6 +712,7 @@ test("the export describes itself and carries no internal id", () => {
 			{
 				id: "program-1",
 				name: "Programme A",
+				archived_at: null,
 				program_days: [
 					{
 						id: "day-2",
@@ -774,6 +775,23 @@ test("the export describes itself and carries no internal id", () => {
 								],
 							},
 						],
+					},
+				],
+			},
+			// Archived: exported with `archived`, so it reads back archived
+			{
+				id: "program-2",
+				name: "Programme B",
+				archived_at: "2026-03-05T10:00:00Z",
+				program_days: [
+					{
+						id: "day-3",
+						name: "Jour 1",
+						position: 1,
+						cadence: "free",
+						cadence_count: null,
+						min_gap_hours: null,
+						slots: [],
 					},
 				],
 			},
@@ -901,6 +919,11 @@ test("the export describes itself and carries no internal id", () => {
 					slots: [],
 				},
 			],
+		},
+		{
+			name: "Programme B",
+			archived: true,
+			days: [{ name: "Jour 1", slots: [] }],
 		},
 	]);
 	// Oldest session first; sets in order; a timed set has seconds and no reps

@@ -22,12 +22,14 @@ import {
 import { Fragment, type ReactNode } from "react";
 import { Alert, ScrollView, View } from "react-native";
 
+import { SCREEN_CONTENT } from "@/components/screen";
 import { SettingsAppearance } from "@/components/settings-appearance";
 import { Text } from "@/components/ui/text";
 import { useAuth } from "@/context/supabase-provider";
 import { hasUnsent } from "@/lib/session/draft";
 import { loadActiveDraft } from "@/lib/session/draft-storage";
 import { useThemeColors } from "@/lib/theme";
+import { cn } from "@/lib/utils";
 
 type Link = {
 	label: string;
@@ -150,7 +152,7 @@ export default function Settings() {
 	return (
 		<ScrollView
 			className="flex-1 bg-background"
-			contentContainerClassName="gap-6 p-4 pb-16"
+			contentContainerClassName={cn("gap-6 p-4 pb-16", SCREEN_CONTENT)}
 		>
 			<Section title="Entraînement">
 				<LinkRows links={TRAINING} />

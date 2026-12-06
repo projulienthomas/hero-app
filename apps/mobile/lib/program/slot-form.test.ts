@@ -54,6 +54,31 @@ test("each set is checked on its own", () => {
 	assert.match(messages[2], /charge/);
 });
 
+test("a set's problem names the input to focus", () => {
+	const sets = [
+		set,
+		{ ...set, repMin: "12", repMax: "8" },
+		{ ...set, restSeconds: "7,5" },
+		{ ...set, loadRule: "step", loadValue: "deux" },
+		{ ...set, repMin: "-1", repMax: "x" },
+		{ ...set, repMax: "1,5" },
+	];
+	assert.deepEqual(
+		slotFormIssues({ ...form, sets }).map((issue) => issue.input),
+		[
+			"set:1:repMax",
+			"set:2:rest",
+			"set:3:load",
+			"set:4:repMin",
+			"set:5:repMax",
+		],
+	);
+	assert.equal(
+		slotFormIssues({ ...form, restSeconds: "x" })[0].input,
+		undefined,
+	);
+});
+
 test("the first set and a same load have no load value", () => {
 	const first = { ...set, loadRule: "step", loadValue: "deux" };
 	assert.deepEqual(fields({ ...form, sets: [first] }), []);

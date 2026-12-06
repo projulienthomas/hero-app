@@ -8,9 +8,9 @@ import {
 	type LucideIcon,
 } from "lucide-react-native";
 import { useState } from "react";
-import { ActivityIndicator, Alert, ScrollView, View } from "react-native";
+import { Alert, View } from "react-native";
 
-import { SafeAreaView } from "@/components/safe-area-view";
+import { Screen, ScreenLoading } from "@/components/screen";
 import { TimeField } from "@/components/time-field";
 import { Text } from "@/components/ui/text";
 import {
@@ -74,8 +74,8 @@ export default function Reminders() {
 
 	if (!notificationsAvailable()) {
 		return (
-			<SafeAreaView className="flex-1 bg-background" edges={["bottom"]}>
-				<View className="m-4 gap-3 rounded-xl border border-border bg-surface p-4">
+			<Screen>
+				<View className="gap-3 rounded-xl border border-border bg-surface p-4">
 					<BellOff size={28} strokeWidth={1.3} color={themeColors.foreground} />
 					<Text className="text-lg font-semibold">
 						Une mise à jour est nécessaire
@@ -85,16 +85,12 @@ export default function Reminders() {
 						Installe la dernière version, puis reviens ici.
 					</Text>
 				</View>
-			</SafeAreaView>
+			</Screen>
 		);
 	}
 
 	if (!settings.data) {
-		return (
-			<View className="flex-1 items-center justify-center bg-background">
-				<ActivityIndicator color={themeColors.mutedForeground} />
-			</View>
-		);
+		return <ScreenLoading />;
 	}
 	const current = settings.data;
 	const denied = permission.data === "denied";
@@ -137,59 +133,53 @@ export default function Reminders() {
 		save.mutate({ ...current, [kind]: { ...current[kind], ...time } });
 
 	return (
-		<SafeAreaView className="flex-1 bg-background" edges={["bottom"]}>
-			<ScrollView
-				className="flex-1"
-				contentContainerClassName="gap-4 p-4 pb-16"
-			>
-				<Text className="text-muted">
-					Un rappel discret, seulement les jours où il y a quelque chose à
-					faire. Rien n’est envoyé si c’est déjà fait.
-				</Text>
+		<Screen contentContainerClassName="gap-4">
+			<Text className="text-muted">
+				Un rappel discret, seulement les jours où il y a quelque chose à faire.
+				Rien n’est envoyé si c’est déjà fait.
+			</Text>
 
-				{denied && (
-					<View className="gap-3 rounded-xl border border-border bg-surface p-4">
-						<Text className="font-semibold">Notifications désactivées</Text>
-						<Text className="text-sm text-muted">
-							{anyEnabled
-								? "Tes rappels sont réglés, mais ton téléphone bloque les notifications de Hero App : aucun ne s’affichera."
-								: "Ton téléphone bloque les notifications de Hero App. Autorise-les dans ses réglages pour activer un rappel."}
-						</Text>
-						<Button variant="secondary" onPress={openNotificationSettings}>
-							<Button.Label>Ouvrir les réglages</Button.Label>
-						</Button>
-					</View>
-				)}
+			{denied && (
+				<View className="gap-3 rounded-xl border border-border bg-surface p-4">
+					<Text className="font-semibold">Notifications désactivées</Text>
+					<Text className="text-sm text-muted">
+						{anyEnabled
+							? "Tes rappels sont réglés, mais ton téléphone bloque les notifications de Hero App : aucun ne s’affichera."
+							: "Ton téléphone bloque les notifications de Hero App. Autorise-les dans ses réglages pour activer un rappel."}
+					</Text>
+					<Button variant="secondary" onPress={openNotificationSettings}>
+						<Button.Label>Ouvrir les réglages</Button.Label>
+					</Button>
+				</View>
+			)}
 
-				<ReminderCard
-					icon={CalendarCheck}
-					title="Séances du jour"
-					description="Les jours où une séance est prévue selon la cadence de tes jours de programme, et tant qu’elle n’est pas faite."
-					enabled={current.sessions.enabled}
-					time={current.sessions}
-					disabled={asking}
-					onToggle={(enabled) => toggle("sessions", enabled)}
-					onTime={(time) => setTime("sessions", time)}
-				/>
+			<ReminderCard
+				icon={CalendarCheck}
+				title="Séances du jour"
+				description="Les jours où une séance est prévue selon la cadence de tes jours de programme, et tant qu’elle n’est pas faite."
+				enabled={current.sessions.enabled}
+				time={current.sessions}
+				disabled={asking}
+				onToggle={(enabled) => toggle("sessions", enabled)}
+				onTime={(time) => setTime("sessions", time)}
+			/>
 
-				<ReminderCard
-					icon={NotebookPen}
-					title="Journal du soir"
-					description="Si le journal du jour n’est pas encore complet."
-					enabled={current.journal.enabled}
-					time={current.journal}
-					disabled={asking}
-					onToggle={(enabled) => toggle("journal", enabled)}
-					onTime={(time) => setTime("journal", time)}
-				/>
+			<ReminderCard
+				icon={NotebookPen}
+				title="Journal du soir"
+				description="Si le journal du jour n’est pas encore complet."
+				enabled={current.journal.enabled}
+				time={current.journal}
+				disabled={asking}
+				onToggle={(enabled) => toggle("journal", enabled)}
+				onTime={(time) => setTime("journal", time)}
+			/>
 
-				<Text className="text-sm text-muted">
-					Les rappels restent sur ce téléphone. Ils sont préparés pour les{" "}
-					{PLANNED_DAYS} prochains jours et mis à jour à chaque ouverture de
-					l’app : sans ouverture pendant une semaine, ils s’arrêtent
-					d’eux-mêmes.
-				</Text>
-			</ScrollView>
-		</SafeAreaView>
+			<Text className="text-sm text-muted">
+				Les rappels restent sur ce téléphone. Ils sont préparés pour les{" "}
+				{PLANNED_DAYS} prochains jours et mis à jour à chaque ouverture de l’app
+				: sans ouverture pendant une semaine, ils s’arrêtent d’eux-mêmes.
+			</Text>
+		</Screen>
 	);
 }

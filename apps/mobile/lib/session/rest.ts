@@ -1,6 +1,7 @@
-// Rest timer built on stored times: the state is when the rest started and how long it lasts, so the
-// remaining time is recomputed from the clock and survives backgrounding or the app being killed.
-// Pure functions, unit-tested with `npm test`.
+// Rest timer of the guided session, a thin layer over the countdown engine (lib/timer/countdown.ts,
+// ADR-0007). The state is when the rest started and how long it lasts: that is the shape kept in the
+// versioned draft (ADR-0002), so a rest is never paused. Pure functions, unit-tested with `npm test`.
+import * as countdown from "../timer/countdown.ts";
 
 export type RestTimer = {
 	/** Epoch milliseconds */
@@ -11,10 +12,22 @@ export type RestTimer = {
 export type RestPhase = "resting" | "ready" | "done";
 
 /** Last seconds of a rest: the lifter gets ready for the next set */
-export const READY_SECONDS = 10;
+export const READY_SECONDS = countdown.READY_SECONDS;
+
+function asCountdown(timer: RestTimer): countdown.Countdown {
+	return {
+		startedAt: timer.startedAt,
+		durationSeconds: timer.durationSeconds,
+		pausedAt: null,
+	};
+}
 
 export function startRest(durationSeconds: number, now: number): RestTimer {
-	return { startedAt: now, durationSeconds: Math.max(0, durationSeconds) };
+	const started = countdown.start(durationSeconds, now);
+	return {
+		startedAt: started.startedAt,
+		durationSeconds: started.durationSeconds,
+	};
 }
 
 export function restEndsAt(timer: RestTimer): number {
@@ -23,13 +36,16 @@ export function restEndsAt(timer: RestTimer): number {
 
 /** Whole seconds left, rounded up so 0 only shows once the rest is over */
 export function remainingSeconds(timer: RestTimer, now: number): number {
-	return Math.max(0, Math.ceil((restEndsAt(timer) - now) / 1000));
+	return countdown.remainingSeconds(asCountdown(timer), now);
 }
 
 export function restPhase(timer: RestTimer, now: number): RestPhase {
-	const left = remainingSeconds(timer, now);
-	if (left === 0) return "done";
-	return left <= READY_SECONDS ? "ready" : "resting";
+	const current = countdown.phase(asCountdown(timer), now);
+	return current === "done"
+		? "done"
+		: current === "ready"
+			? "ready"
+			: "resting";
 }
 
 /** Adds or removes time; never ends before now */
@@ -38,22 +54,15 @@ export function adjustRest(
 	deltaSeconds: number,
 	now: number,
 ): RestTimer {
-	const elapsedSeconds = Math.max(0, (now - timer.startedAt) / 1000);
-	const durationSeconds = Math.max(
-		Math.ceil(elapsedSeconds),
-		timer.durationSeconds + deltaSeconds,
-	);
-	return { ...timer, durationSeconds };
+	const adjusted = countdown.adjust(asCountdown(timer), deltaSeconds, now);
+	return { ...timer, durationSeconds: adjusted.durationSeconds };
 }
 
 /** Seconds from now until the end, for scheduling the notification; null once it is over */
 export function secondsUntilEnd(timer: RestTimer, now: number): number | null {
-	const left = (restEndsAt(timer) - now) / 1000;
-	return left > 0 ? left : null;
+	return countdown.secondsUntilEnd(asCountdown(timer), now);
 }
 
 export function formatRest(seconds: number): string {
-	const minutes = Math.floor(seconds / 60);
-	const rest = seconds % 60;
-	return `${minutes}:${rest.toString().padStart(2, "0")}`;
+	return countdown.format(seconds);
 }

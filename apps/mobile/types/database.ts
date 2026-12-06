@@ -989,6 +989,7 @@ export type Database = {
 			};
 			programs: {
 				Row: {
+					archived_at: string | null;
 					created_at: string;
 					id: string;
 					legacy_key: string | null;
@@ -998,6 +999,7 @@ export type Database = {
 				};
 				ComputedFields: never;
 				Insert: {
+					archived_at?: string | null;
 					created_at?: string;
 					id?: string;
 					legacy_key?: string | null;
@@ -1006,6 +1008,7 @@ export type Database = {
 					updated_at?: string;
 				};
 				Update: {
+					archived_at?: string | null;
 					created_at?: string;
 					id?: string;
 					legacy_key?: string | null;

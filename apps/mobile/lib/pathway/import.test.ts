@@ -443,6 +443,15 @@ test("an empty account gets everything, in order, with the names resolved", () =
 		indicatorA?.kind === "indicator" && indicatorA.row.id,
 	);
 
+	// The end of the import offers the new program and the pathway created without a history
+	const track = plan.steps.filter((step) => step.kind === "pathway")[1];
+	assert.deepEqual(plan.followUp, {
+		programs: [{ id: "id-9", name: "Routine A" }],
+		pathways: [
+			{ id: track?.kind === "pathway" ? track.id : "", name: "Piste exemple" },
+		],
+	});
+
 	const history = plan.steps.find((step) => step.kind === "history");
 	assert.deepEqual(
 		history?.kind === "history" &&
@@ -459,6 +468,71 @@ test("an empty account gets everything, in order, with the names resolved", () =
 	);
 });
 
+test("a program archived in the file is created archived and not offered; an existing one is left as it is", () => {
+	const file = (archived: boolean) =>
+		JSON.stringify({
+			format: "hero-app.export",
+			version: 1,
+			programs: [
+				{
+					name: "Programme A",
+					archived,
+					days: [{ name: "Jour 1" }],
+				},
+				{ name: "Programme B", active: true, days: [{ name: "Jour 1" }] },
+			],
+			pathways: [
+				{ name: "Parcours A", archived: true, stages: [] },
+				{
+					name: "Parcours B",
+					stages: [{ name: "Étape 1" }],
+					history: [{ kind: "start", stage: "Étape 1", effective_on: TODAY }],
+				},
+			],
+		});
+	const plan = planned(
+		planImport(parsed(file(true)), emptyContext(), {
+			today: TODAY,
+			now: NOW,
+			newId: ids(),
+		}),
+	);
+	const rows = plan.steps.flatMap((step) =>
+		step.kind === "program" ? [[step.row.name, step.row.archived_at]] : [],
+	);
+	assert.deepEqual(rows, [
+		["Programme A", NOW],
+		["Programme B", null],
+	]);
+	// `active` never changes the active program; only the current program is offered, no pathway: one
+	// is archived, the other already started by its history
+	assert.deepEqual(
+		plan.followUp.programs.map((program) => program.name),
+		["Programme B"],
+	);
+	assert.deepEqual(plan.followUp.pathways, []);
+	// The summary keeps its shape
+	assert.deepEqual(plan.summary.programs, {
+		created: ["Programme A", "Programme B"],
+		existing: [],
+	});
+
+	// Already in the account (archived or not): never changed, never offered
+	const after = apply(emptyContext(), plan.steps);
+	const again = planned(
+		planImport(parsed(file(false)), after, {
+			today: TODAY,
+			now: NOW,
+			newId: ids(),
+		}),
+	);
+	assert.equal(
+		again.steps.some((step) => step.kind === "program"),
+		false,
+	);
+	assert.deepEqual(again.followUp, { programs: [], pathways: [] });
+});
+
 test("planning the same file again plans nothing", () => {
 	const doc = parsed(EXAMPLE);
 	const first = planned(
@@ -469,6 +543,8 @@ test("planning the same file again plans nothing", () => {
 		planImport(doc, after, { today: TODAY, now: NOW, newId: ids() }),
 	);
 	assert.deepEqual(second.steps, []);
+	// Nothing created: nothing to follow
+	assert.deepEqual(second.followUp, { programs: [], pathways: [] });
 	assert.deepEqual(second.summary.pathways, {
 		created: [],
 		updated: [],

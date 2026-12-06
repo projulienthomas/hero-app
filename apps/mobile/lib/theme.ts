@@ -18,6 +18,11 @@ const TOKENS = {
 	destructive: "--color-danger",
 	success: "--color-success",
 	warning: "--color-warning",
+	chart1: "--color-chart-1",
+	chart2: "--color-chart-2",
+	chart3: "--color-chart-3",
+	chart4: "--color-chart-4",
+	chart5: "--color-chart-5",
 } as const;
 
 export type ThemeColors = Record<keyof typeof TOKENS, string>;

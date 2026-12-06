@@ -5,9 +5,10 @@ import { useRouter } from "expo-router";
 import { Button } from "heroui-native";
 import { ChevronLeft, ChevronRight, NotebookPen } from "lucide-react-native";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { MonthGrid } from "@/components/month-grid";
+import { Screen, ScreenLoading, ScreenMessage } from "@/components/screen";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import {
@@ -141,10 +142,7 @@ export default function Days() {
 	const isCurrentMonth = month.from === thisMonth;
 
 	return (
-		<ScrollView
-			className="flex-1 bg-background"
-			contentContainerClassName="gap-5 p-4 pb-16"
-		>
+		<Screen contentContainerClassName="gap-5">
 			<View className="flex-row items-center justify-between">
 				<Pressable
 					onPress={() => goToMonth(-1)}
@@ -175,26 +173,23 @@ export default function Days() {
 				</Pressable>
 			</View>
 
+			{/* Under the month navigation, which stays usable while a month loads */}
 			{isLoading ? (
-				<View className="items-center py-12">
-					<ActivityIndicator />
-				</View>
+				<ScreenLoading className="py-12" />
 			) : error ? (
-				<View className="items-center gap-4 py-12">
-					<Text className="text-center text-muted">
-						{errorMessage(error, "Impossible de charger ce mois.")}
-					</Text>
-					<Button
-						variant="secondary"
-						onPress={() => {
+				<ScreenMessage
+					className="py-12"
+					message={errorMessage(error, "Impossible de charger ce mois.")}
+					isAlert
+					action={{
+						label: "Réessayer",
+						onPress: () => {
 							sessionsQuery.refetch();
 							indicatorsQuery.refetch();
 							entriesQuery.refetch();
-						}}
-					>
-						<Button.Label>Réessayer</Button.Label>
-					</Button>
-				</View>
+						},
+					}}
+				/>
 			) : (
 				<>
 					<MonthGrid
@@ -363,6 +358,6 @@ export default function Days() {
 					)}
 				</>
 			)}
-		</ScrollView>
+		</Screen>
 	);
 }

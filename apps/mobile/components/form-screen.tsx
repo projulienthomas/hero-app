@@ -1,14 +1,7 @@
-import { useHeaderHeight } from "expo-router/react-navigation";
 import { useRef, type RefObject } from "react";
-import {
-	KeyboardAvoidingView,
-	Platform,
-	ScrollView,
-	View,
-	type ViewProps,
-} from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ScrollView, View, type ViewProps } from "react-native";
 
+import { Screen } from "@/components/screen";
 import { cn } from "@/lib/utils";
 
 type Focusable = { focus: () => void };
@@ -60,7 +53,7 @@ export type FormScroll = ReturnType<typeof useFormScroll>;
  * A screen of fields under a navigation header: the screen background, a scroll view that keeps taps
  * on the fields and dismisses the keyboard on drag, the keyboard avoided by the height of the header
  * above it, and room for the home indicator at the end. Any screen of a stack or tabs navigator can
- * use it: without a header shown, the height is 0.
+ * use it: without a header shown, the height is 0. A Screen with a form.
  */
 export function FormScreen(props: {
 	children: ViewProps["children"];
@@ -68,29 +61,13 @@ export function FormScreen(props: {
 	scroll?: FormScroll;
 	contentContainerClassName?: string;
 }) {
-	const headerHeight = useHeaderHeight();
-	const insets = useSafeAreaInsets();
-
 	return (
-		<KeyboardAvoidingView
-			className="flex-1 bg-background"
-			behavior={Platform.OS === "ios" ? "padding" : undefined}
-			keyboardVerticalOffset={headerHeight}
+		<Screen
+			form={props.scroll}
+			keyboard
+			contentContainerClassName={cn("gap-6", props.contentContainerClassName)}
 		>
-			<ScrollView
-				ref={props.scroll?.scrollRef}
-				innerViewRef={props.scroll?.contentRef}
-				className="flex-1"
-				contentContainerClassName={cn(
-					"gap-6 p-4",
-					props.contentContainerClassName,
-				)}
-				keyboardShouldPersistTaps="handled"
-				keyboardDismissMode="on-drag"
-			>
-				{props.children}
-				<View style={{ height: insets.bottom + 16 }} />
-			</ScrollView>
-		</KeyboardAvoidingView>
+			{props.children}
+		</Screen>
 	);
 }
