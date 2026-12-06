@@ -148,71 +148,71 @@ export function NewSessionSheet(props: {
 			onClose={props.onClose}
 			contentContainerStyle={{ padding: 16, flexGrow: 1 }}
 		>
+			{/* While the session is created the list stays, dimmed and inert: swapping it for a spinner
+			    shrank the sheet, which fits its content, and grew it back as it closed */}
 			<View>
-				{isLoading ? (
-					<View className="pt-14 items-center justify-center">
-						<ActivityIndicator size="large" />
-					</View>
-				) : (
-					<View>
-						<Text className="text-xl font-bold text-foreground mb-1">
-							Nouvelle séance
-						</Text>
-						{program && (
-							<Text className="text-sm text-muted mb-4">{program.name}</Text>
-						)}
-						<View className="gap-2">
-							{days.length > 0 && (
-								<ProgramDayChoices days={days} onPick={handleCreateSession} />
-							)}
-							{otherPrograms.length > 0 && (
-								<Text className="mt-2 text-sm text-muted">
-									{program ? "Autres programmes" : "Programmes"}
-								</Text>
-							)}
-							{otherPrograms.map((other) => {
-								const expanded = other.id === expandedProgramId;
-								const Chevron = expanded ? ChevronDown : ChevronRight;
-								return (
-									<View key={other.id} className="gap-2">
-										<Pressable
-											onPress={() =>
-												setExpandedProgramId(expanded ? null : other.id)
-											}
-											accessibilityRole="button"
-											accessibilityState={{ expanded }}
-											className="flex-row items-center justify-between rounded-md border border-border px-4 py-3 active:opacity-70"
-										>
-											<Text className="flex-1 text-base text-foreground">
-												{other.name}
-											</Text>
-											<Chevron size={18} color={iconColor} />
-										</Pressable>
-										{expanded && other.program_days.length > 0 && (
-											<ProgramDayChoices
-												days={other.program_days.map((day) => ({
-													id: day.id,
-													name: day.name,
-													position: day.position,
-													slotCount: day.slots[0]?.count ?? 0,
-												}))}
-												onPick={handleCreateSession}
-											/>
-										)}
-									</View>
-								);
-							})}
-							<Pressable
-								onPress={() => handleCreateSession(null)}
-								className="rounded-md border border-dashed border-border px-4 py-3 active:opacity-70"
-							>
-								<Text className="text-base text-muted">
-									Séance libre, hors programme
-								</Text>
-							</Pressable>
-						</View>
-					</View>
+				<View className="mb-1 flex-row items-center justify-between gap-3">
+					<Text className="flex-1 text-xl font-bold text-foreground">
+						Nouvelle séance
+					</Text>
+					{isLoading && <ActivityIndicator />}
+				</View>
+				{program && (
+					<Text className="text-sm text-muted mb-4">{program.name}</Text>
 				)}
+				<View
+					pointerEvents={isLoading ? "none" : "auto"}
+					className={cn("gap-2", isLoading && "opacity-50")}
+				>
+					{days.length > 0 && (
+						<ProgramDayChoices days={days} onPick={handleCreateSession} />
+					)}
+					{otherPrograms.length > 0 && (
+						<Text className="mt-2 text-sm text-muted">
+							{program ? "Autres programmes" : "Programmes"}
+						</Text>
+					)}
+					{otherPrograms.map((other) => {
+						const expanded = other.id === expandedProgramId;
+						const Chevron = expanded ? ChevronDown : ChevronRight;
+						return (
+							<View key={other.id} className="gap-2">
+								<Pressable
+									onPress={() =>
+										setExpandedProgramId(expanded ? null : other.id)
+									}
+									accessibilityRole="button"
+									accessibilityState={{ expanded }}
+									className="flex-row items-center justify-between rounded-md border border-border px-4 py-3 active:opacity-70"
+								>
+									<Text className="flex-1 text-base text-foreground">
+										{other.name}
+									</Text>
+									<Chevron size={18} color={iconColor} />
+								</Pressable>
+								{expanded && other.program_days.length > 0 && (
+									<ProgramDayChoices
+										days={other.program_days.map((day) => ({
+											id: day.id,
+											name: day.name,
+											position: day.position,
+											slotCount: day.slots[0]?.count ?? 0,
+										}))}
+										onPick={handleCreateSession}
+									/>
+								)}
+							</View>
+						);
+					})}
+					<Pressable
+						onPress={() => handleCreateSession(null)}
+						className="rounded-md border border-dashed border-border px-4 py-3 active:opacity-70"
+					>
+						<Text className="text-base text-muted">
+							Séance libre, hors programme
+						</Text>
+					</Pressable>
+				</View>
 			</View>
 		</Sheet>
 	);
