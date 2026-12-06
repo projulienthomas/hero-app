@@ -193,6 +193,7 @@ export default function PathwayScreen() {
 				targetId: target.stages[0]?.id,
 				minDay: null,
 				confirmLabel: "Commencer",
+				choiceLabel: (choice) => `Commencer à « ${choice.name} »`,
 				withNote: true,
 			},
 		});

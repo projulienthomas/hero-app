@@ -179,6 +179,10 @@ export default function StageScreen() {
 				targetId: input.targetId,
 				minDay: last?.effective_on ?? null,
 				confirmLabel: "Confirmer",
+				choiceLabel: (choice) =>
+					choice.id === null
+						? "Terminer le parcours"
+						: `Aller à « ${choice.name} »`,
 				withNote: true,
 			},
 			action: {
