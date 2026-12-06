@@ -2,7 +2,7 @@ import {
 	BottomSheet,
 	BottomSheetScrollView,
 } from "@expo/ui/community/bottom-sheet";
-import { useEffect, useRef, type ComponentProps } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import {
 	useWindowDimensions,
 	type StyleProp,
@@ -46,6 +46,12 @@ export function Sheet(props: SheetProps) {
 	const window = useWindowDimensions();
 	const insets = useSafeAreaInsets();
 	const fitsContent = !props.snapPoints;
+	// The content as it was while open: a screen often empties the sheet as it closes it (its selection
+	// back to null), and the sheet would slide down empty, shrunk to its drag indicator. Closing, the sheet
+	// keeps showing what it showed until it is gone.
+	const [shownChildren, setShownChildren] = useState(props.children);
+	if (props.isOpen && shownChildren !== props.children)
+		setShownChildren(props.children);
 
 	useEffect(() => {
 		if (props.isOpen) sheetRef.current?.snapToIndex(props.openAt ?? 0);
@@ -80,7 +86,7 @@ export function Sheet(props: SheetProps) {
 				{props.title && (
 					<Text className="mb-4 text-xl font-bold">{props.title}</Text>
 				)}
-				{props.children}
+				{props.isOpen ? props.children : shownChildren}
 			</BottomSheetScrollView>
 		</BottomSheet>
 	);
