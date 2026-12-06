@@ -67,7 +67,14 @@ function RootStack() {
 	}
 
 	return (
-		<Stack screenOptions={{ headerShown: false, gestureEnabled: false }}>
+		<Stack
+			screenOptions={{
+				headerShown: false,
+				gestureEnabled: false,
+				// Opaque like the protected stack's (the auth modals, the not-found screen)
+				headerTransparent: false,
+			}}
+		>
 			{/* The title of a group or of welcome is what the back button of the not-found screen
 			    above it is read as (VoiceOver, long press menu): without one, "(protected)" */}
 			<Stack.Protected guard={!!session}>

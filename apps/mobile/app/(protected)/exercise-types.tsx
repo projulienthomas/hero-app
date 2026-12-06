@@ -112,7 +112,7 @@ export default function ExerciseTypes() {
 					</View>
 				)}
 				ListEmptyComponent={
-					isLoading ? null : (
+					isLoading ? undefined : (
 						<Text className="text-sm text-muted mt-4">Aucun résultat.</Text>
 					)
 				}

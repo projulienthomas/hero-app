@@ -1,10 +1,5 @@
 import { ConfigContext, ExpoConfig } from "expo/config";
-import {
-	ConfigPlugin,
-	withAppDelegate,
-	withEntitlementsPlist,
-	withInfoPlist,
-} from "expo/config-plugins";
+import { ConfigPlugin, withEntitlementsPlist } from "expo/config-plugins";
 
 // expo-notifications declares the push entitlement; the app only schedules local notifications (end of
 // rest, reminders), which need none. Without it, a free Apple development profile can sign the app.
@@ -13,47 +8,6 @@ const withoutPushEntitlement: ConfigPlugin = (config) =>
 		delete mod.modResults["aps-environment"];
 		return mod;
 	});
-
-// An app built with the iOS 27 SDK is killed at launch unless it adopts the scene life cycle. Expo ships
-// the scene delegate, but its template still creates the window in the app delegate: declare the scene
-// and let its delegate create the window and start React Native.
-const WINDOW_SETUP =
-	/\n#if os\(iOS\) \|\| os\(tvOS\)\n\s*window = UIWindow\([^\n]*\n\s*factory\.startReactNative\([\s\S]*?\n#endif\n/;
-const APP_DELEGATE = "class AppDelegate: ExpoAppDelegate {";
-
-const withSceneLifecycle: ConfigPlugin = (config) =>
-	withAppDelegate(
-		withInfoPlist(config, (mod) => {
-			mod.modResults.UIApplicationSceneManifest = {
-				UIApplicationSupportsMultipleScenes: false,
-				UISceneConfigurations: {
-					UIWindowSceneSessionRoleApplication: [
-						{
-							UISceneConfigurationName: "Default Configuration",
-							UISceneDelegateClassName: "EXExpoAppSceneDelegate",
-						},
-					],
-				},
-			};
-			return mod;
-		}),
-		(mod) => {
-			const source = mod.modResults.contents;
-			if (source.includes("ExpoReactNativeFactoryProvider")) return mod;
-			if (!source.includes(APP_DELEGATE) || !WINDOW_SETUP.test(source)) {
-				throw new Error(
-					"withSceneLifecycle: the generated AppDelegate has changed, update the plugin",
-				);
-			}
-			mod.modResults.contents = source
-				.replace(
-					APP_DELEGATE,
-					"class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider {",
-				)
-				.replace(WINDOW_SETUP, "");
-			return mod;
-		},
-	);
 
 const appConfig = ({ config }: ConfigContext): ExpoConfig => ({
 	...config,
@@ -115,4 +69,4 @@ const appConfig = ({ config }: ConfigContext): ExpoConfig => ({
 });
 
 export default (context: ConfigContext): ExpoConfig =>
-	withSceneLifecycle(withoutPushEntitlement(appConfig(context)));
+	withoutPushEntitlement(appConfig(context));

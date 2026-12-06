@@ -23,10 +23,19 @@ import { scheduleRestNotification } from "@/lib/session/rest-notification";
 
 import * as AppleAuthentication from "expo-apple-authentication";
 import { makeRedirectUri } from "expo-auth-session";
-import * as QueryParams from "expo-auth-session/build/QueryParams";
 import * as Crypto from "expo-crypto";
 
 SplashScreen.preventAutoHideAsync();
+
+// The parameters of an OAuth redirect, from its query and its hash
+function redirectParams(url: string): Record<string, string> {
+	const parsed = new URL(url);
+	const params = Object.fromEntries(parsed.searchParams);
+	new URLSearchParams(parsed.hash.replace(/^#/, "")).forEach((value, key) => {
+		params[key] = value;
+	});
+	return params;
+}
 
 // Configure WebBrowser for OAuth
 WebBrowser.maybeCompleteAuthSession();
@@ -149,7 +158,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
 			);
 
 			if (result.type === "success") {
-				const { params: queryParams } = QueryParams.getQueryParams(result.url);
+				const queryParams = redirectParams(result.url);
 
 				if ("code" in queryParams) {
 					const { error: exchangeError } =
@@ -164,9 +173,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
 					return { error: null };
 				}
 
-				// Supabase may put tokens in the hash. Convert # → ? so QueryParams can read it.
+				// Supabase may put tokens in the hash. Convert # → ? so it is read as a query.
 				const fixedUrl = result.url.replace("#", "?");
-				const { params: hashParams } = QueryParams.getQueryParams(fixedUrl);
+				const hashParams = redirectParams(fixedUrl);
 
 				if ("access_token" in hashParams && "refresh_token" in hashParams) {
 					await supabase.auth.setSession({

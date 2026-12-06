@@ -89,7 +89,7 @@ function NumberInput(props: {
 		<View className="flex-1 gap-1">
 			<Text className="text-xs text-muted">{props.label}</Text>
 			<Input
-				ref={(node) => props.attachInput?.(node)}
+				ref={(node: { focus: () => void } | null) => props.attachInput?.(node)}
 				isInvalid={props.isInvalid}
 				variant="secondary"
 				value={props.value}

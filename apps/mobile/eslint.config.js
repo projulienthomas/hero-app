@@ -11,6 +11,9 @@ module.exports = defineConfig([
 			"react-hooks/exhaustive-deps": "off",
 			// Disable unused variables warning
 			"@typescript-eslint/no-unused-vars": "off",
+			// TypeScript already checks the members of a namespace import; this rule misreads the build
+			// of some Expo modules (an export after a comment on the same line) and reports them missing
+			"import/namespace": "off",
 		},
 	},
 ]);
