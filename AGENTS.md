@@ -17,7 +17,7 @@ The app is generic: never commit a third-party program, its texts, technique nam
 
 Monorepo (npm workspaces + Turborepo):
 
-- **apps/mobile**: the product. Expo SDK 57 / React Native app (TypeScript, Expo Router, Uniwind + HeroUI Native, Expo UI, TanStack Query) that talks to Supabase directly: Auth, Postgres through PostgREST with RLS, and RPCs.
+- **apps/mobile**: the product. Expo SDK 58 / React Native app (TypeScript, Expo Router, Uniwind + HeroUI Native, Expo UI, TanStack Query) that talks to Supabase directly: Auth, Postgres through PostgREST with RLS, and RPCs.
 - **apps/web**: marketing site only (Vite + React + Tailwind): landing page, support page, static privacy policy (`public/privacy-policy/`). Deployed on Vercel (`hero-app-web`). The old PWA is unregistered by `vite-plugin-pwa` with `selfDestroying`.
 - **apps/api**: legacy Express + MongoDB API used by the store build released before the Supabase migration. Do not add features; it is removed once the Supabase build has been adopted.
 - **supabase/**: the database. Migrations, local config and seed.

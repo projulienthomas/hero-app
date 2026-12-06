@@ -16,6 +16,7 @@ import {
 	ScrollView,
 	TouchableOpacity,
 	View,
+	type ScrollViewInstance,
 } from "react-native";
 
 import { errorMessage } from "@/lib/errors";
@@ -116,7 +117,7 @@ export default function ProgramPage() {
 		id: string | null;
 		value: string;
 	} | null>(null);
-	const programChipsRef = useRef<ScrollView>(null);
+	const programChipsRef = useRef<ScrollViewInstance>(null);
 
 	const availableExercises = exerciseTypesQuery.data ?? [];
 	const isLoading =

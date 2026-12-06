@@ -4,7 +4,7 @@ import { ReminderSync } from "@/components/reminder-sync";
 import { ResumeGuidedSession } from "@/components/resume-guided-session";
 
 export const unstable_settings = {
-	initialRouteName: "(tabs)",
+	anchor: "(tabs)",
 };
 
 // Only mounted signed in: the root layout guards this group (Stack.Protected)

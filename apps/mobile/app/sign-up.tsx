@@ -219,7 +219,7 @@ export default function SignUp() {
 				</Form>
 			</View>
 			<Button
-				onPress={form.handleSubmit(onSubmit)}
+				onPress={() => form.handleSubmit(onSubmit)()}
 				isDisabled={form.formState.isSubmitting || isGoogleLoading}
 			>
 				{form.formState.isSubmitting ? (

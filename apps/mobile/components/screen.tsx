@@ -8,6 +8,7 @@ import {
 	ScrollView,
 	View,
 	type ScrollViewProps,
+	type ViewInstance,
 	type ViewProps,
 } from "react-native";
 import { useSafeAreaInsets, type Edge } from "react-native-safe-area-context";
@@ -145,7 +146,7 @@ export function Screen(props: {
 	// Where the screen starts in the window: under the header, and lower still in a modal sheet. The
 	// keyboard is avoided from there; the header height alone leaves a sheet's bottom under it.
 	const [windowTop, setWindowTop] = useState<number | null>(null);
-	const keyboardAreaRef = useRef<View>(null);
+	const keyboardAreaRef = useRef<ViewInstance>(null);
 
 	const scroll = props.scroll ?? true;
 	const edges = props.edges ?? ["bottom"];

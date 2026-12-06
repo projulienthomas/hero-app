@@ -31,7 +31,7 @@ export async function shareTextFile(input: {
 	}
 	const file = new File(Paths.cache, input.name);
 	file.create({ overwrite: true });
-	file.write(input.content);
+	await file.write(input.content);
 	await Sharing.shareAsync(file.uri, {
 		mimeType: input.mimeType,
 		UTI: input.uti,

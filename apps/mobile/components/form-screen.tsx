@@ -1,5 +1,5 @@
-import { useRef, type RefObject } from "react";
-import { ScrollView, View, type ViewProps } from "react-native";
+import { useRef } from "react";
+import type { ScrollViewInstance, ViewInstance, ViewProps } from "react-native";
 
 import { Screen } from "@/components/screen";
 import { cn } from "@/lib/utils";
@@ -12,16 +12,15 @@ type Focusable = { focus: () => void };
  * input, so the first problem is seen on save.
  */
 export function useFormScroll() {
-	const scrollRef = useRef<ScrollView>(null);
-	// ScrollView's innerViewRef is typed without null
-	const contentRef = useRef<View>(null) as RefObject<View>;
-	const fields = useRef(new Map<string, View>());
+	const scrollRef = useRef<ScrollViewInstance>(null);
+	const contentRef = useRef<ViewInstance>(null);
+	const fields = useRef(new Map<string, ViewInstance>());
 	const inputs = useRef(new Map<string, Focusable>());
 
 	// Several names when one view holds several fields (a row of inputs)
 	const field =
 		(...names: string[]) =>
-		(node: View | null) => {
+		(node: ViewInstance | null) => {
 			for (const name of names) {
 				if (node) fields.current.set(name, node);
 				else fields.current.delete(name);

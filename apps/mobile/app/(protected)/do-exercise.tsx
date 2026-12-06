@@ -22,6 +22,7 @@ import {
 	ScrollView,
 	TouchableOpacity,
 	View,
+	type ScrollViewInstance,
 } from "react-native";
 
 import { errorMessage } from "@/lib/errors";
@@ -92,7 +93,7 @@ export default function DoExercise() {
 	}>();
 	const sessionId = params.sessionId;
 
-	const scrollViewRef = useRef<ScrollView>(null);
+	const scrollViewRef = useRef<ScrollViewInstance>(null);
 
 	const sessionQuery = useSession(sessionId);
 	const programQuery = useProgram(

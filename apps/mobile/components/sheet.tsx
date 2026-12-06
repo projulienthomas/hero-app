@@ -1,9 +1,8 @@
 import {
 	BottomSheet,
 	BottomSheetScrollView,
-	type BottomSheetProps,
 } from "@expo/ui/community/bottom-sheet";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ComponentProps } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
 
 import { Text } from "@/components/ui/text";
@@ -26,7 +25,7 @@ export type SheetProps = {
 	title?: string;
 	contentContainerStyle?: StyleProp<ViewStyle>;
 	/** Typed from @expo/ui: it resolves another copy of @types/react than the app */
-	children: BottomSheetProps["children"];
+	children: ComponentProps<typeof BottomSheetScrollView>["children"];
 };
 
 // The app's bottom sheet: the native sheet of @expo/ui (SwiftUI on iOS, Material on Android),
