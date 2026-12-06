@@ -42,6 +42,10 @@ export function SessionFields(props: {
 					value={props.comment}
 					onChangeText={props.onCommentChange}
 					onEndEditing={props.onCommentDone}
+					// Nothing else closes the keyboard since the save button went: « OK » leaves the
+					// field, which saves the note
+					returnKeyType="done"
+					submitBehavior="blurAndSubmit"
 					placeholder={
 						props.lastComment
 							? `Note précédente : ${props.lastComment}`
