@@ -314,3 +314,36 @@ describe("computeTargets, movement done without a load", () => {
 		);
 	});
 });
+
+describe("computeTargets, sets logged without reps", () => {
+	test("an empty set of the last performance is not a set to repeat", () => {
+		// 80 kg × 6, then two rows saved empty (0 × 0) by an older build
+		const targets = computeTargets({
+			prescriptions: topSetAndBackOffs,
+			progressionRule: "per_set",
+			lastSets: [
+				{ weight: 80, reps: 6 },
+				{ weight: 0, reps: 0 },
+				{ weight: 0, reps: 0 },
+			],
+		});
+		assert.deepEqual(
+			targets.map((t) => [t.weight, t.reason]),
+			[
+				[82.5, "increase"],
+				[75, "derived"],
+				[67.5, "derived"],
+			],
+		);
+	});
+
+	test("a performance with only empty sets is calibration", () => {
+		const targets = computeTargets({
+			prescriptions: straight(8, 12),
+			progressionRule: "all_sets",
+			lastSets: [{ weight: 0, reps: 0 }],
+		});
+		assert.ok(targets.every((t) => t.reason === "calibration"));
+		assert.ok(targets.every((t) => t.weight === null));
+	});
+});

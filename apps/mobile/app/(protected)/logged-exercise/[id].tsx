@@ -1,11 +1,12 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Button, Input, TextArea } from "heroui-native";
 import { InfoIcon, Trash2, XIcon } from "lucide-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
 	Alert,
 	RefreshControl,
 	ScrollView,
+	type ScrollViewInstance,
 	TouchableOpacity,
 	View,
 } from "react-native";
@@ -18,7 +19,7 @@ import { Screen } from "@/components/screen";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import { isSameForm } from "@/lib/form";
-import { applyEditedSets } from "@/lib/logged-sets";
+import { applyEditedSets, readTypedSets } from "@/lib/logged-sets";
 import { isLibraryMovement } from "@/lib/movement-library";
 import {
 	useDeleteExercise,
@@ -51,12 +52,6 @@ function formFromExercise(exercise: LoggedExerciseWithSession): FormState {
 	};
 }
 
-// "12,5" and "12.5" are both accepted; empty or invalid input counts as 0
-function parseNumber(value: string) {
-	const parsed = parseFloat(value.replace(",", "."));
-	return Number.isNaN(parsed) ? 0 : parsed;
-}
-
 function sessionDate(exercise: LoggedExerciseWithSession) {
 	return exercise.sessions
 		? new Date(exercise.sessions.date_session).toLocaleDateString("fr-FR")
@@ -87,6 +82,8 @@ function ExerciseForm(props: {
 	const saveExercise = useSaveExercise();
 	const initial = formFromExercise(props.exercise);
 	const [formState, setFormState] = useState<FormState>(initial);
+	const chipsRef = useRef<ScrollViewInstance>(null);
+	const hasScrolledToChip = useRef(false);
 
 	const isSaving = saveExercise.isPending;
 	const isDirty = !isSameForm(formState, initial);
@@ -95,6 +92,8 @@ function ExerciseForm(props: {
 		props.movements.find((m) => m.id === formState.movementId) ??
 		props.exercise.movement;
 	const isTimed = movement.measure === "duration";
+	// Saving needs one set with its reps (or seconds): to remove the exercise, delete it
+	const hasASet = readTypedSets(formState.sets).performed > 0;
 
 	const setSet = (index: number, field: keyof FormSet, value: string) =>
 		setFormState({
@@ -122,14 +121,16 @@ function ExerciseForm(props: {
 
 	const handleSave = () => {
 		if (isSaving) return;
-		const edited = formState.sets.map((set) => ({
-			count: Math.round(parseNumber(set.count)),
-			weight: parseNumber(set.weight),
-		}));
-		// The edit only touches working sets: warm-ups, finishers, sides and targets are kept
+		const typed = readTypedSets(formState.sets);
+		if (typed.error !== null) {
+			Alert.alert("Valeur invalide", typed.error);
+			return;
+		}
+		// The edit only touches working sets: warm-ups, finishers, sides and targets are kept; a row
+		// left without reps (or seconds) is not a set and is dropped
 		const sets = applyEditedSets(
 			props.exercise.logged_sets,
-			edited,
+			typed.sets,
 			movement.measure,
 		).map((set) => ({
 			weight: set.weight,
@@ -173,7 +174,7 @@ function ExerciseForm(props: {
 	return (
 		<FormScreen>
 			<FormHeader
-				canSave={isDirty}
+				canSave={isDirty && hasASet}
 				isSaving={isSaving}
 				onSave={handleSave}
 				onCancel={() => router.back()}
@@ -186,18 +187,37 @@ function ExerciseForm(props: {
 			<View className="gap-2">
 				<Text className="text-sm font-medium">Exercice</Text>
 				<ScrollView
+					ref={chipsRef}
 					horizontal
 					showsHorizontalScrollIndicator={false}
 					keyboardShouldPersistTaps="handled"
 				>
 					<View className="flex-row gap-2">
 						{props.movements.map((m) => (
-							<Chip
+							<View
 								key={m.id}
-								label={m.name}
-								isSelected={m.id === formState.movementId}
-								onPress={() => setFormState({ ...formState, movementId: m.id })}
-							/>
+								// The logged movement's chip is scrolled into view when the form opens
+								onLayout={(event) => {
+									if (
+										m.id !== props.exercise.movement_id ||
+										hasScrolledToChip.current
+									)
+										return;
+									hasScrolledToChip.current = true;
+									chipsRef.current?.scrollTo({
+										x: Math.max(0, event.nativeEvent.layout.x - 16),
+										animated: false,
+									});
+								}}
+							>
+								<Chip
+									label={m.name}
+									isSelected={m.id === formState.movementId}
+									onPress={() =>
+										setFormState({ ...formState, movementId: m.id })
+									}
+								/>
+							</View>
 						))}
 					</View>
 				</ScrollView>
@@ -231,7 +251,7 @@ function ExerciseForm(props: {
 									value={set.count}
 									onChangeText={(value) => setSet(index, "count", value)}
 									placeholder="0"
-									keyboardType="numeric"
+									keyboardType="number-pad"
 									className="text-center"
 								/>
 							</View>

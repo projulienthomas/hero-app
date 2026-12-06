@@ -22,6 +22,7 @@ import {
 } from "react-native";
 
 import { errorMessage } from "@/lib/errors";
+import { readTypedSets } from "@/lib/logged-sets";
 import { useUnsavedChangesGuard } from "@/components/form-guard";
 import { FormHeader } from "@/components/form-header";
 import { TimerCompact } from "@/components/timer-compact";
@@ -51,13 +52,6 @@ import { cn } from "@/lib/utils";
 const PICKER_SNAP_POINTS = ["90%"];
 
 const DEFAULT_REST_SECONDS = 90;
-
-// "12,5" and "12.5" are both accepted; empty or invalid input counts as 0
-function parseNumber(value: string) {
-	if (!value || value.trim() === "") return 0;
-	const parsed = parseFloat(value.replace(",", "."));
-	return Number.isNaN(parsed) ? 0 : parsed;
-}
 
 function CheckboxComponent(props: { isChecked: boolean; onPress: () => void }) {
 	const themeColors = useThemeColors();
@@ -173,7 +167,9 @@ export default function NewLoggedExercise() {
 	const guard = useUnsavedChangesGuard(isDirty);
 	// Nothing to log until a set has its reps (or seconds)
 	const canSave =
-		movement !== null && sets.some((set) => set.reps.trim() !== "");
+		movement !== null &&
+		readTypedSets(sets.map((s) => ({ count: s.reps, weight: s.weight })))
+			.performed > 0;
 
 	// Prefill once per movement, slot and last performance: target loads, reps left to the lifter
 	const prefillKey = movement
@@ -213,6 +209,14 @@ export default function NewLoggedExercise() {
 
 	const handleSubmit = () => {
 		if (!movement || !sessionId || isLoading || !canSave) return;
+		const typed = readTypedSets(
+			sets.map((s) => ({ count: s.reps, weight: s.weight })),
+			noLoad,
+		);
+		if (typed.error !== null) {
+			Alert.alert("Valeur invalide", typed.error);
+			return;
+		}
 
 		saveExercise.mutate(
 			{
@@ -220,19 +224,14 @@ export default function NewLoggedExercise() {
 				slotId: slot?.id ?? null,
 				sessionId,
 				comment,
-				// A timed movement's first column is seconds
-				sets: sets.map((s) =>
-					movement.measure === "duration"
-						? {
-								reps: 0,
-								duration_seconds: Math.round(parseNumber(s.reps)),
-								weight: noLoad ? 0 : parseNumber(s.weight),
-							}
-						: {
-								reps: Math.round(parseNumber(s.reps)),
-								weight: noLoad ? 0 : parseNumber(s.weight),
-							},
-				),
+				// A row left without reps (or seconds) is not a set; a timed movement's first column is seconds
+				sets: typed.sets
+					.filter((s) => s.count > 0)
+					.map((s) =>
+						movement.measure === "duration"
+							? { reps: 0, duration_seconds: s.count, weight: s.weight }
+							: { reps: s.count, weight: s.weight },
+					),
 			},
 			{
 				onSuccess: (result) => {
@@ -396,7 +395,7 @@ export default function NewLoggedExercise() {
 												value={set.reps}
 												onChangeText={(reps) => updateSet(index, { reps })}
 												placeholder={lastSets[index]?.reps.toString() || "0"}
-												keyboardType="numeric"
+												keyboardType="number-pad"
 												returnKeyType="done"
 												blurOnSubmit
 												onSubmitEditing={Keyboard.dismiss}

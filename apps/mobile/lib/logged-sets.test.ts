@@ -2,7 +2,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { applyEditedSets, type StoredSet } from "./logged-sets.ts";
+import {
+	applyEditedSets,
+	parseSetNumber,
+	readTypedSets,
+	type StoredSet,
+} from "./logged-sets.ts";
 
 const set = (
 	set_order: number,
@@ -99,4 +104,62 @@ test("timed sets keep seconds; sets can be added or removed", () => {
 			["working", 5, 30],
 		],
 	);
+});
+
+test("a working set whose reps were cleared in the edit is dropped", () => {
+	const stored = [
+		set(1, "warmup", 20, 8),
+		set(2, "working", 60, 8),
+		set(3, "working", 60, 7),
+		set(4, "working", 0, 0),
+	];
+	const result = applyEditedSets(
+		stored,
+		[
+			{ weight: 60, count: 8 },
+			{ weight: 60, count: 0 },
+			{ weight: 0, count: 0 },
+		],
+		"reps",
+	);
+	assert.deepEqual(
+		result.map((s) => [s.kind, s.weight, s.reps]),
+		[
+			["warmup", 20, 8],
+			["working", 60, 8],
+		],
+	);
+});
+
+test("set numbers are read with a comma or a point; anything else is refused", () => {
+	assert.equal(parseSetNumber("12,5"), 12.5);
+	assert.equal(parseSetNumber(" 12.5 "), 12.5);
+	assert.equal(parseSetNumber(""), 0);
+	assert.ok(Number.isNaN(parseSetNumber("-5")));
+	assert.ok(Number.isNaN(parseSetNumber("1,2,3")));
+	assert.ok(Number.isNaN(parseSetNumber("abc")));
+	assert.ok(Number.isNaN(parseSetNumber(",")));
+});
+
+test("rows left without reps are counted out, an unreadable value is an error", () => {
+	const read = readTypedSets([
+		{ count: "10", weight: "12,5" },
+		{ count: "", weight: "12,5" },
+		{ count: "0", weight: "" },
+	]);
+	assert.equal(read.error, null);
+	assert.equal(read.performed, 1);
+	assert.deepEqual(read.sets, [
+		{ count: 10, weight: 12.5 },
+		{ count: 0, weight: 12.5 },
+		{ count: 0, weight: 0 },
+	]);
+	const noLoad = readTypedSets([{ count: "30", weight: "oops" }], true);
+	assert.deepEqual(noLoad.sets, [{ count: 30, weight: 0 }]);
+	const invalid = readTypedSets([
+		{ count: "8", weight: "60" },
+		{ count: "8", weight: "-60" },
+	]);
+	assert.equal(invalid.sets, null);
+	assert.match(invalid.error ?? "", /^Série 2/);
 });
