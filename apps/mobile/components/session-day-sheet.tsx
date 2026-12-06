@@ -25,7 +25,8 @@ export function SessionDaySheet(props: {
 				)}
 				{slots.map((slot, index) => (
 					<View key={slot.id} className="flex-row items-center gap-3">
-						<View className="size-6 items-center justify-center rounded-full bg-default">
+						{/* A minimum size, not a fixed one: a larger text size would cut the number */}
+						<View className="min-h-6 min-w-6 items-center justify-center rounded-full bg-default px-1">
 							<Text className="text-xs font-bold">{index + 1}</Text>
 						</View>
 						<View className="flex-1">
