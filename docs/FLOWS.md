@@ -9,7 +9,7 @@ How a user moves through the mobile app: first as built today (screens in `apps/
 ```mermaid
 flowchart LR
   launch[App launch] --> hasSession{Supabase session?}
-  hasSession -- yes --> home["Home tab<br/>(protected)/(tabs)/index"]
+  hasSession -- yes --> home["Home tab<br/>(protected)/(tabs)/(home)/index"]
   hasSession -- no --> welcome[welcome]
   welcome --> signIn[sign-in: email, Apple, Google]
   welcome --> signUp[sign-up]
@@ -30,12 +30,12 @@ flowchart TD
   session --> next["Next exercise card<br/>first program exercise not logged yet, with alternatives"]
   session --> add[Add exercise]
   next --> log
-  add --> log["do-exercise<br/>pick exercise type · rep ranges · advice<br/>last performance prefilled · rest countdown"]
+  add --> log["logged-exercise/new<br/>pick exercise type · rep ranges · advice<br/>last performance prefilled · rest countdown"]
   log --> save["save_exercise RPC<br/>exercise + sets in one transaction"]
   save --> trophy{New trophies?}
   trophy -- yes --> alert[Trophy alert] --> session
   trophy -- no --> session
-  session --> edit["exercise/[id]: edit a logged exercise"]
+  session --> edit["logged-exercise/[id]: consult, then edit a logged exercise"]
   session --> done[Mark done] --> home
 ```
 

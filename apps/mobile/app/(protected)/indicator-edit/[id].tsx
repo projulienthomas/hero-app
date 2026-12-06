@@ -474,7 +474,7 @@ function IndicatorForm(props: {
 	);
 }
 
-// Creates an indicator (`/indicator/new`, optionally from a model) or edits one
+// Creates an indicator (`/indicator-edit/new`, optionally from a model) or edits one
 export default function IndicatorScreen() {
 	const { id, template } = useLocalSearchParams<{
 		id: string;

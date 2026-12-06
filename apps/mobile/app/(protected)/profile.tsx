@@ -66,7 +66,7 @@ function formIssues(form: FormState, initial: FormState): FieldIssue<Field>[] {
 }
 
 // The profile editor (Réglages → Profil), as a modal. The theme is chosen in Réglages → Apparence.
-export default function Informations() {
+export default function Profile() {
 	const router = useRouter();
 	const { session } = useAuth();
 	const profile = useProfile();

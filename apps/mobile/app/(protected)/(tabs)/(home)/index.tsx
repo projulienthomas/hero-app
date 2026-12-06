@@ -364,7 +364,7 @@ export default function Home() {
 					</View>
 
 					<Pressable
-						onPress={() => router.push("/trophy")}
+						onPress={() => router.push("/trophies")}
 						accessibilityRole="button"
 						accessibilityLabel={`Trophées : ${achievedTrophies} sur ${trophies.length}`}
 						className="flex-1 justify-between gap-2 rounded-2xl bg-surface p-3 active:opacity-70"

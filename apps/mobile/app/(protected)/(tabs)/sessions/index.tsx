@@ -17,7 +17,7 @@ import {
 import { Screen } from "@/components/screen";
 import { useTimerPillRoom } from "@/components/timer-pill";
 import { Text } from "@/components/ui/text";
-import { TypeSessionBadge } from "@/components/ui/type-session-badge";
+import { SessionDayBadge } from "@/components/session-day-badge";
 import { errorMessage } from "@/lib/errors";
 import { useSessionsPages } from "@/lib/queries/sessions";
 import { useThemeColors } from "@/lib/theme";
@@ -117,7 +117,7 @@ export default function Sessions() {
 							<Text className="mr-3 text-foreground">
 								{new Date(item.date_session).toLocaleDateString("fr-FR")}
 							</Text>
-							<TypeSessionBadge label={item.label} />
+							<SessionDayBadge label={item.label} />
 							<Text className="text-center mr-3 text-foreground">
 								{item.logged_exercises[0]?.count ?? 0}
 							</Text>

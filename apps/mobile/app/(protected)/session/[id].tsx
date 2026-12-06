@@ -284,7 +284,7 @@ export default function SessionDetail() {
 
 	const startExercise = (movementId: string, slotId: string) =>
 		router.push({
-			pathname: "/(protected)/do-exercise",
+			pathname: "/(protected)/logged-exercise/new",
 			params: { sessionId: params.id, movementId, slotId },
 		});
 
@@ -381,7 +381,7 @@ export default function SessionDetail() {
 								variant={isGuidable ? "secondary" : "primary"}
 								onPress={() =>
 									router.push({
-										pathname: "/(protected)/do-exercise",
+										pathname: "/(protected)/logged-exercise/new",
 										params: { sessionId: session.id },
 									})
 								}
@@ -405,7 +405,7 @@ export default function SessionDetail() {
 									exercise={item}
 									onPress={() =>
 										router.push({
-											pathname: "/exercise/[id]",
+											pathname: "/logged-exercise/[id]",
 											params: { id: item.id },
 										})
 									}

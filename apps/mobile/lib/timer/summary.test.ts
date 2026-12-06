@@ -139,12 +139,17 @@ describe("timer pill placement", () => {
 			isVisible: true,
 			isAboveTabBar: false,
 		});
+		// Consulting a logged exercise is not logging one
+		assert.equal(
+			pillPlacement(["(protected)", "logged-exercise", "[id]"]).isVisible,
+			true,
+		);
 	});
 
 	test("hidden where the countdown or the screen's own actions already are", () => {
 		assert.equal(pillPlacement(["(protected)", "timer"]).isVisible, false);
 		assert.equal(
-			pillPlacement(["(protected)", "do-exercise"]).isVisible,
+			pillPlacement(["(protected)", "logged-exercise", "new"]).isVisible,
 			false,
 		);
 		assert.equal(

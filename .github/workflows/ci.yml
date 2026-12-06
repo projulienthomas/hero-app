@@ -22,6 +22,11 @@ jobs:
           cache: npm
       # --ignore-scripts: the mobile postinstall builds the whole monorepo, not needed to check it
       - run: npm ci --ignore-scripts
+      # The typed routes (.expo/types/router.d.ts, gitignored) are written by the dev server; this
+      # writes them without one, so the typecheck sees every route and catches a link to a missing one
+      - name: Generate route types
+        working-directory: apps/mobile
+        run: npx expo customize tsconfig.json
       - name: Typecheck
         working-directory: apps/mobile
         run: npx tsc --noEmit

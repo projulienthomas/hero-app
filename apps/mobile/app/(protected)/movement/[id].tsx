@@ -175,7 +175,7 @@ export default function MovementSheet() {
 			{!isLibraryMovement(movement) && (
 				<Button
 					variant="secondary"
-					onPress={() => router.push(`/exercise-type/${movement.id}`)}
+					onPress={() => router.push(`/movement-edit/${movement.id}`)}
 				>
 					<PencilIcon size={16} color={themeColors.foreground} />
 					<Button.Label>Modifier l’exercice</Button.Label>

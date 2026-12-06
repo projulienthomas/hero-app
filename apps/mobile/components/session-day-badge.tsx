@@ -20,7 +20,7 @@ function colorFor(label: string) {
 }
 
 /** Badge of a session's day name; a free session (no day) is neutral */
-export function TypeSessionBadge(props: { label: string | null }) {
+export function SessionDayBadge(props: { label: string | null }) {
 	return (
 		<Text
 			className={cn(

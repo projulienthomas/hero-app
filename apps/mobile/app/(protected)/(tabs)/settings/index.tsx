@@ -39,10 +39,10 @@ type Link = {
 
 const TRAINING: Link[] = [
 	{ label: "Programme", icon: ClipboardList, href: "/program" },
-	{ label: "Mes exercices", icon: Dumbbell, href: "/exercise-types" },
+	{ label: "Mes exercices", icon: Dumbbell, href: "/movements" },
 	{ label: "Parcours", icon: Route, href: "/pathways" },
 	{ label: "Statistiques", icon: BarChart3, href: "/stats" },
-	{ label: "Trophées", icon: Trophy, href: "/trophy" },
+	{ label: "Trophées", icon: Trophy, href: "/trophies" },
 	{ label: "Minuteur", icon: Timer, href: "/timer" },
 ];
 
@@ -74,7 +74,7 @@ const DATA: Link[] = [
 ];
 
 const ACCOUNT_BEFORE_APPEARANCE: Link[] = [
-	{ label: "Profil", icon: UserRound, href: "/informations" },
+	{ label: "Profil", icon: UserRound, href: "/profile" },
 ];
 
 const ACCOUNT_AFTER_APPEARANCE: Link[] = [
