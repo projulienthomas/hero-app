@@ -3,7 +3,12 @@ import {
 	BottomSheetScrollView,
 } from "@expo/ui/community/bottom-sheet";
 import { useEffect, useRef, type ComponentProps } from "react";
-import type { StyleProp, ViewStyle } from "react-native";
+import {
+	useWindowDimensions,
+	type StyleProp,
+	type ViewStyle,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Text } from "@/components/ui/text";
 import { sheetBackgroundStyle, useThemeColors } from "@/lib/theme";
@@ -12,6 +17,10 @@ const DEFAULT_CONTENT_STYLE: StyleProp<ViewStyle> = {
 	padding: 24,
 	flexGrow: 1,
 };
+
+// What a sheet that fits its content leaves above it: the drag indicator's padding that @expo/ui adds
+// on top of the content, and the gap iOS keeps between the tallest sheet and the status bar.
+const FITTED_SHEET_TOP_SPACE = 16 + 24;
 
 export type SheetProps = {
 	/** Presented while true. Every dismissal (swipe down, backdrop, back button) goes through onClose. */
@@ -34,6 +43,9 @@ export type SheetProps = {
 export function Sheet(props: SheetProps) {
 	const colors = useThemeColors();
 	const sheetRef = useRef<BottomSheet>(null);
+	const window = useWindowDimensions();
+	const insets = useSafeAreaInsets();
+	const fitsContent = !props.snapPoints;
 
 	useEffect(() => {
 		if (props.isOpen) sheetRef.current?.snapToIndex(props.openAt ?? 0);
@@ -45,13 +57,22 @@ export function Sheet(props: SheetProps) {
 			ref={sheetRef}
 			index={-1}
 			snapPoints={props.snapPoints}
-			enableDynamicSizing={!props.snapPoints}
+			enableDynamicSizing={fitsContent}
 			enablePanDownToClose
 			onClose={props.onClose}
 			backgroundStyle={sheetBackgroundStyle(colors)}
 		>
+			{/* A sheet that fits its content takes the height of the scroll view, which is as tall as its
+			    content: past the screen, the sheet is cut and nothing scrolls. Capping the scroll view at
+			    the room the sheet has keeps the sheet on screen and lets the rest scroll. */}
 			<BottomSheetScrollView
+				style={
+					fitsContent && {
+						maxHeight: window.height - insets.top - FITTED_SHEET_TOP_SPACE,
+					}
+				}
 				keyboardShouldPersistTaps="handled"
+				automaticallyAdjustKeyboardInsets
 				contentContainerStyle={
 					props.contentContainerStyle ?? DEFAULT_CONTENT_STYLE
 				}
