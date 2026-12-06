@@ -4,7 +4,6 @@ import React, { useState } from "react";
 import {
 	ActivityIndicator,
 	Pressable,
-	ScrollView,
 	useWindowDimensions,
 	View,
 } from "react-native";
@@ -18,10 +17,11 @@ import {
 } from "victory-native";
 
 import { MovementPicker } from "@/components/movement-picker";
-import { SafeAreaView } from "@/components/safe-area-view";
+import { Screen } from "@/components/screen";
 import { Sheet } from "@/components/sheet";
 import { Button } from "heroui-native";
 import { Text } from "@/components/ui/text";
+import { errorMessage } from "@/lib/errors";
 import {
 	useLastLoggedMovementId,
 	useMovementHistory,
@@ -97,8 +97,20 @@ export default function Stats() {
 	];
 
 	return (
-		<SafeAreaView className="flex-1 bg-background" edges={["bottom"]}>
-			<ScrollView className="flex-1 px-4 pt-4">
+		<>
+			<Screen
+				width="full"
+				state={{
+					error:
+						!!exerciseTypesQuery.error &&
+						!exerciseTypesQuery.data &&
+						errorMessage(
+							exerciseTypesQuery.error,
+							"Impossible de charger les exercices.",
+						),
+					onRetry: () => exerciseTypesQuery.refetch(),
+				}}
+			>
 				{/* Exercise Type Selection */}
 				<View className="mb-4">
 					{isLoadingTypes ? (
@@ -129,6 +141,21 @@ export default function Stats() {
 						</Pressable>
 					)}
 				</View>
+
+				{/* The history failed to load: shown instead of « Aucun historique » */}
+				{historyQuery.error && !historyQuery.data && (
+					<View className="items-center gap-3 py-8">
+						<Text className="text-center text-muted" accessibilityRole="alert">
+							{errorMessage(
+								historyQuery.error,
+								"Impossible de charger l’historique.",
+							)}
+						</Text>
+						<Button variant="secondary" onPress={() => historyQuery.refetch()}>
+							<Button.Label>Réessayer</Button.Label>
+						</Button>
+					</View>
+				)}
 
 				{/* Loading State */}
 				{isLoading && (
@@ -271,7 +298,7 @@ export default function Stats() {
 				)}
 
 				{/* No Data State */}
-				{exercise.length === 0 && !isLoading && (
+				{exercise.length === 0 && !isLoading && !historyQuery.error && (
 					<View className=" text-center">
 						<Text className="text-muted">
 							Aucun historique disponible sur cet exercice.
@@ -281,7 +308,7 @@ export default function Stats() {
 
 				{/* Stats Summary */}
 				{!isLoading && exercise.length > 0 && (
-					<View className="bg-surface rounded-2xl p-4 mb-20">
+					<View className="bg-surface rounded-2xl p-4">
 						<Text className="text-lg font-semibold mb-4 text-foreground">
 							Résumé
 						</Text>
@@ -310,7 +337,7 @@ export default function Stats() {
 						</View>
 					</View>
 				)}
-			</ScrollView>
+			</Screen>
 
 			{/* Exercise picker, opened at 90% for the most scrolling space */}
 			<Sheet
@@ -337,6 +364,6 @@ export default function Stats() {
 					/>
 				)}
 			</Sheet>
-		</SafeAreaView>
+		</>
 	);
 }

@@ -1,5 +1,5 @@
 import { differenceInCalendarDays } from "date-fns";
-import { ChevronDown, ChevronRight, Zap } from "lucide-react-native";
+import { ChevronDown, ChevronRight, Plus } from "lucide-react-native";
 import React, { useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
@@ -89,10 +89,34 @@ function ProgramDayChoices(props: {
 	);
 }
 
-export default function NewSessionButton() {
+/**
+ * The "+" of the Séances header: opens the new session sheet. The screen keeps the sheet's state, since
+ * the header and the screen's content are rendered apart.
+ */
+export function NewSessionHeaderButton(props: { onPress: () => void }) {
+	const themeColors = useThemeColors();
+	return (
+		<Pressable
+			onPress={props.onPress}
+			accessibilityRole="button"
+			accessibilityLabel="Nouvelle séance"
+			hitSlop={8}
+			className="items-center justify-center px-1 active:opacity-70"
+		>
+			<Plus color={themeColors.foreground} size={24} strokeWidth={2} />
+		</Pressable>
+	);
+}
+
+/** The sheet to start a session: a day of the active program, of another program, or a free session */
+export function NewSessionSheet(props: {
+	isOpen: boolean;
+	onClose: () => void;
+}) {
 	const activeProgram = useActiveProgram();
 	const programs = usePrograms();
 	const startSession = useStartSession();
+	const themeColors = useThemeColors();
 	// The database never lets an archived program be the active one; a copy kept on the device might
 	const program = activeProgram.data?.archived_at ? null : activeProgram.data;
 	const days: DayChoice[] = (program?.program_days ?? []).map((day) => ({
@@ -108,107 +132,88 @@ export default function NewSessionButton() {
 		program?.id ?? null,
 	).others;
 	const isLoading = startSession.isPending;
-	const [open, setOpen] = useState(false);
 	const [expandedProgramId, setExpandedProgramId] = useState<string | null>(
 		null,
 	);
-	const themeColors = useThemeColors();
 	const iconColor = themeColors.mutedForeground;
 
 	// day null: a free session outside the program. The native sheet stays presented over the next
 	// screen unless it is closed first.
 	const handleCreateSession = (day: { id: string; name: string } | null) =>
-		startSession.start(day, { onStarted: () => setOpen(false) });
+		startSession.start(day, { onStarted: props.onClose });
 
 	return (
-		<>
-			{/* FAB */}
-			{!open && (
-				<Pressable
-					onPress={() => setOpen(true)}
-					accessibilityRole="button"
-					accessibilityLabel="Nouvelle séance"
-					className="absolute bottom-10 right-10 z-50"
-				>
-					<View className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-border/50 bg-default/50 shadow-lg">
-						<Zap color={iconColor} size={28} strokeWidth={1.7} />
+		<Sheet
+			isOpen={props.isOpen}
+			onClose={props.onClose}
+			contentContainerStyle={{ padding: 16, flexGrow: 1 }}
+		>
+			<View>
+				{isLoading ? (
+					<View className="pt-14 items-center justify-center">
+						<ActivityIndicator size="large" />
 					</View>
-				</Pressable>
-			)}
-
-			{/* Bottom-sheet */}
-			<Sheet
-				isOpen={open}
-				onClose={() => setOpen(false)}
-				contentContainerStyle={{ padding: 16, flexGrow: 1 }}
-			>
-				<View>
-					{isLoading ? (
-						<View className="pt-14 items-center justify-center">
-							<ActivityIndicator size="large" />
-						</View>
-					) : (
-						<View>
-							<Text className="text-xl font-bold text-foreground mb-1">
-								Nouvelle séance
-							</Text>
-							{program && (
-								<Text className="text-sm text-muted mb-4">{program.name}</Text>
+				) : (
+					<View>
+						<Text className="text-xl font-bold text-foreground mb-1">
+							Nouvelle séance
+						</Text>
+						{program && (
+							<Text className="text-sm text-muted mb-4">{program.name}</Text>
+						)}
+						<View className="gap-2">
+							{days.length > 0 && (
+								<ProgramDayChoices days={days} onPick={handleCreateSession} />
 							)}
-							<View className="gap-2">
-								{days.length > 0 && (
-									<ProgramDayChoices days={days} onPick={handleCreateSession} />
-								)}
-								{otherPrograms.length > 0 && (
-									<Text className="mt-2 text-sm text-muted">
-										{program ? "Autres programmes" : "Programmes"}
-									</Text>
-								)}
-								{otherPrograms.map((other) => {
-									const expanded = other.id === expandedProgramId;
-									const Chevron = expanded ? ChevronDown : ChevronRight;
-									return (
-										<View key={other.id} className="gap-2">
-											<Pressable
-												onPress={() =>
-													setExpandedProgramId(expanded ? null : other.id)
-												}
-												accessibilityRole="button"
-												accessibilityState={{ expanded }}
-												className="flex-row items-center justify-between rounded-md border border-border px-4 py-3 active:opacity-70"
-											>
-												<Text className="flex-1 text-base text-foreground">
-													{other.name}
-												</Text>
-												<Chevron size={18} color={iconColor} />
-											</Pressable>
-											{expanded && other.program_days.length > 0 && (
-												<ProgramDayChoices
-													days={other.program_days.map((day) => ({
-														id: day.id,
-														name: day.name,
-														position: day.position,
-														slotCount: day.slots[0]?.count ?? 0,
-													}))}
-													onPick={handleCreateSession}
-												/>
-											)}
-										</View>
-									);
-								})}
-								<Pressable
-									onPress={() => handleCreateSession(null)}
-									className="rounded-md border border-dashed border-border px-4 py-3 active:opacity-70"
-								>
-									<Text className="text-base text-muted">
-										Séance libre, hors programme
-									</Text>
-								</Pressable>
-							</View>
+							{otherPrograms.length > 0 && (
+								<Text className="mt-2 text-sm text-muted">
+									{program ? "Autres programmes" : "Programmes"}
+								</Text>
+							)}
+							{otherPrograms.map((other) => {
+								const expanded = other.id === expandedProgramId;
+								const Chevron = expanded ? ChevronDown : ChevronRight;
+								return (
+									<View key={other.id} className="gap-2">
+										<Pressable
+											onPress={() =>
+												setExpandedProgramId(expanded ? null : other.id)
+											}
+											accessibilityRole="button"
+											accessibilityState={{ expanded }}
+											className="flex-row items-center justify-between rounded-md border border-border px-4 py-3 active:opacity-70"
+										>
+											<Text className="flex-1 text-base text-foreground">
+												{other.name}
+											</Text>
+											<Chevron size={18} color={iconColor} />
+										</Pressable>
+										{expanded && other.program_days.length > 0 && (
+											<ProgramDayChoices
+												days={other.program_days.map((day) => ({
+													id: day.id,
+													name: day.name,
+													position: day.position,
+													slotCount: day.slots[0]?.count ?? 0,
+												}))}
+												onPick={handleCreateSession}
+											/>
+										)}
+									</View>
+								);
+							})}
+							<Pressable
+								onPress={() => handleCreateSession(null)}
+								className="rounded-md border border-dashed border-border px-4 py-3 active:opacity-70"
+							>
+								<Text className="text-base text-muted">
+									Séance libre, hors programme
+								</Text>
+							</Pressable>
 						</View>
-					)}
-				</View>
-			</Sheet>
-		</>
+					</View>
+				)}
+			</View>
+		</Sheet>
 	);
 }

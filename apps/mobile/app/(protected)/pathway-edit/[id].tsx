@@ -19,7 +19,7 @@ import { CriterionForm } from "@/components/criterion-form";
 import { DayField } from "@/components/day-field";
 import { FormError } from "@/components/form-error";
 import { useUnsavedChangesGuard } from "@/components/form-guard";
-import { FormHeader } from "@/components/form-header";
+import { CloseHeader, FormHeader } from "@/components/form-header";
 import { FormScreen, useFormScroll } from "@/components/form-screen";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
@@ -224,7 +224,7 @@ function PathwayForm(props: {
 						),
 					)
 				}
-				onCancel={existing ? undefined : () => router.back()}
+				onCancel={() => router.back()}
 			/>
 			<View className="gap-3">
 				<Text className="text-lg font-semibold">Parcours</Text>
@@ -540,6 +540,7 @@ function PathwayForm(props: {
 // and the watch rules of the whole pathway. Saved in one go with save_pathway.
 export default function PathwayEditScreen() {
 	const params = useLocalSearchParams<{ id: string }>();
+	const router = useRouter();
 	const colors = useThemeColors();
 	const pathways = usePathways();
 	const indicators = useIndicators();
@@ -555,6 +556,7 @@ export default function PathwayEditScreen() {
 	if (pathways.isLoading || indicators.isLoading || programs.isLoading) {
 		return (
 			<View className="flex-1 items-center justify-center bg-background">
+				<CloseHeader onClose={() => router.back()} />
 				<ActivityIndicator color={colors.mutedForeground} />
 			</View>
 		);
@@ -562,6 +564,7 @@ export default function PathwayEditScreen() {
 	if (!isNew && !existing) {
 		return (
 			<View className="flex-1 items-center justify-center bg-background p-6">
+				<CloseHeader onClose={() => router.back()} />
 				<Text className="text-center text-muted">
 					{pathways.error
 						? errorMessage(pathways.error, "Impossible de charger le parcours.")

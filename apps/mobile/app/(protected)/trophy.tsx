@@ -1,10 +1,12 @@
 import { Lock } from "lucide-react-native";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
+import { Pressable, View } from "react-native";
 
+import { Screen } from "@/components/screen";
 import { Sheet } from "@/components/sheet";
 import TrophyIcon from "@/components/trophy-icon";
 import { Text } from "@/components/ui/text";
+import { errorMessage } from "@/lib/errors";
 import { useTrophies } from "@/lib/queries/trophies";
 import type { Trophy } from "@/lib/queries/types";
 import { useThemeColors } from "@/lib/theme";
@@ -24,30 +26,24 @@ export default function TrophyScreen() {
 	}, {});
 
 	return (
-		<View className="flex-1">
-			<ScrollView
-				className="flex-1"
-				style={{
-					backgroundColor: themeColors.background,
+		<>
+			<Screen
+				state={{
+					isLoading: trophiesQuery.isLoading,
+					error:
+						!!trophiesQuery.error &&
+						!trophiesQuery.data &&
+						errorMessage(
+							trophiesQuery.error,
+							"Impossible de charger les trophées.",
+						),
+					onRetry: () => trophiesQuery.refetch(),
+					empty: trophies.length === 0 && {
+						message:
+							"Aucun trophée pour l’instant. Ils se débloquent sur tes exercices clés.",
+					},
 				}}
-				contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
 			>
-				{trophiesQuery.data === undefined &&
-					(trophiesQuery.error ? (
-						<Pressable onPress={() => trophiesQuery.refetch()} className="py-8">
-							<Text className="text-center text-muted">
-								Impossible de charger les trophées. Toucher pour réessayer.
-							</Text>
-						</Pressable>
-					) : (
-						<ActivityIndicator className="py-8" />
-					))}
-				{trophiesQuery.data !== undefined && trophies.length === 0 && (
-					<Text className="py-8 text-center text-muted">
-						Aucun trophée pour l&apos;instant. Ils se débloquent sur tes
-						exercices clés.
-					</Text>
-				)}
 				{Object.keys(grouped).map((groupName) => {
 					const list = grouped[groupName];
 					const achievedCount = list.filter((t) => t.achieved).length;
@@ -68,8 +64,10 @@ export default function TrophyScreen() {
 										className="w-1/2 p-2"
 									>
 										<View
-											className="items-center rounded-xl border border-border bg-background p-3"
-											style={{ opacity: trophy.achieved ? 1 : 0.5 }}
+											className={cn(
+												"items-center rounded-xl border border-border bg-background p-3",
+												!trophy.achieved && "opacity-50",
+											)}
 										>
 											{/* Placeholder icon for grid view */}
 											<View
@@ -113,7 +111,7 @@ export default function TrophyScreen() {
 						</View>
 					);
 				})}
-			</ScrollView>
+			</Screen>
 
 			{/* Trophy details */}
 			<Sheet
@@ -177,6 +175,6 @@ export default function TrophyScreen() {
 					</>
 				)}
 			</Sheet>
-		</View>
+		</>
 	);
 }

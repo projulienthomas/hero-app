@@ -8,7 +8,7 @@ import { ActivityIndicator, Alert, Pressable, View } from "react-native";
 import { Chip } from "@/components/chip";
 import { FormError } from "@/components/form-error";
 import { useUnsavedChangesGuard } from "@/components/form-guard";
-import { FormHeader } from "@/components/form-header";
+import { CloseHeader, FormHeader } from "@/components/form-header";
 import { FormScreen, useFormScroll } from "@/components/form-screen";
 import { MovementPicker } from "@/components/movement-picker";
 import { Text } from "@/components/ui/text";
@@ -291,6 +291,7 @@ export default function SlotSettings() {
 	if (programQuery.isLoading) {
 		return (
 			<View className="flex-1 items-center justify-center bg-background">
+				<CloseHeader onClose={() => router.back()} />
 				<ActivityIndicator size="large" color={themeColors.mutedForeground} />
 			</View>
 		);
@@ -299,6 +300,7 @@ export default function SlotSettings() {
 	if (!slot || !form) {
 		return (
 			<View className="flex-1 items-center justify-center bg-background p-6">
+				<CloseHeader onClose={() => router.back()} />
 				<Text className="text-center text-muted">
 					Exercice introuvable dans ton programme.
 				</Text>
@@ -320,6 +322,7 @@ export default function SlotSettings() {
 				canSave={isDirty}
 				isSaving={saveSlot.isPending}
 				onSave={handleSave}
+				onCancel={() => router.back()}
 			/>
 			<View>
 				<Text className="text-2xl font-bold">{slot.movement.name}</Text>

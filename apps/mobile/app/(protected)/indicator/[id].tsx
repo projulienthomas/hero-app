@@ -8,7 +8,7 @@ import { ActivityIndicator, Alert, Pressable, View } from "react-native";
 import { Chip } from "@/components/chip";
 import { FormError } from "@/components/form-error";
 import { useUnsavedChangesGuard } from "@/components/form-guard";
-import { FormHeader } from "@/components/form-header";
+import { CloseHeader, FormHeader } from "@/components/form-header";
 import { FormScreen, useFormScroll } from "@/components/form-screen";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
@@ -195,7 +195,7 @@ function IndicatorForm(props: {
 				canSave={!existing || isDirty}
 				isSaving={isSaving}
 				onSave={save}
-				onCancel={existing ? undefined : () => router.back()}
+				onCancel={() => router.back()}
 			/>
 			<View ref={scroll.field("name")} className="gap-2">
 				<Text className="text-lg font-semibold">Nom</Text>
@@ -480,12 +480,14 @@ export default function IndicatorScreen() {
 		id: string;
 		template?: string;
 	}>();
+	const router = useRouter();
 	const indicatorsQuery = useIndicators();
 	const themeColors = useThemeColors();
 
 	if (indicatorsQuery.isLoading) {
 		return (
 			<View className="flex-1 items-center justify-center bg-background">
+				<CloseHeader onClose={() => router.back()} />
 				<ActivityIndicator size="large" color={themeColors.mutedForeground} />
 			</View>
 		);
@@ -493,6 +495,7 @@ export default function IndicatorScreen() {
 	if (!indicatorsQuery.data) {
 		return (
 			<View className="flex-1 items-center justify-center gap-4 bg-background p-6">
+				<CloseHeader onClose={() => router.back()} />
 				<Text className="text-center text-muted">
 					{errorMessage(
 						indicatorsQuery.error,
@@ -512,6 +515,7 @@ export default function IndicatorScreen() {
 	if (!isNew && !indicator) {
 		return (
 			<View className="flex-1 items-center justify-center bg-background p-6">
+				<CloseHeader onClose={() => router.back()} />
 				<Text className="text-center text-muted">Indicateur introuvable.</Text>
 			</View>
 		);

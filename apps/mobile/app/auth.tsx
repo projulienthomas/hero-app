@@ -15,7 +15,7 @@ export default function AuthCallback() {
 	useEffect(() => {
 		// If we have a session, redirect to main app
 		if (session) {
-			router.replace("/(protected)/(tabs)");
+			router.replace("/(protected)/(tabs)/(home)");
 			return;
 		}
 

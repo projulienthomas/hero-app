@@ -13,7 +13,11 @@ import {
 	subscribeTimerState,
 } from "./storage";
 
-export function useCountdown() {
+/**
+ * `endAlert: false` for a surface that only shows the countdown (the pill, the home row): the screens
+ * that change it keep its end notification up to date.
+ */
+export function useCountdown(options: { endAlert?: boolean } = {}) {
 	const [state, setState] = useState<TimerState | null>(null);
 	const [now, setNow] = useState(() => Date.now());
 
@@ -93,7 +97,7 @@ export function useCountdown() {
 		: "";
 	const alertKey = state ? `${end}:${durationLabel}` : null;
 	useEffect(() => {
-		if (alertKey === null) return;
+		if (alertKey === null || options.endAlert === false) return;
 		scheduleEndAlert("timer", end, {
 			title: "Minuteur terminé",
 			body: `Durée : ${durationLabel}`,

@@ -1,15 +1,12 @@
 import * as Haptics from "expo-haptics";
-import { Tabs } from "expo-router";
+import { NativeTabs } from "expo-router/native-tabs";
 import React from "react";
 
 import { useThemeColors } from "@/lib/theme";
-import {
-	AlignJustifyIcon,
-	HomeIcon,
-	NotebookPen,
-	SettingsIcon,
-} from "lucide-react-native";
 
+// The system tab bar (Liquid Glass on iOS 26, Material on Android). Native tabs draw no header: each
+// tab is a stack (its own _layout.tsx) that shows the title. Tapping the current tab again pops its
+// stack, then scrolls its list to the top.
 export default function TabsLayout() {
 	const themeColors = useThemeColors();
 
@@ -18,56 +15,28 @@ export default function TabsLayout() {
 	};
 
 	return (
-		<Tabs
-			screenOptions={{
-				headerShown: true,
-				tabBarActiveTintColor: themeColors.brand,
-				tabBarInactiveTintColor: themeColors.mutedForeground,
-				tabBarShowLabel: true,
-				tabBarIconStyle: {
-					marginBottom: 3,
-				},
-			}}
+		<NativeTabs
+			tintColor={themeColors.brand}
 			screenListeners={{
 				tabPress: handleTabPress,
 			}}
 		>
-			<Tabs.Screen
-				name="index"
-				options={{
-					title: "Accueil",
-					tabBarIcon: ({ color }) => (
-						<HomeIcon strokeWidth={1.7} size={26} color={color} />
-					),
-				}}
-			/>
-			<Tabs.Screen
-				name="list"
-				options={{
-					title: "Séances",
-					tabBarIcon: ({ color }) => (
-						<AlignJustifyIcon strokeWidth={1.7} size={26} color={color} />
-					),
-				}}
-			/>
-			<Tabs.Screen
-				name="journal"
-				options={{
-					title: "Journal",
-					tabBarIcon: ({ color }) => (
-						<NotebookPen strokeWidth={1.7} size={26} color={color} />
-					),
-				}}
-			/>
-			<Tabs.Screen
-				name="settings"
-				options={{
-					title: "Réglages",
-					tabBarIcon: ({ color }) => (
-						<SettingsIcon strokeWidth={1.7} size={26} color={color} />
-					),
-				}}
-			/>
-		</Tabs>
+			<NativeTabs.Trigger name="(home)">
+				<NativeTabs.Trigger.Label>Accueil</NativeTabs.Trigger.Label>
+				<NativeTabs.Trigger.Icon sf="house" md="home" />
+			</NativeTabs.Trigger>
+			<NativeTabs.Trigger name="sessions">
+				<NativeTabs.Trigger.Label>Séances</NativeTabs.Trigger.Label>
+				<NativeTabs.Trigger.Icon sf="list.bullet" md="list" />
+			</NativeTabs.Trigger>
+			<NativeTabs.Trigger name="journal">
+				<NativeTabs.Trigger.Label>Journal</NativeTabs.Trigger.Label>
+				<NativeTabs.Trigger.Icon sf="square.and.pencil" md="edit_note" />
+			</NativeTabs.Trigger>
+			<NativeTabs.Trigger name="settings">
+				<NativeTabs.Trigger.Label>Réglages</NativeTabs.Trigger.Label>
+				<NativeTabs.Trigger.Icon sf="gearshape" md="settings" />
+			</NativeTabs.Trigger>
+		</NativeTabs>
 	);
 }

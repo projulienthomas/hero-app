@@ -8,7 +8,9 @@ import { ActivityIndicator, Pressable, SectionList, View } from "react-native";
 import { MovementFrames } from "@/components/movement-frames";
 import { MovementSettingsCard } from "@/components/movement-settings-card";
 import { MovementThumbnail } from "@/components/movement-thumbnail";
+import { Screen, SCREEN_CONTENT } from "@/components/screen";
 import { Text } from "@/components/ui/text";
+import { errorMessage } from "@/lib/errors";
 import {
 	equipmentLabel,
 	isLibraryMovement,
@@ -22,6 +24,7 @@ import {
 	type LoggedExerciseWithSession,
 } from "@/lib/queries/types";
 import { useThemeColors } from "@/lib/theme";
+import { cn } from "@/lib/utils";
 
 // One line per logged exercise: its working sets, "60×8 · 60×7" or "45 s · 40 s"
 function setsSummary(exercise: LoggedExerciseWithSession, timed: boolean) {
@@ -75,30 +78,34 @@ export default function MovementSheet() {
 	// With the user's settings, for a library movement
 	const movement = row ? withMovementSettings(row, settings) : null;
 
-	if (movementQuery.isLoading) {
-		return (
-			<View className="flex-1 items-center justify-center bg-background">
-				<ActivityIndicator size="large" />
-			</View>
-		);
-	}
 	if (!movement) {
 		// PGRST116: the row does not exist (deleted); anything else is a load failure worth retrying
 		const notFound =
 			(movementQuery.error as { code?: string } | null)?.code === "PGRST116";
+		const failed = !!movementQuery.error && !notFound;
 		return (
-			<View className="flex-1 items-center justify-center gap-4 bg-background p-6">
-				<Text className="text-center text-muted">
-					{notFound || !movementQuery.error
-						? "Exercice introuvable."
-						: "Impossible de charger l’exercice."}
-				</Text>
-				{movementQuery.error && !notFound && (
-					<Button variant="secondary" onPress={() => movementQuery.refetch()}>
-						<Button.Label>Réessayer</Button.Label>
-					</Button>
-				)}
-			</View>
+			<Screen
+				state={{
+					isLoading: movementQuery.isLoading,
+					error:
+						failed &&
+						errorMessage(
+							movementQuery.error,
+							"Impossible de charger l’exercice.",
+						),
+					onRetry: () => movementQuery.refetch(),
+					empty: {
+						message: "Exercice introuvable.",
+						action: {
+							label: "Retour",
+							onPress: () =>
+								router.canGoBack()
+									? router.back()
+									: router.dismissTo("/(protected)/(tabs)/(home)"),
+						},
+					},
+				}}
+			/>
 		);
 	}
 
@@ -187,47 +194,51 @@ export default function MovementSheet() {
 	);
 
 	return (
-		<SectionList
-			className="flex-1 bg-background"
-			contentContainerClassName="p-4 pb-16"
-			sections={sections}
-			keyExtractor={(item) => item.id}
-			ListHeaderComponent={header}
-			stickySectionHeadersEnabled={false}
-			renderSectionHeader={({ section }) => (
-				<Text className="text-sm font-medium text-muted mt-4 mb-1 capitalize">
-					{section.title}
-				</Text>
-			)}
-			renderItem={({ item }) => (
-				<Pressable
-					disabled={!item.sessions}
-					onPress={() =>
-						item.sessions && router.push(`/session/${item.sessions.id}`)
-					}
-					accessibilityRole={item.sessions ? "button" : "text"}
-					accessibilityLabel={`${format(
-						new Date(item.sessions?.date_session ?? item.created_at),
-						"EEEE d MMMM",
-						{ locale: fr },
-					)}, ${setsSummary(item, timed)}`}
-					className="flex-row items-center gap-3 border-b border-border py-3"
-				>
-					<View className="flex-1">
-						<Text className="text-sm text-muted">
-							{format(
-								new Date(item.sessions?.date_session ?? item.created_at),
-								"EEEE d",
-								{ locale: fr },
-							)}
-						</Text>
-						<Text className="text-base">{setsSummary(item, timed)}</Text>
-					</View>
-					{item.sessions && (
-						<ChevronRight size={18} color={themeColors.mutedForeground} />
-					)}
-				</Pressable>
-			)}
-		/>
+		// The list adjusts its insets to the safe area itself
+		<Screen scroll={false} edges={[]}>
+			<SectionList
+				className="flex-1"
+				contentContainerClassName={cn("p-4 pb-16", SCREEN_CONTENT)}
+				contentInsetAdjustmentBehavior="automatic"
+				sections={sections}
+				keyExtractor={(item) => item.id}
+				ListHeaderComponent={header}
+				stickySectionHeadersEnabled={false}
+				renderSectionHeader={({ section }) => (
+					<Text className="text-sm font-medium text-muted mt-4 mb-1 capitalize">
+						{section.title}
+					</Text>
+				)}
+				renderItem={({ item }) => (
+					<Pressable
+						disabled={!item.sessions}
+						onPress={() =>
+							item.sessions && router.push(`/session/${item.sessions.id}`)
+						}
+						accessibilityRole={item.sessions ? "button" : "text"}
+						accessibilityLabel={`${format(
+							new Date(item.sessions?.date_session ?? item.created_at),
+							"EEEE d MMMM",
+							{ locale: fr },
+						)}, ${setsSummary(item, timed)}`}
+						className="flex-row items-center gap-3 border-b border-border py-3"
+					>
+						<View className="flex-1">
+							<Text className="text-sm text-muted">
+								{format(
+									new Date(item.sessions?.date_session ?? item.created_at),
+									"EEEE d",
+									{ locale: fr },
+								)}
+							</Text>
+							<Text className="text-base">{setsSummary(item, timed)}</Text>
+						</View>
+						{item.sessions && (
+							<ChevronRight size={18} color={themeColors.mutedForeground} />
+						)}
+					</Pressable>
+				)}
+			/>
+		</Screen>
 	);
 }

@@ -1,54 +1,124 @@
-import { LucideLoader2, SaveIcon } from "lucide-react-native";
-import React, { useState } from "react";
-import { Alert, ScrollView, View } from "react-native";
+import { useRouter } from "expo-router";
+import { Input, Label, useToast } from "heroui-native";
+import { useState } from "react";
+import { Alert, View } from "react-native";
+import { z } from "zod";
 
-import { Button, Input, Label, useToast } from "heroui-native";
-import { errorMessage } from "@/lib/errors";
+import { FormError } from "@/components/form-error";
+import { useUnsavedChangesGuard } from "@/components/form-guard";
+import { CloseHeader, FormHeader } from "@/components/form-header";
+import { FormScreen, useFormScroll } from "@/components/form-screen";
+import { Screen } from "@/components/screen";
 import { useAuth } from "@/context/supabase-provider";
+import { errorMessage } from "@/lib/errors";
+import { issueFor, isSameForm, type FieldIssue } from "@/lib/form";
 import { useProfile, useUpdateProfile } from "@/lib/queries/profile";
-import { useThemeColors } from "@/lib/theme";
 
-// The profile editor (Réglages → Profil). The theme is chosen in Réglages → Apparence.
+type Field = "email" | "password";
+
+type FormState = {
+	firstName: string;
+	lastName: string;
+	email: string;
+	password: string;
+};
+
+const EMPTY_FORM: FormState = {
+	firstName: "",
+	lastName: "",
+	email: "",
+	password: "",
+};
+
+const emailSchema = z.string().email("Saisis une adresse e-mail valide.");
+
+// The rules of the sign-up form: a new password is not weaker than a first one
+const passwordSchema = z
+	.string()
+	.min(8, "Saisis au moins 8 caractères.")
+	.max(64, "Saisis moins de 64 caractères.")
+	.regex(/[a-z]/, "Ton mot de passe doit contenir au moins une minuscule.")
+	.regex(/[A-Z]/, "Ton mot de passe doit contenir au moins une majuscule.")
+	.regex(/[0-9]/, "Ton mot de passe doit contenir au moins un chiffre.")
+	.regex(
+		/[!@#$%^&*]/,
+		"Ton mot de passe doit contenir au moins un caractère spécial.",
+	);
+
+// Every problem of the form, in the order of the screen. The email is only checked once changed, the
+// password once one is typed.
+function formIssues(form: FormState, initial: FormState): FieldIssue<Field>[] {
+	const found: FieldIssue<Field>[] = [];
+	const email = emailSchema.safeParse(form.email.trim());
+	if (form.email !== initial.email && !email.success) {
+		found.push({ field: "email", message: email.error.issues[0].message });
+	}
+	if (form.password !== "") {
+		const password = passwordSchema.safeParse(form.password);
+		if (!password.success) {
+			found.push({
+				field: "password",
+				message: password.error.issues[0].message,
+			});
+		}
+	}
+	return found;
+}
+
+// The profile editor (Réglages → Profil), as a modal. The theme is chosen in Réglages → Apparence.
 export default function Informations() {
+	const router = useRouter();
 	const { session } = useAuth();
 	const profile = useProfile();
 	const updateProfile = useUpdateProfile();
-	const themeColors = useThemeColors();
 	const { toast } = useToast();
 
-	const [formState, setFormState] = useState({
-		firstName: "",
-		lastName: "",
-		email: "",
-	});
-	const [newPassword, setNewPassword] = useState("");
-	const isLoading = updateProfile.isPending;
+	const [formState, setFormState] = useState<FormState>(EMPTY_FORM);
+	// The form as loaded, to know whether it changed
+	const [initialForm, setInitialForm] = useState<FormState>(EMPTY_FORM);
+	// Problems are shown once a save was tried, and follow the edits from then on
+	const [submitted, setSubmitted] = useState(false);
+	const scroll = useFormScroll();
 
-	// Fill the form once the profile is loaded (again only if it actually changed)
+	const isSaving = updateProfile.isPending;
+	const isDirty = !isSameForm(formState, initialForm);
+	const guard = useUnsavedChangesGuard(isDirty);
+	const issues = submitted ? formIssues(formState, initialForm) : [];
+
+	// Fill the form once the profile is loaded (again only if it actually changed), without
+	// overwriting changes being made
 	const [filledFrom, setFilledFrom] = useState<typeof profile.data>(undefined);
-	if (profile.data && profile.data !== filledFrom) {
-		setFilledFrom(profile.data);
-		setFormState({
+	if (profile.data && profile.data !== filledFrom && !isDirty) {
+		const loaded: FormState = {
 			firstName: profile.data.first_name ?? "",
 			lastName: profile.data.last_name ?? "",
 			email: profile.data.email ?? session?.user.email ?? "",
-		});
+			password: "",
+		};
+		setFilledFrom(profile.data);
+		setFormState(loaded);
+		setInitialForm(loaded);
 	}
 
-	const handleChange = (field: string, value: string) => {
+	const setField = (field: keyof FormState, value: string) =>
 		setFormState({ ...formState, [field]: value });
-	};
 
-	const handleSubmit = () => {
-		if (!profile.data || isLoading) return;
+	const handleSave = () => {
+		if (!profile.data || isSaving) return;
+		const found = formIssues(formState, initialForm);
+		if (found.length > 0) {
+			setSubmitted(true);
+			scroll.reveal(found[0].field);
+			return;
+		}
 		updateProfile.mutate(
 			{
 				id: profile.data.id,
-				firstName: formState.firstName,
-				lastName: formState.lastName,
-				email: formState.email,
+				firstName: formState.firstName.trim(),
+				lastName: formState.lastName.trim(),
+				email: formState.email.trim(),
 				currentEmail: session?.user.email ?? null,
-				password: newPassword,
+				password: formState.password,
 			},
 			{
 				onSuccess: (result) => {
@@ -56,13 +126,14 @@ export default function Informations() {
 						variant: "success",
 						label: "Profil mis à jour",
 						description: result.emailChangePending
-							? "Confirme ta nouvelle adresse depuis l'email reçu."
+							? "Confirme ta nouvelle adresse depuis l’e-mail reçu."
 							: undefined,
 						// Long enough to read the email instruction
 						duration: result.emailChangePending ? 6000 : undefined,
 					});
-					setNewPassword("");
+					guard.leave(() => router.back());
 				},
+				// The form keeps its values so the user can retry
 				onError: (error) =>
 					Alert.alert(
 						"Erreur",
@@ -72,92 +143,84 @@ export default function Informations() {
 		);
 	};
 
+	if (!profile.data) {
+		return (
+			<>
+				<CloseHeader onClose={() => router.back()} />
+				<Screen
+					state={{
+						isLoading: profile.isLoading,
+						error:
+							!profile.isLoading &&
+							errorMessage(profile.error, "Impossible de charger ton profil."),
+						onRetry: () => profile.refetch(),
+					}}
+				/>
+			</>
+		);
+	}
+
 	return (
-		<>
-			<View className="flex-1">
-				{/* Form */}
-				<ScrollView
-					className="flex-1 p-4"
-					showsVerticalScrollIndicator={false}
-					keyboardShouldPersistTaps="handled"
-				>
-					<View style={{ gap: 24 }}>
-						{/* First Name and Last Name */}
-						<View className="flex-row" style={{ gap: 16 }}>
-							<View className="flex-1" style={{ gap: 8 }}>
-								<Label>Prénom</Label>
-								<Input
-									id="firstName"
-									placeholder="Prénom"
-									value={formState.firstName}
-									onChangeText={(value) => handleChange("firstName", value)}
-								/>
-							</View>
-							<View className="flex-1" style={{ gap: 8 }}>
-								<Label>Nom</Label>
-								<Input
-									id="lastName"
-									placeholder="Nom"
-									value={formState.lastName}
-									onChangeText={(value) => handleChange("lastName", value)}
-								/>
-							</View>
-						</View>
-
-						{/* Email */}
-						<View style={{ gap: 8 }}>
-							<Label>Email</Label>
-							<Input
-								id="email"
-								placeholder="Email"
-								value={formState.email}
-								onChangeText={(value) => handleChange("email", value)}
-								keyboardType="email-address"
-								autoCapitalize="none"
-							/>
-						</View>
-
-						{/* Password (only for email users) */}
-						{session?.user.app_metadata.provider === "email" && (
-							<View style={{ gap: 8 }}>
-								<Label>Mot de passe</Label>
-								<Input
-									id="password"
-									placeholder="Nouveau mot de passe"
-									value={newPassword}
-									onChangeText={setNewPassword}
-									secureTextEntry
-								/>
-							</View>
-						)}
-
-						{/* Submit Button */}
-						<Button
-							onPress={handleSubmit}
-							isDisabled={isLoading}
-							className="flex-1"
-							style={{ marginTop: 24 }}
-						>
-							{isLoading ? (
-								<>
-									<LucideLoader2
-										size={16}
-										color={themeColors.accentForeground}
-									/>
-									<Button.Label>
-										{isLoading ? "Mise à jour..." : "Mettre à jour"}
-									</Button.Label>
-								</>
-							) : (
-								<>
-									<SaveIcon size={16} color={themeColors.accentForeground} />
-									<Button.Label>Mettre à jour</Button.Label>
-								</>
-							)}
-						</Button>
-					</View>
-				</ScrollView>
+		<FormScreen scroll={scroll}>
+			<FormHeader
+				canSave={isDirty}
+				isSaving={isSaving}
+				onSave={handleSave}
+				onCancel={() => router.back()}
+			/>
+			<View className="flex-row gap-4">
+				<View className="flex-1 gap-2">
+					<Label>Prénom</Label>
+					<Input
+						placeholder="Prénom"
+						value={formState.firstName}
+						onChangeText={(value) => setField("firstName", value)}
+						textContentType="givenName"
+					/>
+				</View>
+				<View className="flex-1 gap-2">
+					<Label>Nom</Label>
+					<Input
+						placeholder="Nom"
+						value={formState.lastName}
+						onChangeText={(value) => setField("lastName", value)}
+						textContentType="familyName"
+					/>
+				</View>
 			</View>
-		</>
+
+			<View ref={scroll.field("email")} className="gap-2">
+				<Label>E-mail</Label>
+				<Input
+					ref={scroll.input("email")}
+					isInvalid={issueFor(issues, "email") !== null}
+					placeholder="E-mail"
+					value={formState.email}
+					onChangeText={(value) => setField("email", value)}
+					keyboardType="email-address"
+					autoCapitalize="none"
+					autoCorrect={false}
+					textContentType="emailAddress"
+				/>
+				<FormError message={issueFor(issues, "email")} />
+			</View>
+
+			{/* Only an account created with an email has a password */}
+			{session?.user.app_metadata.provider === "email" && (
+				<View ref={scroll.field("password")} className="gap-2">
+					<Label>Mot de passe</Label>
+					<Input
+						ref={scroll.input("password")}
+						isInvalid={issueFor(issues, "password") !== null}
+						placeholder="Nouveau mot de passe"
+						value={formState.password}
+						onChangeText={(value) => setField("password", value)}
+						secureTextEntry
+						textContentType="newPassword"
+					/>
+					<FormError message={issueFor(issues, "password")} />
+				</View>
+			)}
+		</FormScreen>
 	);
 }

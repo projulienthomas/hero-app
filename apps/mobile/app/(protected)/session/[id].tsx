@@ -1,15 +1,10 @@
 import { set as setDate } from "date-fns";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import {
-	ActivityIndicator,
-	Alert,
-	RefreshControl,
-	ScrollView,
-	View,
-} from "react-native";
+import { ActivityIndicator, Alert, RefreshControl, View } from "react-native";
 
 import { Button } from "heroui-native";
+import { Screen } from "@/components/screen";
 import { SessionDaySheet } from "@/components/session-day-sheet";
 import { SessionExerciseCard } from "@/components/session-exercise-card";
 import { SessionFields } from "@/components/session-fields";
@@ -163,7 +158,7 @@ export default function SessionDetail() {
 	// Back to the screen the session was opened from; the home screen when there is none
 	const leave = () => {
 		if (router.canGoBack()) router.back();
-		else router.dismissTo("/(protected)/(tabs)");
+		else router.dismissTo("/(protected)/(tabs)/(home)");
 	};
 
 	// Persists only the given fields; resolves false (and alerts) on failure
@@ -293,19 +288,28 @@ export default function SessionDetail() {
 			params: { sessionId: params.id, movementId, slotId },
 		});
 
-	if (sessionQuery.isLoading) {
-		return (
-			<View className="flex-1 items-center justify-center bg-background">
-				<ActivityIndicator />
-			</View>
-		);
-	}
-
 	if (!session) {
+		// PGRST116: no such session (deleted, or not this account's); anything else is a load failure
+		const notFound =
+			(sessionQuery.error as { code?: string } | null)?.code === "PGRST116";
+		const failed = !!sessionQuery.error && !notFound;
 		return (
-			<View className="flex-1 items-center justify-center bg-background">
-				<Text>Séance introuvable</Text>
-			</View>
+			<Screen
+				state={{
+					isLoading: sessionQuery.isLoading,
+					error:
+						failed &&
+						errorMessage(
+							sessionQuery.error,
+							"Impossible de charger la séance.",
+						),
+					onRetry: () => sessionQuery.refetch(),
+					empty: {
+						message: "Séance introuvable : elle a peut-être été supprimée.",
+						action: { label: "Retour", onPress: leave },
+					},
+				}}
+			/>
 		);
 	}
 
@@ -313,15 +317,13 @@ export default function SessionDetail() {
 	const exerciseCount = session.logged_exercises.length;
 
 	return (
-		<View className="flex-1 bg-background">
-			<ScrollView
-				className="flex-1"
+		<>
+			{/* Each field is saved on its own (the day when picked, the weight and the note when left) */}
+			<Screen
+				keyboard
 				refreshControl={
 					<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
 				}
-				keyboardDismissMode="on-drag"
-				keyboardShouldPersistTaps="handled"
-				contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
 			>
 				<SessionHeader
 					title={session.program_day?.name ?? session.label ?? "Séance libre"}
@@ -465,7 +467,7 @@ export default function SessionDetail() {
 						</View>
 					</>
 				)}
-			</ScrollView>
+			</Screen>
 
 			<SessionDaySheet
 				isOpen={isDaySheetOpen}
@@ -473,6 +475,6 @@ export default function SessionDetail() {
 				slots={day?.slots ?? null}
 				onClose={() => setIsDaySheetOpen(false)}
 			/>
-		</View>
+		</>
 	);
 }

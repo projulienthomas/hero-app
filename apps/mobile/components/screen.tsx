@@ -1,3 +1,4 @@
+import { useNavigation, useScrollToTop } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { Button } from "heroui-native";
 import { useRef, useState } from "react";
@@ -7,6 +8,7 @@ import {
 	Platform,
 	ScrollView,
 	View,
+	type ScrollViewInstance,
 	type ScrollViewProps,
 	type ViewInstance,
 	type ViewProps,
@@ -14,6 +16,7 @@ import {
 import { useSafeAreaInsets, type Edge } from "react-native-safe-area-context";
 
 import type { FormScroll } from "@/components/form-screen";
+import { useTimerPillRoom } from "@/components/timer-pill";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 
@@ -111,6 +114,23 @@ function stateContent(state: ScreenState | undefined) {
 	return null;
 }
 
+type Navigation = {
+	getState: () => { type?: string } | undefined;
+	getParent: () => Navigation | undefined;
+};
+
+// Whether a screen is shown in a tab, or in a stack inside a tab
+function isInTab(navigation: Navigation) {
+	for (
+		let current: Navigation | undefined = navigation;
+		current;
+		current = current.getParent()
+	) {
+		if (current.getState()?.type === "tab") return true;
+	}
+	return false;
+}
+
 /**
  * A screen of the app under its navigation header: the background, a scroll view (or a plain view when
  * a list brings its own scrolling), the keyboard avoided from where the screen starts (under its header,
@@ -119,7 +139,9 @@ function stateContent(state: ScreenState | undefined) {
  *
  * On iOS the scroll view adjusts its insets to the safe area and to a transparent header by itself
  * (contentInsetAdjustmentBehavior "automatic"), so `edges` only pads a plain view, and the scroll view
- * on Android. Without a header shown, the header height is 0.
+ * on Android. In a tab on Android, the tab bar's own safe area view already leaves room for the
+ * navigation bar: the bottom edge is dropped there (on iOS each tab's safe area includes its tab bar).
+ * Without a header shown, the header height is 0.
  */
 export function Screen(props: {
 	children?: Node;
@@ -143,13 +165,24 @@ export function Screen(props: {
 }) {
 	const headerHeight = useHeaderHeight();
 	const insets = useSafeAreaInsets();
+	const navigation = useNavigation();
+	const pillRoom = useTimerPillRoom();
 	// Where the screen starts in the window: under the header, and lower still in a modal sheet. The
 	// keyboard is avoided from there; the header height alone leaves a sheet's bottom under it.
 	const [windowTop, setWindowTop] = useState<number | null>(null);
 	const keyboardAreaRef = useRef<ViewInstance>(null);
+	const ownScrollRef = useRef<ScrollViewInstance>(null);
+	const scrollRef = props.form?.scrollRef ?? ownScrollRef;
+
+	// A second tap on the tab of a screen scrolls it back to the top. The tab bar's own scroll to top
+	// only looks for a scroll view along the first children of the screen, and never finds this one.
+	useScrollToTop(scrollRef);
 
 	const scroll = props.scroll ?? true;
-	const edges = props.edges ?? ["bottom"];
+	const inAndroidTab = Platform.OS === "android" && isInTab(navigation);
+	const edges = (props.edges ?? ["bottom"]).filter(
+		(edge) => edge !== "bottom" || !inAndroidTab,
+	);
 	const keyboard = props.keyboard || props.form !== undefined;
 	// On iOS a scroll view without a footer leaves room for the keyboard itself and brings the
 	// focused field above it, which a smaller frame does not do; a footer needs the frame to shrink.
@@ -165,7 +198,7 @@ export function Screen(props: {
 			Platform.OS !== "ios" && edges.includes("bottom") ? insets.bottom : 0;
 		body = (
 			<ScrollView
-				ref={props.form?.scrollRef}
+				ref={scrollRef}
 				innerViewRef={props.form?.contentRef}
 				className="flex-1"
 				contentContainerClassName={
@@ -182,7 +215,8 @@ export function Screen(props: {
 				{replaced ?? (
 					<>
 						{props.children}
-						<View style={{ height: bottomInset + 16 }} />
+						{/* Room for the home indicator on Android, and for the timer's pill while it shows */}
+						<View style={{ height: bottomInset + 16 + pillRoom }} />
 					</>
 				)}
 			</ScrollView>
