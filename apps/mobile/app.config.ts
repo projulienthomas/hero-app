@@ -41,10 +41,15 @@ const withSceneLifecycle: ConfigPlugin = (config) =>
 			const source = mod.modResults.contents;
 			if (source.includes("ExpoReactNativeFactoryProvider")) return mod;
 			if (!source.includes(APP_DELEGATE) || !WINDOW_SETUP.test(source)) {
-				throw new Error("withSceneLifecycle: the generated AppDelegate has changed, update the plugin");
+				throw new Error(
+					"withSceneLifecycle: the generated AppDelegate has changed, update the plugin",
+				);
 			}
 			mod.modResults.contents = source
-				.replace(APP_DELEGATE, "class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider {")
+				.replace(
+					APP_DELEGATE,
+					"class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider {",
+				)
 				.replace(WINDOW_SETUP, "");
 			return mod;
 		},
