@@ -67,7 +67,6 @@ const appConfig = ({ config }: ConfigContext): ExpoConfig => ({
 	assetBundlePatterns: ["**/*"],
 	extra: {
 		...(config as any)?.expo?.extra,
-		EXPO_ROUTER_APP_ROOT: "./app",
 		eas: { projectId: "1371c346-ed81-4421-832c-0d023859973d" },
 	},
 	ios: {

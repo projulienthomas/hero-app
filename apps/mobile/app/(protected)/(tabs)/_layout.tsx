@@ -62,7 +62,7 @@ export default function TabsLayout() {
 			<Tabs.Screen
 				name="settings"
 				options={{
-					title: "Settings",
+					title: "Réglages",
 					tabBarIcon: ({ color }) => (
 						<SettingsIcon strokeWidth={1.7} size={26} color={color} />
 					),

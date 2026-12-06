@@ -19,256 +19,100 @@ export default function ProtectedLayout() {
 		<>
 			<ResumeGuidedSession />
 			<ReminderSync />
+			{/* Every screen pushed here has a header with a back arrow only: a back title would be
+			    wrong when the same screen is reached from several places. */}
 			<Stack
 				screenOptions={{
-					headerShown: false,
+					headerShown: true,
+					headerShadowVisible: true,
+					headerBackButtonDisplayMode: "minimal",
 				}}
 			>
-				<Stack.Screen name="(tabs)" />
-				<Stack.Screen name="modal" options={{ presentation: "modal" }} />
-				<Stack.Screen
-					name="session/[id]"
-					options={({ route }) => {
-						const params = route.params as { fromExercise?: string };
-						return {
-							presentation: "card",
-							headerShown: true,
-							headerTitle: "Session",
-							headerBackTitle: params?.fromExercise === "true" ? "" : "List",
-							headerBackVisible: params?.fromExercise !== "true",
-							headerShadowVisible: true,
-						};
-					}}
-				/>
+				<Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+				<Stack.Screen name="session/[id]" options={{ headerTitle: "Séance" }} />
 				<Stack.Screen
 					name="exercise/[id]"
-					options={{
-						presentation: "card",
-						headerShown: true,
-						headerTitle: "Exercise",
-						headerShadowVisible: true,
-					}}
+					options={{ headerTitle: "Exercice" }}
 				/>
 				<Stack.Screen
 					name="exercise-type/[id]"
-					options={{
-						presentation: "card",
-						headerShown: true,
-						headerTitle: "Exercise Type",
-						headerBackTitle: "Mes types",
-						headerShadowVisible: true,
-					}}
+					options={{ headerTitle: "Exercice" }}
 				/>
 				<Stack.Screen
 					name="do-exercise"
-					options={{
-						presentation: "card",
-						headerShown: true,
-						headerTitle: "New Exercise",
-						headerBackTitle: "Back",
-						headerShadowVisible: true,
-					}}
+					options={{ headerTitle: "Nouvel exercice" }}
 				/>
 				<Stack.Screen
 					name="movement/[id]"
-					options={{
-						presentation: "card",
-						headerShown: true,
-						headerTitle: "Exercice",
-						headerBackTitle: "Retour",
-						headerShadowVisible: true,
-					}}
+					options={{ headerTitle: "Exercice" }}
 				/>
-				<Stack.Screen
-					name="slot/[id]"
-					options={{
-						presentation: "card",
-						headerShown: true,
-						headerTitle: "Réglages",
-						headerBackTitle: "Programme",
-						headerShadowVisible: true,
-					}}
-				/>
+				<Stack.Screen name="slot/[id]" options={{ headerTitle: "Réglages" }} />
 				<Stack.Screen
 					name="guided-session"
-					options={{
-						presentation: "card",
-						headerShown: true,
-						headerTitle: "Séance guidée",
-						headerBackTitle: "Séance",
-						headerShadowVisible: true,
-					}}
+					options={{ headerTitle: "Séance guidée" }}
 				/>
 				<Stack.Screen
 					name="exercise-types"
-					options={{
-						presentation: "card",
-						headerShown: true,
-						headerTitle: "Mes exercices type",
-						headerBackTitle: "Settings",
-						headerShadowVisible: true,
-					}}
+					options={{ headerTitle: "Mes exercices type" }}
 				/>
+				<Stack.Screen name="stats" options={{ headerTitle: "Statistiques" }} />
+				<Stack.Screen name="program" options={{ headerTitle: "Programme" }} />
 				<Stack.Screen
-					name="stats"
-					options={{
-						presentation: "card",
-						headerShown: true,
-						headerTitle: "Statistiques",
-						headerBackTitle: "Back",
-						headerShadowVisible: true,
-					}}
+					name="informations"
+					options={{ headerTitle: "Modifier mon profil" }}
 				/>
+				<Stack.Screen name="timer" options={{ headerTitle: "Minuteur" }} />
 				<Stack.Screen
 					name="indicators"
-					options={{
-						presentation: "card",
-						headerShown: true,
-						headerTitle: "Indicateurs",
-						headerBackTitle: "Journal",
-						headerShadowVisible: true,
-					}}
+					options={{ headerTitle: "Indicateurs" }}
 				/>
 				<Stack.Screen
 					name="indicator/[id]"
-					options={{
-						presentation: "card",
-						headerShown: true,
-						headerTitle: "Indicateur",
-						headerBackTitle: "Retour",
-						headerShadowVisible: true,
-					}}
+					options={{ headerTitle: "Indicateur" }}
 				/>
-				<Stack.Screen
-					name="days"
-					options={{
-						presentation: "card",
-						headerShown: true,
-						headerTitle: "Jour par jour",
-						headerBackTitle: "Accueil",
-						headerShadowVisible: true,
-					}}
-				/>
-				<Stack.Screen
-					name="pathways"
-					options={{
-						presentation: "card",
-						headerShown: true,
-						headerTitle: "Parcours",
-						headerBackTitle: "Retour",
-						headerShadowVisible: true,
-					}}
-				/>
+				<Stack.Screen name="days" options={{ headerTitle: "Jour par jour" }} />
+				<Stack.Screen name="pathways" options={{ headerTitle: "Parcours" }} />
 				<Stack.Screen
 					name="pathway/[id]"
-					options={{
-						presentation: "card",
-						headerShown: true,
-						headerTitle: "Parcours",
-						headerBackTitle: "Retour",
-						headerShadowVisible: true,
-					}}
+					options={{ headerTitle: "Parcours" }}
 				/>
-				<Stack.Screen
-					name="stage/[id]"
-					options={{
-						presentation: "card",
-						headerShown: true,
-						headerTitle: "Étape",
-						headerBackTitle: "Parcours",
-						headerShadowVisible: true,
-					}}
-				/>
+				<Stack.Screen name="stage/[id]" options={{ headerTitle: "Étape" }} />
 				<Stack.Screen
 					name="pathway-edit/[id]"
-					options={{
-						presentation: "card",
-						headerShown: true,
-						headerTitle: "Parcours",
-						headerBackTitle: "Retour",
-						headerShadowVisible: true,
-					}}
+					options={{ headerTitle: "Parcours" }}
 				/>
 				<Stack.Screen
 					name="stage-edit/[id]"
-					options={{
-						presentation: "card",
-						headerShown: true,
-						headerTitle: "Étape",
-						headerBackTitle: "Retour",
-						headerShadowVisible: true,
-					}}
+					options={{ headerTitle: "Étape" }}
 				/>
 				<Stack.Screen
 					name="journal-charts"
-					options={{
-						presentation: "card",
-						headerShown: true,
-						headerTitle: "Courbes",
-						headerBackTitle: "Journal",
-						headerShadowVisible: true,
-					}}
+					options={{ headerTitle: "Courbes" }}
 				/>
 				<Stack.Screen
 					name="export"
-					options={{
-						presentation: "card",
-						headerShown: true,
-						headerTitle: "Exporter mes données",
-						headerBackTitle: "Settings",
-						headerShadowVisible: true,
-					}}
+					options={{ headerTitle: "Exporter mes données" }}
 				/>
 				<Stack.Screen
 					name="import"
-					options={{
-						presentation: "card",
-						headerShown: true,
-						headerTitle: "Importer un parcours",
-						headerBackTitle: "Settings",
-						headerShadowVisible: true,
-					}}
+					options={{ headerTitle: "Importer un parcours" }}
 				/>
 				<Stack.Screen
 					name="import-journal"
-					options={{
-						presentation: "card",
-						headerShown: true,
-						headerTitle: "Importer un journal",
-						headerBackTitle: "Settings",
-						headerShadowVisible: true,
-					}}
+					options={{ headerTitle: "Importer un journal" }}
 				/>
+				<Stack.Screen name="reminders" options={{ headerTitle: "Rappels" }} />
+				<Stack.Screen name="credits" options={{ headerTitle: "Crédits" }} />
 				<Stack.Screen
-					name="reminders"
+					name="feedback"
 					options={{
-						presentation: "card",
-						headerShown: true,
-						headerTitle: "Rappels",
-						headerBackTitle: "Settings",
-						headerShadowVisible: true,
+						presentation: "formSheet",
+						headerShown: false,
+						sheetAllowedDetents: [0.75, 1],
+						sheetGrabberVisible: true,
 					}}
 				/>
-				<Stack.Screen
-					name="credits"
-					options={{
-						presentation: "card",
-						headerShown: true,
-						headerTitle: "Crédits",
-						headerBackTitle: "Settings",
-						headerShadowVisible: true,
-					}}
-				/>
-				<Stack.Screen
-					name="trophy"
-					options={{
-						presentation: "card",
-						headerShown: true,
-						headerTitle: "Trophées",
-						headerBackTitle: "Settings",
-						headerShadowVisible: true,
-					}}
-				/>
+				<Stack.Screen name="trophy" options={{ headerTitle: "Trophées" }} />
 			</Stack>
 		</>
 	);

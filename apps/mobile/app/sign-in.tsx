@@ -18,11 +18,11 @@ import { GoogleIcon } from "@/lib/icons/google";
 import { useColorScheme } from "@/lib/useColorScheme";
 
 const formSchema = z.object({
-	email: z.string().email("Please enter a valid email address."),
+	email: z.string().email("Saisis une adresse e-mail valide."),
 	password: z
 		.string()
-		.min(8, "Please enter at least 8 characters.")
-		.max(64, "Please enter fewer than 64 characters."),
+		.min(8, "Saisis au moins 8 caractères.")
+		.max(64, "Saisis moins de 64 caractères."),
 });
 
 export default function SignIn() {
@@ -104,7 +104,7 @@ export default function SignIn() {
 	return (
 		<SafeAreaView className="flex-1 bg-background p-4" edges={["bottom"]}>
 			<View className="flex-1 gap-4 web:m-4">
-				<H1 className="self-start">Sign In</H1>
+				<H1 className="self-start">Connexion</H1>
 
 				{/* Apple Sign In Button - Only show on iOS when available */}
 				{isAppleAvailable && (
@@ -145,7 +145,7 @@ export default function SignIn() {
 					) : (
 						<>
 							<GoogleIcon size={16} />
-							<Button.Label>Continue with Google</Button.Label>
+							<Button.Label>Continuer avec Google</Button.Label>
 						</>
 					)}
 				</Button>
@@ -157,8 +157,8 @@ export default function SignIn() {
 							name="email"
 							render={({ field }) => (
 								<FormInput
-									label="Email"
-									placeholder="Email"
+									label="E-mail"
+									placeholder="E-mail"
 									autoCapitalize="none"
 									autoComplete="email"
 									textContentType="username"
@@ -173,8 +173,8 @@ export default function SignIn() {
 							name="password"
 							render={({ field }) => (
 								<FormInput
-									label="Password"
-									placeholder="Password"
+									label="Mot de passe"
+									placeholder="Mot de passe"
 									autoCapitalize="none"
 									autoComplete="current-password"
 									textContentType="password"
@@ -212,7 +212,7 @@ export default function SignIn() {
 				{form.formState.isSubmitting ? (
 					<ActivityIndicator size="small" />
 				) : (
-					<Button.Label>Sign In</Button.Label>
+					<Button.Label>Se connecter</Button.Label>
 				)}
 			</Button>
 		</SafeAreaView>

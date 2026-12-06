@@ -19,7 +19,7 @@ export default function AuthCallback() {
 		// If we have a session, redirect to main app
 		if (session) {
 			console.log("Session found, redirecting to main app");
-			router.replace("/");
+			router.replace("/(protected)/(tabs)");
 			return;
 		}
 
@@ -37,7 +37,7 @@ export default function AuthCallback() {
 			<View className="flex-1 items-center justify-center gap-4">
 				<ActivityIndicator size="large" />
 				<Text className="text-center dark:text-gray-300">
-					Processing authentication...
+					Connexion en cours…
 				</Text>
 			</View>
 		</SafeAreaView>

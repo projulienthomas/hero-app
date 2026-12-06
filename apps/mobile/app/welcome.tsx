@@ -41,7 +41,9 @@ export default function WelcomeScreen() {
 					</View>
 				</View>
 
-				<Muted className="text-center">Your workout journey starts here.</Muted>
+				<Muted className="text-center">
+					Ton carnet d’entraînement commence ici.
+				</Muted>
 			</View>
 			<View className="flex flex-col gap-y-4 web:m-4">
 				<Button
@@ -49,7 +51,7 @@ export default function WelcomeScreen() {
 						router.push("/sign-up");
 					}}
 				>
-					<Button.Label>Sign Up</Button.Label>
+					<Button.Label>Créer un compte</Button.Label>
 				</Button>
 				<Button
 					variant="secondary"
@@ -57,7 +59,7 @@ export default function WelcomeScreen() {
 						router.push("/sign-in");
 					}}
 				>
-					<Button.Label>Sign In</Button.Label>
+					<Button.Label>Se connecter</Button.Label>
 				</Button>
 			</View>
 		</SafeAreaView>

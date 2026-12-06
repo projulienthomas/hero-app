@@ -48,7 +48,10 @@ export function ResumeGuidedSession() {
 			}
 			if (!draft) return;
 			const resume = () =>
-				router.push(`/(protected)/guided-session?sessionId=${draft.sessionId}`);
+				router.push({
+					pathname: "/(protected)/guided-session",
+					params: { sessionId: draft.sessionId },
+				});
 			const discard = () => {
 				scheduleRestNotification(null, null);
 				clearDraft(draft.sessionId);

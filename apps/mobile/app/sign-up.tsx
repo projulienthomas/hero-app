@@ -19,28 +19,31 @@ import { useColorScheme } from "@/lib/useColorScheme";
 
 const formSchema = z
 	.object({
-		email: z.string().email("Please enter a valid email address."),
+		email: z.string().email("Saisis une adresse e-mail valide."),
 		password: z
 			.string()
-			.min(8, "Please enter at least 8 characters.")
-			.max(64, "Please enter fewer than 64 characters.")
+			.min(8, "Saisis au moins 8 caractères.")
+			.max(64, "Saisis moins de 64 caractères.")
 			.regex(
 				/^(?=.*[a-z])/,
-				"Your password must have at least one lowercase letter.",
+				"Ton mot de passe doit contenir au moins une minuscule.",
 			)
 			.regex(
 				/^(?=.*[A-Z])/,
-				"Your password must have at least one uppercase letter.",
+				"Ton mot de passe doit contenir au moins une majuscule.",
 			)
-			.regex(/^(?=.*[0-9])/, "Your password must have at least one number.")
+			.regex(
+				/^(?=.*[0-9])/,
+				"Ton mot de passe doit contenir au moins un chiffre.",
+			)
 			.regex(
 				/^(?=.*[!@#$%^&*])/,
-				"Your password must have at least one special character.",
+				"Ton mot de passe doit contenir au moins un caractère spécial.",
 			),
-		confirmPassword: z.string().min(8, "Please enter at least 8 characters."),
+		confirmPassword: z.string().min(8, "Saisis au moins 8 caractères."),
 	})
 	.refine((data) => data.password === data.confirmPassword, {
-		message: "Your passwords do not match.",
+		message: "Les mots de passe ne correspondent pas.",
 		path: ["confirmPassword"],
 	});
 
@@ -120,7 +123,7 @@ export default function SignUp() {
 	return (
 		<SafeAreaView className="flex-1 bg-background p-4" edges={["bottom"]}>
 			<View className="flex-1 gap-4 web:m-4">
-				<H1 className="self-start">Sign Up</H1>
+				<H1 className="self-start">Inscription</H1>
 
 				{/* Apple Sign Up Button - Only show on iOS when available */}
 				{isAppleAvailable && (
@@ -161,7 +164,7 @@ export default function SignUp() {
 					) : (
 						<>
 							<GoogleIcon size={16} />
-							<Button.Label>Continue with Google</Button.Label>
+							<Button.Label>Continuer avec Google</Button.Label>
 						</>
 					)}
 				</Button>
@@ -173,8 +176,8 @@ export default function SignUp() {
 							name="email"
 							render={({ field }) => (
 								<FormInput
-									label="Email"
-									placeholder="Email"
+									label="E-mail"
+									placeholder="E-mail"
 									autoCapitalize="none"
 									autoComplete="email"
 									autoCorrect={false}
@@ -188,8 +191,8 @@ export default function SignUp() {
 							name="password"
 							render={({ field }) => (
 								<FormInput
-									label="Password"
-									placeholder="Password"
+									label="Mot de passe"
+									placeholder="Mot de passe"
 									autoCapitalize="none"
 									autoCorrect={false}
 									secureTextEntry
@@ -202,8 +205,8 @@ export default function SignUp() {
 							name="confirmPassword"
 							render={({ field }) => (
 								<FormInput
-									label="Confirm Password"
-									placeholder="Confirm password"
+									label="Confirmer le mot de passe"
+									placeholder="Confirmer le mot de passe"
 									autoCapitalize="none"
 									autoCorrect={false}
 									secureTextEntry
@@ -221,7 +224,7 @@ export default function SignUp() {
 				{form.formState.isSubmitting ? (
 					<ActivityIndicator size="small" />
 				) : (
-					<Button.Label>Sign Up</Button.Label>
+					<Button.Label>Créer mon compte</Button.Label>
 				)}
 			</Button>
 		</SafeAreaView>
