@@ -158,7 +158,7 @@ export default function SessionDetail() {
 	// Back to the screen the session was opened from; the home screen when there is none
 	const leave = () => {
 		if (router.canGoBack()) router.back();
-		else router.dismissTo("/(protected)/(tabs)");
+		else router.dismissTo("/(protected)/(tabs)/(home)");
 	};
 
 	// Persists only the given fields; resolves false (and alerts) on failure

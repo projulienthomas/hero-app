@@ -101,7 +101,7 @@ export default function MovementSheet() {
 							onPress: () =>
 								router.canGoBack()
 									? router.back()
-									: router.dismissTo("/(protected)/(tabs)"),
+									: router.dismissTo("/(protected)/(tabs)/(home)"),
 						},
 					},
 				}}
