@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets, type Edge } from "react-native-safe-area-context";
 
 import type { FormScroll } from "@/components/form-screen";
+import { useTimerPillRoom } from "@/components/timer-pill";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 
@@ -165,6 +166,7 @@ export function Screen(props: {
 	const headerHeight = useHeaderHeight();
 	const insets = useSafeAreaInsets();
 	const navigation = useNavigation();
+	const pillRoom = useTimerPillRoom();
 	// Where the screen starts in the window: under the header, and lower still in a modal sheet. The
 	// keyboard is avoided from there; the header height alone leaves a sheet's bottom under it.
 	const [windowTop, setWindowTop] = useState<number | null>(null);
@@ -213,7 +215,8 @@ export function Screen(props: {
 				{replaced ?? (
 					<>
 						{props.children}
-						<View style={{ height: bottomInset + 16 }} />
+						{/* Room for the home indicator on Android, and for the timer's pill while it shows */}
+						<View style={{ height: bottomInset + 16 + pillRoom }} />
 					</>
 				)}
 			</ScrollView>

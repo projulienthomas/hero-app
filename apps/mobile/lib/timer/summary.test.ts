@@ -8,6 +8,7 @@ import {
 	PILL_GAP,
 	pillBottom,
 	pillPlacement,
+	pillShownForMs,
 	spokenDuration,
 	summarize,
 } from "./summary.ts";
@@ -94,6 +95,21 @@ describe("timer summary", () => {
 		const summary = summarize(shortened, [], t0 + 31_000);
 		assert.ok(summary.kind === "done");
 		assert.equal(summary.doneHidesInMs, DONE_VISIBLE_MS - 1000);
+	});
+
+	test("how long the pill stays shown: until « Terminé » gives way, for good while paused", () => {
+		assert.equal(pillShownForMs(null, t0), null);
+		const running = start(60, t0);
+		assert.equal(pillShownForMs(running, t0), 60_000 + DONE_VISIBLE_MS);
+		assert.equal(
+			pillShownForMs(running, t0 + 60_000 + 5_000),
+			DONE_VISIBLE_MS - 5_000,
+		);
+		assert.equal(pillShownForMs(running, t0 + 60_000 + DONE_VISIBLE_MS), null);
+		assert.equal(
+			pillShownForMs(pause(running, t0 + 10_000), t0 + 20_000),
+			Infinity,
+		);
 	});
 
 	test("durations for screen readers", () => {

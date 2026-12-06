@@ -5,7 +5,19 @@ import { Platform, Pressable, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Text } from "@/components/ui/text";
-import { pillBottom, pillPlacement, summarize } from "@/lib/timer/summary";
+import type { TimerState } from "@/lib/timer/presets";
+import {
+	loadTimerState,
+	peekTimerState,
+	subscribeTimerState,
+} from "@/lib/timer/storage";
+import {
+	PILL_ROOM,
+	pillBottom,
+	pillPlacement,
+	pillShownForMs,
+	summarize,
+} from "@/lib/timer/summary";
 import { useCountdown } from "@/lib/timer/use-countdown";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -87,4 +99,41 @@ export function TimerPill() {
 			</Pressable>
 		</View>
 	);
+}
+
+/**
+ * The room a screen leaves after its content while the pill shows, so that it never covers the last
+ * row or the buttons at the end. Follows the countdown's changes and its end, without the pill's tick.
+ */
+export function useTimerPillRoom() {
+	const [state, setState] = useState<TimerState | null>(() => peekTimerState());
+	const [now, setNow] = useState(() => Date.now());
+
+	const shownForMs = pillShownForMs(state?.countdown ?? null, now);
+
+	useEffect(() => {
+		let cancelled = false;
+		const unsubscribe = subscribeTimerState((next) => {
+			setState(next);
+			setNow(Date.now());
+		});
+		loadTimerState().then((loaded) => {
+			if (cancelled) return;
+			setState(loaded);
+			setNow(Date.now());
+		});
+		return () => {
+			cancelled = true;
+			unsubscribe();
+		};
+	}, []);
+
+	// Read the clock again when the pill gives way
+	useEffect(() => {
+		if (shownForMs === null || !Number.isFinite(shownForMs)) return;
+		const timeout = setTimeout(() => setNow(Date.now()), shownForMs + 50);
+		return () => clearTimeout(timeout);
+	}, [shownForMs]);
+
+	return shownForMs === null ? 0 : PILL_ROOM;
 }

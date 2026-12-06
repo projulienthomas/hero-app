@@ -15,6 +15,7 @@ import {
 	NewSessionSheet,
 } from "@/components/new-session-button";
 import { Screen } from "@/components/screen";
+import { useTimerPillRoom } from "@/components/timer-pill";
 import { Text } from "@/components/ui/text";
 import { TypeSessionBadge } from "@/components/ui/type-session-badge";
 import { errorMessage } from "@/lib/errors";
@@ -26,6 +27,7 @@ export default function Sessions() {
 	const themeColors = useThemeColors();
 	const router = useRouter();
 	const sessionsPages = useSessionsPages();
+	const pillRoom = useTimerPillRoom();
 	const [refreshing, setRefreshing] = useState(false);
 	const [isSheetOpen, setIsSheetOpen] = useState(false);
 	// Typed as both: the list's props take the ref of a scroll view as well as its own
@@ -84,6 +86,8 @@ export default function Sessions() {
 					keyExtractor={(item) => item.id}
 					estimatedItemSize={60}
 					contentInsetAdjustmentBehavior="automatic"
+					// The last session stays above the timer's pill
+					contentContainerStyle={{ paddingBottom: pillRoom }}
 					onEndReached={loadMore}
 					onEndReachedThreshold={0.5}
 					refreshControl={

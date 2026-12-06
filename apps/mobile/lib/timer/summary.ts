@@ -3,6 +3,7 @@
 // device; this only turns it into words and digits, and says where the pill goes. Pure, unit-tested
 // with `npm test`.
 import {
+	endsAt,
 	format,
 	phase,
 	remainingSeconds,
@@ -104,6 +105,21 @@ export function summarize(
 	};
 }
 
+/**
+ * How long the pill stays shown from now without anything else changing: null when it is not shown,
+ * Infinity while the countdown is paused, until « Terminé » gives way otherwise.
+ */
+export function pillShownForMs(
+	countdown: Countdown | null,
+	now: number,
+): number | null {
+	const summary = summarize(countdown, [], now);
+	if (summary.kind === "idle" || !countdown) return null;
+	if (summary.kind === "done") return summary.doneHidesInMs;
+	const end = endsAt(countdown);
+	return end === null ? Infinity : end + DONE_VISIBLE_MS - now;
+}
+
 /** Screens that already show the countdown, or keep their bottom for their own actions */
 export const PILL_HIDDEN_ON = ["timer", "do-exercise", "guided-session"];
 
@@ -128,6 +144,8 @@ const TAB_BAR_HEIGHT = 49;
 const TAB_BAR_HEIGHT_COMPACT = 32;
 /** Space between the pill and what is under it */
 export const PILL_GAP = 10;
+/** The pill's height and its gap: the room a screen leaves after its content while the pill shows */
+export const PILL_ROOM = 40 + PILL_GAP;
 
 /** Distance from the bottom of the window to the bottom of the pill */
 export function pillBottom(options: {
