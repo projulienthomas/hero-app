@@ -24,6 +24,8 @@ import {
 	useUpdateSession,
 } from "@/lib/queries/sessions";
 import type { Session } from "@/lib/queries/types";
+import { clearDraft, loadActiveDraft } from "@/lib/session/draft-storage";
+import { scheduleRestNotification } from "@/lib/session/rest-notification";
 import { useThemeColors } from "@/lib/theme";
 import {
 	ArrowLeftIcon,
@@ -72,6 +74,14 @@ function mergeLoaded(
 				? current.date_session
 				: loaded.date_session,
 	};
+}
+
+// A deleted session's guided draft can never be sent: drop it, and the rest it may still be counting
+// (its end notification and Live Activity would otherwise come for a session that no longer exists)
+async function dropGuidedDraft(sessionId: string) {
+	const active = await loadActiveDraft();
+	if (active?.sessionId === sessionId) scheduleRestNotification(null, null);
+	await clearDraft(sessionId);
 }
 
 // A weight as typed, with a comma or a dot; NaN when it is not a number
@@ -267,7 +277,12 @@ export default function SessionDetail() {
 					style: "destructive",
 					onPress: () =>
 						deleteSession.mutate(session.id, {
-							onSuccess: leave,
+							onSuccess: () => {
+								dropGuidedDraft(session.id).catch((error) =>
+									console.warn("Guided session draft:", error),
+								);
+								leave();
+							},
 							onError: (error) =>
 								Alert.alert(
 									"Erreur",
