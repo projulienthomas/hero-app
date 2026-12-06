@@ -51,7 +51,7 @@ export function MovementSettingsCard(props: {
 	const saveIncrement = () => {
 		const parsed = parseIncrement(increment);
 		if (parsed === "invalid") {
-			Alert.alert("Palier de charge", "Entre un nombre entre 0 et 50 kg.");
+			Alert.alert("Incrément", "Entre un nombre entre 0 et 50 kg.");
 			return;
 		}
 		if (parsed === (props.setting?.increment_kg ?? null)) return;
@@ -117,7 +117,7 @@ export function MovementSettingsCard(props: {
 			{!noLoad && (
 				<View className="flex-row items-center justify-between gap-4">
 					<View className="flex-1">
-						<Text className="text-base">Palier de charge (kg)</Text>
+						<Text className="text-base">Incrément (kg)</Text>
 						<Text className="text-sm text-muted">
 							Ce qui s’ajoute quand l’objectif monte. Vide :{" "}
 							{libraryIncrement.toString().replace(".", ",")} kg.
@@ -132,7 +132,7 @@ export function MovementSettingsCard(props: {
 						placeholder={libraryIncrement.toString().replace(".", ",")}
 						keyboardType="decimal-pad"
 						returnKeyType="done"
-						accessibilityLabel="Palier de charge en kilos"
+						accessibilityLabel="Incrément en kilos"
 					/>
 				</View>
 			)}

@@ -29,3 +29,12 @@ test("the load step is a positive number", () => {
 test("without a load, the hidden step is not checked", () => {
 	assert.deepEqual(fields({ ...form, loadType: "none", increment: "abc" }), []);
 });
+
+test("the name is not one of the user's other movements", () => {
+	const taken = ["Mouvement B", " mouvement a "];
+	assert.deepEqual(
+		movementFormIssues(form, taken).map((issue) => issue.field),
+		["name"],
+	);
+	assert.deepEqual(movementFormIssues(form, ["Mouvement B"]), []);
+});
