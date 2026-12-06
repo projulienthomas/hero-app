@@ -9,6 +9,8 @@ const withoutPushEntitlement: ConfigPlugin = (config) =>
 		return mod;
 	});
 
+const BUNDLE_IDENTIFIER = "com.doncarlos.heroapp-mobile";
+
 const appConfig = ({ config }: ConfigContext): ExpoConfig => ({
 	...config,
 	name: "Hero App",
@@ -33,7 +35,7 @@ const appConfig = ({ config }: ConfigContext): ExpoConfig => ({
 			dark: "./assets/icon-dark.png",
 			light: "./assets/icon.png",
 		},
-		bundleIdentifier: "com.doncarlos.heroapp-mobile",
+		bundleIdentifier: BUNDLE_IDENTIFIER,
 		entitlements: {
 			"com.apple.developer.applesignin": ["Default"],
 		},
@@ -63,6 +65,16 @@ const appConfig = ({ config }: ConfigContext): ExpoConfig => ({
 					image: "./assets/splash-dark.png",
 					backgroundColor: "#000000",
 				},
+			},
+		],
+		// The countdown's Live Activity (ADR-0008): a widget extension target and an App Group shared
+		// with the app, updated locally only (no push, so no aps-environment). Android is not enabled.
+		[
+			"expo-widgets",
+			{
+				bundleIdentifier: `${BUNDLE_IDENTIFIER}.widgets`,
+				groupIdentifier: `group.${BUNDLE_IDENTIFIER}`,
+				enablePushNotifications: false,
 			},
 		],
 	],
