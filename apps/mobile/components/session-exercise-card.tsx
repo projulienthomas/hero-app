@@ -2,6 +2,7 @@ import { ChevronRightIcon } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 
 import { Text } from "@/components/ui/text";
+import { formatNumber } from "@/lib/journal/values";
 import type { LoggedExercise } from "@/lib/queries/types";
 import { useThemeColors } from "@/lib/theme";
 
@@ -23,6 +24,12 @@ export function SessionExerciseCard(props: {
 	const workingSets = exercise.logged_sets
 		.filter((set) => set.kind === "working")
 		.sort((a, b) => a.set_order - b.set_order);
+	// A unilateral set is logged once per side: both sides carry the number of the set
+	const setNumbers = workingSets.reduce<number[]>((numbers, set, i) => {
+		const previous = numbers[i - 1] ?? 0;
+		const sameSet = set.side === "right" && workingSets[i - 1]?.side === "left";
+		return [...numbers, sameSet ? previous : previous + 1];
+	}, []);
 	const others = OTHER_KINDS.map(([kind, label]) => {
 		const count = exercise.logged_sets.filter(
 			(set) => set.kind === kind,
@@ -55,7 +62,7 @@ export function SessionExerciseCard(props: {
 								className="flex-1 rounded-lg border border-foreground/10 bg-foreground/5 px-3 py-2"
 							>
 								<Text className="text-xs font-medium">
-									Série {index + 1}
+									Série {setNumbers[index]}
 									{set.side === "left"
 										? " · G"
 										: set.side === "right"
@@ -69,7 +76,9 @@ export function SessionExerciseCard(props: {
 								</Text>
 								{/* Nothing to show for a set done without a load */}
 								{set.weight > 0 && (
-									<Text className="text-xs text-muted">{set.weight} kg</Text>
+									<Text className="text-xs text-muted">
+										{formatNumber(set.weight)} kg
+									</Text>
 								)}
 							</View>
 						);
