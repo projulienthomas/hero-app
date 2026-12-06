@@ -1,5 +1,6 @@
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { Button } from "heroui-native";
+import { useRef, useState } from "react";
 import {
 	ActivityIndicator,
 	KeyboardAvoidingView,
@@ -111,9 +112,9 @@ function stateContent(state: ScreenState | undefined) {
 
 /**
  * A screen of the app under its navigation header: the background, a scroll view (or a plain view when
- * a list brings its own scrolling), the keyboard avoided by the height of the header above it, the
- * content kept to a readable width, room for the home indicator, and the loading, error and empty
- * states in place of the content.
+ * a list brings its own scrolling), the keyboard avoided from where the screen starts (under its header,
+ * or lower in a modal sheet), the content kept to a readable width, room for the home indicator, and
+ * the loading, error and empty states in place of the content.
  *
  * On iOS the scroll view adjusts its insets to the safe area and to a transparent header by itself
  * (contentInsetAdjustmentBehavior "automatic"), so `edges` only pads a plain view, and the scroll view
@@ -141,6 +142,10 @@ export function Screen(props: {
 }) {
 	const headerHeight = useHeaderHeight();
 	const insets = useSafeAreaInsets();
+	// Where the screen starts in the window: under the header, and lower still in a modal sheet. The
+	// keyboard is avoided from there; the header height alone leaves a sheet's bottom under it.
+	const [windowTop, setWindowTop] = useState<number | null>(null);
+	const keyboardAreaRef = useRef<View>(null);
 
 	const scroll = props.scroll ?? true;
 	const edges = props.edges ?? ["bottom"];
@@ -198,24 +203,34 @@ export function Screen(props: {
 		);
 	}
 
+	// One box for all three: a footer laid over the content (absolute) is placed in it, so it rises
+	// with the keyboard; the keyboard's padding on KeyboardAvoidingView itself would not move it.
 	const content = (
-		<>
+		<View className="flex-1">
 			{props.header}
 			{body}
 			{!replaced && props.footer}
-		</>
+		</View>
 	);
 
 	if (!keyboard) {
 		return <View className="flex-1 bg-background">{content}</View>;
 	}
 	return (
-		<KeyboardAvoidingView
+		<View
+			ref={keyboardAreaRef}
 			className="flex-1 bg-background"
-			behavior={Platform.OS === "ios" ? "padding" : undefined}
-			keyboardVerticalOffset={headerHeight}
+			onLayout={() =>
+				keyboardAreaRef.current?.measureInWindow((_x, y) => setWindowTop(y))
+			}
 		>
-			{content}
-		</KeyboardAvoidingView>
+			<KeyboardAvoidingView
+				className="flex-1"
+				behavior={Platform.OS === "ios" ? "padding" : undefined}
+				keyboardVerticalOffset={windowTop ?? headerHeight}
+			>
+				{content}
+			</KeyboardAvoidingView>
+		</View>
 	);
 }
