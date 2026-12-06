@@ -1,24 +1,20 @@
 import { randomUUID } from "expo-crypto";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Button, Input, TextArea } from "heroui-native";
 import { Minus, Pencil, Plus, Trash2 } from "lucide-react-native";
 import { useState } from "react";
-import {
-	ActivityIndicator,
-	Alert,
-	KeyboardAvoidingView,
-	Platform,
-	Pressable,
-	ScrollView,
-	View,
-} from "react-native";
+import { ActivityIndicator, Alert, Pressable, View } from "react-native";
 
 import { Chip } from "@/components/chip";
 import { CriterionForm } from "@/components/criterion-form";
+import { FormError } from "@/components/form-error";
+import { useUnsavedChangesGuard } from "@/components/form-guard";
+import { FormHeader } from "@/components/form-header";
+import { FormScreen, useFormScroll } from "@/components/form-screen";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
+import { issueFor, isSameForm, type FieldIssue } from "@/lib/form";
 import { activeIndicators } from "@/lib/journal/indicators";
-import { parseNumberInput } from "@/lib/journal/values";
 import { cadenceText } from "@/lib/pathway/cadence";
 import {
 	documentOf,
@@ -26,11 +22,12 @@ import {
 	NAME_MAX,
 	newCriterion,
 	NOTE_MAX,
-	stageProblem,
+	stageIssue,
 	type CriterionDraft,
 	type PathwayDocument,
 	type StageDraft,
 } from "@/lib/pathway/document";
+import { expectedDaysOf } from "@/lib/pathway/editor-checks";
 import { ruleText } from "@/lib/pathway/explain";
 import type { CriterionRole } from "@/lib/pathway/model";
 import { useIndicators } from "@/lib/queries/journal";
@@ -65,11 +62,22 @@ function StageForm(props: {
 	const initial = props.document.stages.find(
 		(stage) => stage.id === props.stageId,
 	) as StageDraft;
+	const initialExpected =
+		initial.expected_days === null ? "" : String(initial.expected_days);
 	const [stage, setStage] = useState(initial);
-	const [expected, setExpected] = useState(
-		initial.expected_days === null ? "" : String(initial.expected_days),
-	);
+	const [expected, setExpected] = useState(initialExpected);
 	const [editing, setEditing] = useState<Editing>(null);
+	// Whether the criterion being edited differs from what it was
+	const [criterionDirty, setCriterionDirty] = useState(false);
+	// Problems are shown once a save was tried, and follow the edits from then on
+	const [submitted, setSubmitted] = useState(false);
+	const scroll = useFormScroll();
+
+	const isDirty =
+		!isSameForm(stage, initial) ||
+		expected !== initialExpected ||
+		(editing !== null && criterionDirty);
+	const guard = useUnsavedChangesGuard(isDirty);
 
 	const indicators = activeIndicators(props.indicators).filter(
 		(indicator) => indicator.kind !== "choice",
@@ -140,30 +148,42 @@ function StageForm(props: {
 			],
 		});
 
+	// The stage as it is saved: texts trimmed, the indicative length from its field
+	const cleaned = (days: number | null): StageDraft => ({
+		...stage,
+		name: stage.name.trim(),
+		note: stage.note?.trim() ? stage.note.trim() : null,
+		expected_days: days,
+		groups: stage.groups.map((group) => ({
+			...group,
+			label: group.label?.trim() ? group.label.trim() : null,
+		})),
+	});
+
+	// Every problem of the form, in the order of the screen
+	const problems = (): FieldIssue[] => {
+		const found: FieldIssue[] = [];
+		const problem = stageIssue(cleaned(null));
+		if (problem?.field === "name") found.push(problem);
+		const days = expectedDaysOf(expected);
+		if (!days.ok) found.push({ field: "expected", message: days.message });
+		if (problem && problem.field !== "name") found.push(problem);
+		return found;
+	};
+	const issues = submitted ? problems() : [];
+
 	const save = () => {
-		const days = parseNumberInput(expected);
-		if (
-			days === "invalid" ||
-			(days !== null && (!Number.isInteger(days) || days < 1 || days > 730))
-		) {
-			Alert.alert("Étape", "La durée indicative va de 1 à 730 jours.");
+		if (savePathway.isPending) return;
+		const found = problems();
+		if (found.length > 0) {
+			setSubmitted(true);
+			scroll.reveal(found[0].field);
 			return;
 		}
-		const next: StageDraft = {
-			...stage,
-			name: stage.name.trim(),
-			note: stage.note?.trim() ? stage.note.trim() : null,
-			expected_days: days,
-			groups: stage.groups.map((group) => ({
-				...group,
-				label: group.label?.trim() ? group.label.trim() : null,
-			})),
-		};
-		const problem = stageProblem(next);
-		if (problem) {
-			Alert.alert("Étape", problem);
-			return;
-		}
+		const days = expectedDaysOf(expected);
+		// Checked by problems() above
+		if (!days.ok) return;
+		const next = cleaned(days.days);
 		savePathway.mutate(
 			{
 				id: props.pathwayId,
@@ -175,7 +195,7 @@ function StageForm(props: {
 				},
 			},
 			{
-				onSuccess: () => router.back(),
+				onSuccess: () => guard.leave(() => router.back()),
 				onError: (error) =>
 					Alert.alert(
 						"Erreur",
@@ -251,6 +271,8 @@ function StageForm(props: {
 				hasBaseline={hasBaseline}
 				onSave={keepCriterion}
 				onCancel={() => setEditing(null)}
+				scroll={scroll}
+				onDirtyChange={setCriterionDirty}
 			/>
 		) : (
 			<Button variant="secondary" onPress={() => startNew(role)}>
@@ -264,201 +286,187 @@ function StageForm(props: {
 		);
 
 	return (
-		<KeyboardAvoidingView
-			className="flex-1 bg-background"
-			behavior={Platform.OS === "ios" ? "padding" : undefined}
-			keyboardVerticalOffset={100}
-		>
-			<Stack.Screen
-				options={{
-					headerTitle: initial.name,
-					headerRight: () => (
-						<Pressable
-							onPress={save}
-							disabled={savePathway.isPending}
-							accessibilityRole="button"
-							hitSlop={8}
-						>
-							{savePathway.isPending ? (
-								<ActivityIndicator />
-							) : (
-								<Text className="text-base font-semibold text-accent">
-									Enregistrer
-								</Text>
-							)}
-						</Pressable>
-					),
-				}}
+		<FormScreen scroll={scroll}>
+			<FormHeader
+				title={initial.name}
+				canSave={isDirty}
+				isSaving={savePathway.isPending}
+				onSave={save}
 			/>
-			<ScrollView
-				className="flex-1"
-				contentContainerClassName="gap-6 p-4 pb-32"
-				keyboardShouldPersistTaps="handled"
-			>
-				<View className="gap-3">
-					<SectionTitle title="Étape" />
+			<View className="gap-3">
+				<SectionTitle title="Étape" />
+				<View ref={scroll.field("name")} className="gap-1">
 					<Input
+						ref={scroll.input("name")}
+						isInvalid={issueFor(issues, "name") !== null}
 						value={stage.name}
 						onChangeText={(name) => setStage({ ...stage, name })}
 						placeholder="Nom de l’étape"
 						maxLength={NAME_MAX}
 					/>
-					<View className="gap-1">
-						<Text className="text-xs text-muted">
-							Durée indicative (jours), affichée seulement : le passage se fait
-							sur critères
+					<FormError message={issueFor(issues, "name")} />
+				</View>
+				<View ref={scroll.field("expected")} className="gap-1">
+					<Text className="text-xs text-muted">
+						Durée indicative (jours), affichée seulement : le passage se fait
+						sur critères
+					</Text>
+					<Input
+						ref={scroll.input("expected")}
+						isInvalid={issueFor(issues, "expected") !== null}
+						variant="secondary"
+						value={expected}
+						onChangeText={setExpected}
+						placeholder="Libre"
+						keyboardType="number-pad"
+					/>
+					<FormError message={issueFor(issues, "expected")} />
+				</View>
+				<TextArea
+					value={stage.note ?? ""}
+					onChangeText={(note) => setStage({ ...stage, note })}
+					placeholder="Note"
+					maxLength={NOTE_MAX}
+					className="min-h-[80px]"
+				/>
+			</View>
+
+			<View className="gap-3">
+				<SectionTitle
+					title="À faire pendant cette étape"
+					help="Un jour lié à une étape n’apparaît dans « Aujourd’hui » que pendant cette étape."
+				/>
+				{props.programs.map((program) => (
+					<View key={program.id} className="gap-2">
+						<Text className="text-sm font-medium text-muted">
+							{program.name}
 						</Text>
-						<Input
-							variant="secondary"
-							value={expected}
-							onChangeText={setExpected}
-							placeholder="Libre"
-							keyboardType="number-pad"
-						/>
-					</View>
-					<TextArea
-						value={stage.note ?? ""}
-						onChangeText={(note) => setStage({ ...stage, note })}
-						placeholder="Note"
-						maxLength={NOTE_MAX}
-						className="min-h-[80px]"
-					/>
-				</View>
-
-				<View className="gap-3">
-					<SectionTitle
-						title="À faire pendant cette étape"
-						help="Un jour lié à une étape n’apparaît dans « Aujourd’hui » que pendant cette étape."
-					/>
-					{props.programs.map((program) => (
-						<View key={program.id} className="gap-2">
-							<Text className="text-sm font-medium text-muted">
-								{program.name}
-							</Text>
-							<View className="flex-row flex-wrap gap-2">
-								{program.program_days.map((day) => (
-									<Chip
-										key={day.id}
-										label={day.name}
-										isSelected={stage.program_day_ids.includes(day.id)}
-										onPress={() => toggleDay(day.id)}
-										accessibilityLabel={`${day.name}, ${cadenceText(day.cadence, day.cadence_count, day.min_gap_hours)}`}
-									/>
-								))}
-							</View>
-						</View>
-					))}
-				</View>
-
-				<View className="gap-3">
-					<SectionTitle
-						title="Pour passer à la suite"
-						help="L’application propose le passage quand tout est rempli ; tu confirmes."
-					/>
-					{stage.criteria.some((c) => c.role === "advance") && (
-						<View className="rounded-2xl bg-surface px-4">
-							{criterionList("advance")}
-						</View>
-					)}
-					{editorFor("advance")}
-				</View>
-
-				<View className="gap-3">
-					<SectionTitle
-						title="Groupes « au moins k sur n »"
-						help="Les critères d’un groupe comptent ensemble : le groupe est rempli quand au moins le nombre choisi l’est."
-					/>
-					{stage.groups.map((group, index) => {
-						const count = stage.criteria.filter(
-							(c) => c.group_id === group.id,
-						).length;
-						const setGroup = (changes: Partial<typeof group>) =>
-							setStage({
-								...stage,
-								groups: stage.groups.map((item) =>
-									item.id === group.id ? { ...item, ...changes } : item,
-								),
-							});
-						return (
-							<View key={group.id} className="gap-2 rounded-2xl bg-surface p-3">
-								<Input
-									variant="secondary"
-									value={group.label ?? ""}
-									onChangeText={(label) => setGroup({ label })}
-									placeholder={`Groupe ${index + 1}`}
-									maxLength={LABEL_MAX}
+						<View className="flex-row flex-wrap gap-2">
+							{program.program_days.map((day) => (
+								<Chip
+									key={day.id}
+									label={day.name}
+									isSelected={stage.program_day_ids.includes(day.id)}
+									onPress={() => toggleDay(day.id)}
+									accessibilityLabel={`${day.name}, ${cadenceText(day.cadence, day.cadence_count, day.min_gap_hours)}`}
 								/>
-								<View className="flex-row items-center gap-3">
-									<Pressable
-										onPress={() =>
-											group.min_met > 1 &&
-											setGroup({ min_met: group.min_met - 1 })
-										}
-										accessibilityRole="button"
-										accessibilityLabel="Un de moins"
-										className="h-9 w-9 items-center justify-center rounded-lg bg-default"
-									>
-										<Minus size={16} color={colors.foreground} />
-									</Pressable>
-									<Text className="flex-1 text-center text-base">
-										Au moins {group.min_met} sur {count}
-									</Text>
-									<Pressable
-										onPress={() => setGroup({ min_met: group.min_met + 1 })}
-										accessibilityRole="button"
-										accessibilityLabel="Un de plus"
-										className="h-9 w-9 items-center justify-center rounded-lg bg-default"
-									>
-										<Plus size={16} color={colors.foreground} />
-									</Pressable>
-									<Pressable
-										onPress={() =>
-											setStage({
-												...stage,
-												groups: stage.groups.filter(
-													(item) => item.id !== group.id,
-												),
-												// Its criteria stay, required on their own
-												criteria: stage.criteria.map((c) =>
-													c.group_id === group.id
-														? { ...c, group_id: null }
-														: c,
-												),
-											})
-										}
-										accessibilityRole="button"
-										accessibilityLabel="Supprimer le groupe"
-										className="p-1.5"
-									>
-										<Trash2 size={16} color={colors.mutedForeground} />
-									</Pressable>
-								</View>
-								<Text className="text-xs text-muted">
-									Range un critère dans ce groupe depuis sa fiche (crayon).
-								</Text>
-							</View>
-						);
-					})}
-					<Button variant="ghost" onPress={addGroup}>
-						<Plus size={16} color={colors.foreground} />
-						<Button.Label>Ajouter un groupe</Button.Label>
-					</Button>
-				</View>
-
-				<View className="gap-3">
-					<SectionTitle
-						title="Points de vigilance de l’étape"
-						help="Même mécanique qu’un critère ; quand la règle se vérifie, l’application affiche ton message ou propose l’étape précédente."
-					/>
-					{stage.criteria.some((c) => c.role === "watch") && (
-						<View className="rounded-2xl bg-surface px-4">
-							{criterionList("watch")}
+							))}
 						</View>
-					)}
-					{editorFor("watch")}
-				</View>
-			</ScrollView>
-		</KeyboardAvoidingView>
+					</View>
+				))}
+			</View>
+
+			<View className="gap-3">
+				<SectionTitle
+					title="Pour passer à la suite"
+					help="L’application propose le passage quand tout est rempli ; tu confirmes."
+				/>
+				{stage.criteria.some((c) => c.role === "advance") && (
+					<View className="rounded-2xl bg-surface px-4">
+						{criterionList("advance")}
+					</View>
+				)}
+				{editorFor("advance")}
+			</View>
+
+			<View className="gap-3">
+				<SectionTitle
+					title="Groupes « au moins k sur n »"
+					help="Les critères d’un groupe comptent ensemble : le groupe est rempli quand au moins le nombre choisi l’est."
+				/>
+				{stage.groups.map((group, index) => {
+					const count = stage.criteria.filter(
+						(c) => c.group_id === group.id,
+					).length;
+					const setGroup = (changes: Partial<typeof group>) =>
+						setStage({
+							...stage,
+							groups: stage.groups.map((item) =>
+								item.id === group.id ? { ...item, ...changes } : item,
+							),
+						});
+					return (
+						<View
+							key={group.id}
+							ref={scroll.field(`group:${group.id}`)}
+							className="gap-2 rounded-2xl bg-surface p-3"
+						>
+							<Input
+								variant="secondary"
+								value={group.label ?? ""}
+								onChangeText={(label) => setGroup({ label })}
+								placeholder={`Groupe ${index + 1}`}
+								maxLength={LABEL_MAX}
+							/>
+							<View className="flex-row items-center gap-3">
+								<Pressable
+									onPress={() =>
+										group.min_met > 1 &&
+										setGroup({ min_met: group.min_met - 1 })
+									}
+									accessibilityRole="button"
+									accessibilityLabel="Un de moins"
+									className="h-9 w-9 items-center justify-center rounded-lg bg-default"
+								>
+									<Minus size={16} color={colors.foreground} />
+								</Pressable>
+								<Text className="flex-1 text-center text-base">
+									Au moins {group.min_met} sur {count}
+								</Text>
+								<Pressable
+									onPress={() => setGroup({ min_met: group.min_met + 1 })}
+									accessibilityRole="button"
+									accessibilityLabel="Un de plus"
+									className="h-9 w-9 items-center justify-center rounded-lg bg-default"
+								>
+									<Plus size={16} color={colors.foreground} />
+								</Pressable>
+								<Pressable
+									onPress={() =>
+										setStage({
+											...stage,
+											groups: stage.groups.filter(
+												(item) => item.id !== group.id,
+											),
+											// Its criteria stay, required on their own
+											criteria: stage.criteria.map((c) =>
+												c.group_id === group.id ? { ...c, group_id: null } : c,
+											),
+										})
+									}
+									accessibilityRole="button"
+									accessibilityLabel="Supprimer le groupe"
+									className="p-1.5"
+								>
+									<Trash2 size={16} color={colors.mutedForeground} />
+								</Pressable>
+							</View>
+							<FormError message={issueFor(issues, `group:${group.id}`)} />
+							<Text className="text-xs text-muted">
+								Range un critère dans ce groupe depuis sa fiche (crayon).
+							</Text>
+						</View>
+					);
+				})}
+				<Button variant="ghost" onPress={addGroup}>
+					<Plus size={16} color={colors.foreground} />
+					<Button.Label>Ajouter un groupe</Button.Label>
+				</Button>
+			</View>
+
+			<View className="gap-3">
+				<SectionTitle
+					title="Points de vigilance de l’étape"
+					help="Même mécanique qu’un critère ; quand la règle se vérifie, l’application affiche ton message ou propose l’étape précédente."
+				/>
+				{stage.criteria.some((c) => c.role === "watch") && (
+					<View className="rounded-2xl bg-surface px-4">
+						{criterionList("watch")}
+					</View>
+				)}
+				{editorFor("watch")}
+			</View>
+		</FormScreen>
 	);
 }
 
@@ -466,6 +474,7 @@ function StageForm(props: {
 // criteria with their "k of n" groups, and its watch rules
 export default function StageEditScreen() {
 	const params = useLocalSearchParams<{ id: string }>();
+	const colors = useThemeColors();
 	const pathways = usePathways();
 	const indicators = useIndicators();
 	const programs = usePrograms();
@@ -477,7 +486,7 @@ export default function StageEditScreen() {
 	if (pathways.isLoading || indicators.isLoading || programs.isLoading) {
 		return (
 			<View className="flex-1 items-center justify-center bg-background">
-				<ActivityIndicator />
+				<ActivityIndicator color={colors.mutedForeground} />
 			</View>
 		);
 	}

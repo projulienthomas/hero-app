@@ -187,6 +187,19 @@ export const NAME_MAX = 60;
 export const NOTE_MAX = 4000;
 export const LABEL_MAX = 200;
 
+/** The field of the criterion form a problem concerns */
+export type CriterionField =
+	| "label"
+	| "kind"
+	| "indicator_id"
+	| "aggregate"
+	| "reference"
+	| "threshold"
+	| "window_days"
+	| "min_entries"
+	| "count_min"
+	| "count_max";
+
 /**
  * The checks of the database's pathway_criteria_shape, in French, before a criterion is kept: null
  * when it is coherent. `weekly` is whether the indicator read is noted every week.
@@ -195,36 +208,59 @@ export function criterionProblem(
 	c: CriterionDraft,
 	options: { weekly: boolean; hasBaseline: boolean },
 ): string | null {
+	return criterionIssue(c, options)?.message ?? null;
+}
+
+/** The same checks as criterionProblem, with the field each problem concerns */
+export function criterionIssue(
+	c: CriterionDraft,
+	options: { weekly: boolean; hasBaseline: boolean },
+): { field: CriterionField; message: string } | null {
+	const issue = (field: CriterionField, message: string) => ({
+		field,
+		message,
+	});
 	const label = c.label?.trim() ?? "";
 	if (label.length > LABEL_MAX) {
-		return `Le texte fait ${LABEL_MAX} caractères au plus.`;
+		return issue("label", `Le texte fait ${LABEL_MAX} caractères au plus.`);
 	}
 	if (c.role === "watch" && c.kind === "min_days") {
-		return "Une durée minimale ne peut pas être un point de vigilance.";
+		return issue(
+			"kind",
+			"Une durée minimale ne peut pas être un point de vigilance.",
+		);
 	}
 	const window = c.window_days;
 	const windowOk = (required: boolean) =>
 		window === null
 			? !required
 			: Number.isInteger(window) && window >= 1 && window <= 180;
+	const windowIssue = issue("window_days", "La fenêtre va de 1 à 180 jours.");
 	switch (c.kind) {
 		case "manual":
-			return label === "" ? "Écris la phrase à confirmer." : null;
+			return label === ""
+				? issue("label", "Écris la phrase à confirmer.")
+				: null;
 		case "min_days":
 			return c.count_min !== null &&
 				Number.isInteger(c.count_min) &&
 				c.count_min >= 1 &&
 				c.count_min <= 730
 				? null
-				: "Indique un nombre de jours entre 1 et 730.";
+				: issue("count_min", "Indique un nombre de jours entre 1 et 730.");
 		case "indicator": {
-			if (!c.indicator_id) return "Choisis un indicateur.";
-			if (c.threshold === null || !Number.isFinite(c.threshold)) {
-				return "Indique une valeur.";
+			if (!c.indicator_id) {
+				return issue("indicator_id", "Choisis un indicateur.");
 			}
-			if (!windowOk(true)) return "La fenêtre va de 1 à 180 jours.";
+			if (c.threshold === null || !Number.isFinite(c.threshold)) {
+				return issue("threshold", "Indique une valeur.");
+			}
+			if (!windowOk(true)) return windowIssue;
 			if (options.weekly && (window as number) % 7 !== 0) {
-				return "Un indicateur noté chaque semaine se lit sur un nombre entier de semaines (7, 14, 28…).";
+				return issue(
+					"window_days",
+					"Un indicateur noté chaque semaine se lit sur un nombre entier de semaines (7, 14, 28…).",
+				);
 			}
 			if (
 				c.min_entries === null ||
@@ -232,38 +268,59 @@ export function criterionProblem(
 				c.min_entries < 1 ||
 				c.min_entries > (window as number)
 			) {
-				return "Le nombre de valeurs nécessaires va de 1 à la taille de la fenêtre.";
+				return issue(
+					"min_entries",
+					"Le nombre de valeurs nécessaires va de 1 à la taille de la fenêtre.",
+				);
 			}
 			if (c.reference === "baseline") {
 				if (c.aggregate !== "average") {
-					return "La comparaison avec la référence se fait sur la moyenne.";
+					return issue(
+						"aggregate",
+						"La comparaison avec la référence se fait sur la moyenne.",
+					);
 				}
 				if (!options.hasBaseline) {
-					return "Ce parcours n’a pas de période de référence.";
+					return issue(
+						"reference",
+						"Ce parcours n’a pas de période de référence.",
+					);
 				}
 			}
 			if (c.aggregate === "matching_days") {
 				if (c.count_min === null && c.count_max === null) {
-					return "Indique un nombre de jours minimal ou maximal.";
+					return issue(
+						"count_min",
+						"Indique un nombre de jours minimal ou maximal.",
+					);
 				}
 				if (
 					c.count_min !== null &&
 					(c.count_min < 1 || c.count_min > (window as number))
 				) {
-					return "Le nombre de jours minimal va de 1 à la taille de la fenêtre.";
+					return issue(
+						"count_min",
+						"Le nombre de jours minimal va de 1 à la taille de la fenêtre.",
+					);
 				}
 				if (
 					c.count_max !== null &&
 					(c.count_max < 0 || c.count_max > (window as number))
 				) {
-					return "Le nombre de jours maximal va de 0 à la taille de la fenêtre.";
+					return issue(
+						"count_max",
+						"Le nombre de jours maximal va de 0 à la taille de la fenêtre.",
+					);
 				}
 				if (
 					c.count_min !== null &&
 					c.count_max !== null &&
 					c.count_max < c.count_min
 				) {
-					return "Le maximum ne peut pas être inférieur au minimum.";
+					return issue(
+						"count_max",
+						"Le maximum ne peut pas être inférieur au minimum.",
+					);
 				}
 			}
 			return null;
@@ -271,9 +328,9 @@ export function criterionProblem(
 		case "sessions": {
 			if (c.session_measure === "adherence") {
 				if (c.threshold === null || c.threshold < 1 || c.threshold > 100) {
-					return "Indique un pourcentage entre 1 et 100.";
+					return issue("threshold", "Indique un pourcentage entre 1 et 100.");
 				}
-				return windowOk(true) ? null : "La fenêtre va de 1 à 180 jours.";
+				return windowOk(true) ? null : windowIssue;
 			}
 			if (
 				c.count_min === null ||
@@ -281,9 +338,9 @@ export function criterionProblem(
 				c.count_min < 1 ||
 				c.count_min > 730
 			) {
-				return "Indique un nombre entre 1 et 730.";
+				return issue("count_min", "Indique un nombre entre 1 et 730.");
 			}
-			return windowOk(false) ? null : "La fenêtre va de 1 à 180 jours.";
+			return windowOk(false) ? null : windowIssue;
 		}
 	}
 }
@@ -351,13 +408,26 @@ export function cleanCriterion(c: CriterionDraft): CriterionDraft {
 
 /** A group must be able to be met: problems in French, or null */
 export function stageProblem(stage: StageDraft): string | null {
+	return stageIssue(stage)?.message ?? null;
+}
+
+/** The same checks as stageProblem, with the field each concerns: the name, or `group:<id>` */
+export function stageIssue(
+	stage: StageDraft,
+): { field: "name" | `group:${string}`; message: string } | null {
 	if (stage.name.trim() === "" || stage.name.trim().length > NAME_MAX) {
-		return `Le nom d’une étape fait de 1 à ${NAME_MAX} caractères.`;
+		return {
+			field: "name",
+			message: `Le nom d’une étape fait de 1 à ${NAME_MAX} caractères.`,
+		};
 	}
 	for (const group of stage.groups) {
 		const count = stage.criteria.filter((c) => c.group_id === group.id).length;
 		if (group.min_met < 1 || group.min_met > count) {
-			return `Le groupe « ${group.label ?? "sans nom"} » demande ${group.min_met} critères remplis mais n’en contient que ${count}.`;
+			return {
+				field: `group:${group.id}`,
+				message: `Le groupe « ${group.label ?? "sans nom"} » demande ${group.min_met} critères remplis mais n’en contient que ${count}.`,
+			};
 		}
 	}
 	return null;

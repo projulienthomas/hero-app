@@ -1,19 +1,25 @@
 import { Button, Input } from "heroui-native";
-import { useState } from "react";
-import { Alert, View } from "react-native";
+import { useEffect, useState } from "react";
+import { View } from "react-native";
 
 import { Chip } from "@/components/chip";
+import { FormError } from "@/components/form-error";
+import type { FormScroll } from "@/components/form-screen";
 import { Text } from "@/components/ui/text";
+import { isSameForm } from "@/lib/form";
 import type { Indicator } from "@/lib/journal/indicators";
-import { parseNumberInput } from "@/lib/journal/values";
 import {
-	cleanCriterion,
-	criterionProblem,
+	criterionIssue,
 	LABEL_MAX,
 	newCriterion,
 	type CriterionDraft,
+	type CriterionField,
 	type GroupDraft,
 } from "@/lib/pathway/document";
+import {
+	criterionFromTexts,
+	type CriterionNumberField,
+} from "@/lib/pathway/editor-checks";
 import { ruleText } from "@/lib/pathway/explain";
 import type {
 	CriterionAggregate,
@@ -58,20 +64,7 @@ const MEASURES: { value: SessionMeasure; label: string }[] = [
 	{ value: "adherence", label: "Assiduité (%)" },
 ];
 
-type NumberField =
-	| "threshold"
-	| "window_days"
-	| "min_entries"
-	| "count_min"
-	| "count_max";
-
-const NUMBER_FIELDS: NumberField[] = [
-	"threshold",
-	"window_days",
-	"min_entries",
-	"count_min",
-	"count_max",
-];
+type NumberField = CriterionNumberField;
 
 const textOf = (value: number | null) =>
 	value === null ? "" : String(value).replace(".", ",");
@@ -89,11 +82,15 @@ function NumberInput(props: {
 	value: string;
 	onChange: (text: string) => void;
 	placeholder?: string;
+	isInvalid?: boolean;
+	attachInput?: (node: { focus: () => void } | null) => void;
 }) {
 	return (
 		<View className="flex-1 gap-1">
 			<Text className="text-xs text-muted">{props.label}</Text>
 			<Input
+				ref={(node) => props.attachInput?.(node)}
+				isInvalid={props.isInvalid}
 				variant="secondary"
 				value={props.value}
 				onChangeText={props.onChange}
@@ -138,57 +135,102 @@ export function CriterionForm(props: {
 	hasBaseline: boolean;
 	onSave: (criterion: CriterionDraft) => void;
 	onCancel: () => void;
+	/** The screen's fields, to scroll to a problem; this form's are named `criterion:<field>` */
+	scroll?: FormScroll;
+	/** Whether the criterion differs from what it was when the form opened */
+	onDirtyChange?: (isDirty: boolean) => void;
 }) {
 	const [draft, setDraft] = useState(props.initial);
 	const [texts, setTexts] = useState(() => textsOf(props.initial));
+	// Problems are shown once "Garder" was tried, and follow the edits from then on
+	const [submitted, setSubmitted] = useState(false);
 
 	const watch = draft.role === "watch";
 	const indicator =
 		props.indicators.find((item) => item.id === draft.indicator_id) ?? null;
 	const setText = (field: NumberField) => (text: string) =>
 		setTexts({ ...texts, [field]: text });
+	const isDirty =
+		!isSameForm(draft, props.initial) ||
+		!isSameForm(texts, textsOf(props.initial));
 
-	// The draft with the numbers as typed (null for what does not parse)
-	const parsed = (): CriterionDraft | "invalid" => {
-		const values: Partial<Record<NumberField, number | null>> = {};
-		for (const field of NUMBER_FIELDS) {
-			const value = parseNumberInput(texts[field]);
-			if (value === "invalid") return "invalid";
-			values[field] = value;
+	// The criterion with the numbers as typed, or the first number that does not parse
+	const parsed = criterionFromTexts(draft, texts);
+	const preview = "message" in parsed ? null : parsed;
+	const problem = (): { field: CriterionField; message: string } | null =>
+		preview
+			? criterionIssue(preview, {
+					weekly: indicator?.cadence === "weekly",
+					hasBaseline: props.hasBaseline,
+				})
+			: "message" in parsed
+				? parsed
+				: null;
+	const shown = submitted ? problem() : null;
+
+	// The fields on screen for this kind; a problem elsewhere is shown at the end of the form
+	const visible = new Set<CriterionField>(["kind"]);
+	if (draft.kind === "manual" || watch) visible.add("label");
+	if (draft.kind === "indicator") {
+		visible.add("indicator_id");
+		visible.add("aggregate");
+		visible.add("reference");
+		visible.add("threshold");
+		visible.add("window_days");
+		visible.add("min_entries");
+		if (draft.aggregate === "matching_days") {
+			visible.add("count_min");
+			visible.add("count_max");
 		}
-		return cleanCriterion({ ...draft, ...values });
-	};
-	const preview = parsed();
+	}
+	if (draft.kind === "sessions") {
+		visible.add(
+			draft.session_measure === "adherence" ? "threshold" : "count_min",
+		);
+		visible.add("window_days");
+	}
+	if (draft.kind === "min_days") visible.add("count_min");
+
+	const errorFor = (field: CriterionField) =>
+		shown?.field === field ? shown.message : null;
+	const fieldName = (field: CriterionField) => `criterion:${field}`;
+	const fieldAt = (...fields: CriterionField[]) =>
+		props.scroll?.field(...fields.map(fieldName));
+	const inputAt = (field: CriterionField) =>
+		props.scroll?.input(fieldName(field));
 
 	const save = () => {
-		if (preview === "invalid") {
-			Alert.alert("Critère", "Un des nombres n’est pas valide.");
+		const found = problem();
+		if (found) {
+			setSubmitted(true);
+			props.scroll?.reveal(
+				fieldName(visible.has(found.field) ? found.field : "kind"),
+			);
 			return;
 		}
-		const problem = criterionProblem(preview, {
-			weekly: indicator?.cadence === "weekly",
-			hasBaseline: props.hasBaseline,
-		});
-		if (problem) {
-			Alert.alert(watch ? "Point de vigilance" : "Critère", problem);
-			return;
-		}
-		props.onSave(preview);
+		if (preview) props.onSave(preview);
 	};
+
+	useEffect(() => {
+		props.onDirtyChange?.(isDirty);
+	}, [isDirty]);
 
 	const kinds = KINDS.filter((kind) => !(watch && kind.value === "min_days"));
 
 	return (
 		<View className="gap-4 rounded-2xl border border-accent bg-surface p-4">
-			<Text className="text-base font-semibold">
-				{props.isNew
-					? watch
-						? "Nouveau point de vigilance"
-						: "Nouveau critère"
-					: watch
-						? "Point de vigilance"
-						: "Critère"}
-			</Text>
+			<View ref={fieldAt("kind")} className="gap-1">
+				<Text className="text-base font-semibold">
+					{props.isNew
+						? watch
+							? "Nouveau point de vigilance"
+							: "Nouveau critère"
+						: watch
+							? "Point de vigilance"
+							: "Critère"}
+				</Text>
+				<FormError message={errorFor("kind")} />
+			</View>
 
 			{props.isNew ? (
 				<View className="gap-2">
@@ -213,72 +255,108 @@ export function CriterionForm(props: {
 
 			{draft.kind === "indicator" && (
 				<View className="gap-3">
-					{props.indicators.length === 0 ? (
-						<Text className="text-sm text-muted">
-							Aucun indicateur à seuil : crée d’abord un indicateur dans le
-							journal.
-						</Text>
-					) : (
+					<View ref={fieldAt("indicator_id")} className="gap-1">
+						{props.indicators.length === 0 ? (
+							<Text className="text-sm text-muted">
+								Aucun indicateur à seuil : crée d’abord un indicateur dans le
+								journal.
+							</Text>
+						) : (
+							<Choices
+								options={props.indicators.map((item) => ({
+									value: item.id,
+									label: item.name,
+								}))}
+								value={draft.indicator_id ?? ""}
+								onChange={(id) => setDraft({ ...draft, indicator_id: id })}
+							/>
+						)}
+						<FormError message={errorFor("indicator_id")} />
+					</View>
+					<View ref={fieldAt("aggregate")} className="gap-1">
 						<Choices
-							options={props.indicators.map((item) => ({
-								value: item.id,
-								label: item.name,
-							}))}
-							value={draft.indicator_id ?? ""}
-							onChange={(id) => setDraft({ ...draft, indicator_id: id })}
+							options={AGGREGATES}
+							value={draft.aggregate ?? "average"}
+							onChange={(aggregate) => setDraft({ ...draft, aggregate })}
 						/>
-					)}
-					<Choices
-						options={AGGREGATES}
-						value={draft.aggregate ?? "average"}
-						onChange={(aggregate) => setDraft({ ...draft, aggregate })}
-					/>
-					<Choices
-						options={[
-							{ value: "lte", label: "ou moins" },
-							{ value: "gte", label: "ou plus" },
-						]}
-						value={draft.comparator ?? "lte"}
-						onChange={(comparator) => setDraft({ ...draft, comparator })}
-					/>
-					{draft.aggregate === "average" && props.hasBaseline && (
+						<FormError message={errorFor("aggregate")} />
+					</View>
+					<View ref={fieldAt("reference")} className="gap-3">
 						<Choices
 							options={[
-								{ value: "value", label: "Valeur" },
-								{ value: "baseline", label: "Écart avec la référence" },
+								{ value: "lte", label: "ou moins" },
+								{ value: "gte", label: "ou plus" },
 							]}
-							value={draft.reference}
-							onChange={(reference) => setDraft({ ...draft, reference })}
+							value={draft.comparator ?? "lte"}
+							onChange={(comparator) => setDraft({ ...draft, comparator })}
 						/>
-					)}
-					<View className="flex-row gap-2">
-						<NumberInput
-							label={draft.reference === "baseline" ? "Écart" : "Seuil"}
-							value={texts.threshold}
-							onChange={setText("threshold")}
-						/>
-						<NumberInput
-							label="Fenêtre (jours)"
-							value={texts.window_days}
-							onChange={setText("window_days")}
-						/>
-						<NumberInput
-							label="Valeurs nécessaires"
-							value={texts.min_entries}
-							onChange={setText("min_entries")}
+						{draft.aggregate === "average" && props.hasBaseline && (
+							<Choices
+								options={[
+									{ value: "value", label: "Valeur" },
+									{ value: "baseline", label: "Écart avec la référence" },
+								]}
+								value={draft.reference}
+								onChange={(reference) => setDraft({ ...draft, reference })}
+							/>
+						)}
+						<FormError message={errorFor("reference")} />
+					</View>
+					<View
+						ref={fieldAt("threshold", "window_days", "min_entries")}
+						className="gap-1"
+					>
+						<View className="flex-row gap-2">
+							<NumberInput
+								label={draft.reference === "baseline" ? "Écart" : "Seuil"}
+								value={texts.threshold}
+								onChange={setText("threshold")}
+								isInvalid={errorFor("threshold") !== null}
+								attachInput={inputAt("threshold")}
+							/>
+							<NumberInput
+								label="Fenêtre (jours)"
+								value={texts.window_days}
+								onChange={setText("window_days")}
+								isInvalid={errorFor("window_days") !== null}
+								attachInput={inputAt("window_days")}
+							/>
+							<NumberInput
+								label="Valeurs nécessaires"
+								value={texts.min_entries}
+								onChange={setText("min_entries")}
+								isInvalid={errorFor("min_entries") !== null}
+								attachInput={inputAt("min_entries")}
+							/>
+						</View>
+						<FormError
+							message={
+								errorFor("threshold") ??
+								errorFor("window_days") ??
+								errorFor("min_entries")
+							}
 						/>
 					</View>
 					{draft.aggregate === "matching_days" && (
-						<View className="flex-row gap-2">
-							<NumberInput
-								label="Au moins (jours)"
-								value={texts.count_min}
-								onChange={setText("count_min")}
-							/>
-							<NumberInput
-								label="Au plus (jours)"
-								value={texts.count_max}
-								onChange={setText("count_max")}
+						<View ref={fieldAt("count_min", "count_max")} className="gap-1">
+							<View className="flex-row gap-2">
+								<NumberInput
+									label="Au moins (jours)"
+									value={texts.count_min}
+									onChange={setText("count_min")}
+									isInvalid={errorFor("count_min") !== null}
+									attachInput={inputAt("count_min")}
+								/>
+								<NumberInput
+									label="Au plus (jours)"
+									value={texts.count_max}
+									onChange={setText("count_max")}
+									isInvalid={errorFor("count_max") !== null}
+									attachInput={inputAt("count_max")}
+								/>
+							</View>
+							<FormError
+								message={errorFor("count_min") ?? errorFor("count_max")}
 							/>
 						</View>
 					)}
@@ -304,26 +382,44 @@ export function CriterionForm(props: {
 							setDraft({ ...draft, program_day_id: id === "" ? null : id })
 						}
 					/>
-					<View className="flex-row gap-2">
-						{draft.session_measure === "adherence" ? (
+					<View
+						ref={fieldAt("threshold", "count_min", "window_days")}
+						className="gap-1"
+					>
+						<View className="flex-row gap-2">
+							{draft.session_measure === "adherence" ? (
+								<NumberInput
+									label="Pourcentage"
+									value={texts.threshold}
+									onChange={setText("threshold")}
+									isInvalid={errorFor("threshold") !== null}
+									attachInput={inputAt("threshold")}
+								/>
+							) : (
+								<NumberInput
+									label="Au moins"
+									value={texts.count_min}
+									onChange={setText("count_min")}
+									isInvalid={errorFor("count_min") !== null}
+									attachInput={inputAt("count_min")}
+								/>
+							)}
 							<NumberInput
-								label="Pourcentage"
-								value={texts.threshold}
-								onChange={setText("threshold")}
+								label="Fenêtre (jours)"
+								value={texts.window_days}
+								onChange={setText("window_days")}
+								placeholder={
+									draft.session_measure === "adherence" ? "" : "Toute l’étape"
+								}
+								isInvalid={errorFor("window_days") !== null}
+								attachInput={inputAt("window_days")}
 							/>
-						) : (
-							<NumberInput
-								label="Au moins"
-								value={texts.count_min}
-								onChange={setText("count_min")}
-							/>
-						)}
-						<NumberInput
-							label="Fenêtre (jours)"
-							value={texts.window_days}
-							onChange={setText("window_days")}
-							placeholder={
-								draft.session_measure === "adherence" ? "" : "Toute l’étape"
+						</View>
+						<FormError
+							message={
+								errorFor("threshold") ??
+								errorFor("count_min") ??
+								errorFor("window_days")
 							}
 						/>
 					</View>
@@ -331,17 +427,22 @@ export function CriterionForm(props: {
 			)}
 
 			{draft.kind === "min_days" && (
-				<View className="flex-row">
-					<NumberInput
-						label="Jours dans l’étape"
-						value={texts.count_min}
-						onChange={setText("count_min")}
-					/>
+				<View ref={fieldAt("count_min")} className="gap-1">
+					<View className="flex-row">
+						<NumberInput
+							label="Jours dans l’étape"
+							value={texts.count_min}
+							onChange={setText("count_min")}
+							isInvalid={errorFor("count_min") !== null}
+							attachInput={inputAt("count_min")}
+						/>
+					</View>
+					<FormError message={errorFor("count_min")} />
 				</View>
 			)}
 
 			{(draft.kind === "manual" || watch) && (
-				<View className="gap-1">
+				<View ref={fieldAt("label")} className="gap-1">
 					<Text className="text-xs text-muted">
 						{draft.kind === "manual"
 							? watch
@@ -350,6 +451,8 @@ export function CriterionForm(props: {
 							: "Message affiché quand la règle se déclenche"}
 					</Text>
 					<Input
+						ref={inputAt("label")}
+						isInvalid={errorFor("label") !== null}
 						value={draft.label ?? ""}
 						onChangeText={(label) => setDraft({ ...draft, label })}
 						maxLength={LABEL_MAX}
@@ -357,6 +460,7 @@ export function CriterionForm(props: {
 							draft.kind === "manual" ? "Point A vérifié" : "Message"
 						}
 					/>
+					<FormError message={errorFor("label")} />
 				</View>
 			)}
 
@@ -390,7 +494,11 @@ export function CriterionForm(props: {
 				</View>
 			)}
 
-			{preview !== "invalid" && (
+			{shown && !visible.has(shown.field) && (
+				<FormError message={shown.message} />
+			)}
+
+			{preview && (
 				<View className="rounded-xl bg-default p-3">
 					<Text className="text-xs text-muted">Aperçu</Text>
 					<Text className="text-sm">
