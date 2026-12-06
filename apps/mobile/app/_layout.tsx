@@ -68,11 +68,13 @@ function RootStack() {
 
 	return (
 		<Stack screenOptions={{ headerShown: false, gestureEnabled: false }}>
+			{/* The title of a group or of welcome is what the back button of the not-found screen
+			    above it is read as (VoiceOver, long press menu): without one, "(protected)" */}
 			<Stack.Protected guard={!!session}>
-				<Stack.Screen name="(protected)" />
+				<Stack.Screen name="(protected)" options={{ title: "Retour" }} />
 			</Stack.Protected>
 			<Stack.Protected guard={!session}>
-				<Stack.Screen name="welcome" />
+				<Stack.Screen name="welcome" options={{ title: "Retour" }} />
 				<Stack.Screen
 					name="sign-up"
 					options={{ ...authModalOptions, headerTitle: "Inscription" }}
