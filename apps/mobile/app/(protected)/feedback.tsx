@@ -67,6 +67,7 @@ export default function FeedbackScreen() {
 			className="flex-1 bg-background"
 			contentContainerClassName="gap-5 p-4 pb-16"
 			keyboardShouldPersistTaps="handled"
+			automaticallyAdjustKeyboardInsets
 		>
 			<View className="flex-row items-center justify-between gap-2">
 				<Button variant="ghost" size="sm" onPress={() => router.back()}>
@@ -77,6 +78,9 @@ export default function FeedbackScreen() {
 					<Button.Label>{isSending ? "Envoi…" : "Envoyer"}</Button.Label>
 				</Button>
 			</View>
+
+			{/* Under the header, where the keyboard never covers it */}
+			{error && <Text className="text-sm text-danger">{error}</Text>}
 
 			<Text className="text-sm text-muted">
 				Un bug, une idée, une remarque sur l’application : dis-nous tout.
@@ -113,8 +117,6 @@ export default function FeedbackScreen() {
 					</Button>
 				))}
 			</View>
-
-			{error && <Text className="text-sm text-danger">{error}</Text>}
 		</ScrollView>
 	);
 }
