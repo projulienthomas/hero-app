@@ -468,14 +468,16 @@ export function useGuidedSession(sessionId: string) {
 		if (draft && day) send();
 	}, [draft, day]);
 
-	// One notification for the end of the rest, replaced whenever the timer changes
+	// One notification for the end of the rest and its Live Activity, replaced whenever the timer changes
 	const rest: RestTimer | null = draft?.rest ?? null;
 	const restKey = rest ? `${rest.startedAt}:${rest.durationSeconds}` : null;
 	// The label is part of the key: after a relaunch the program loads after the draft
 	const restLabel = draft ? nextLabel(currentIndex(draft, queue)) : null;
+	// Not before the draft is read: the rest it may hold would be cancelled, then shown again
 	useEffect(() => {
-		scheduleRestNotification(rest, restLabel);
-	}, [restKey, restLabel]);
+		if (!draft) return;
+		scheduleRestNotification(rest, restLabel, sessionId);
+	}, [restKey, restLabel, draft === null]);
 
 	// Tick only while resting; coming back to the foreground re-reads the clock and retries sends
 	useEffect(() => {
