@@ -14,6 +14,7 @@ import {
 	Alert,
 	ScrollView,
 	TouchableOpacity,
+	useWindowDimensions,
 	View,
 	type ScrollViewInstance,
 } from "react-native";
@@ -77,6 +78,8 @@ const sameName = (a: string, b: string) =>
 export default function ProgramPage() {
 	const themeColors = useThemeColors();
 	const { toast } = useToast();
+	// At large text sizes, an exercise's buttons go under its name instead of squeezing it
+	const { fontScale } = useWindowDimensions();
 
 	// The user's programs, the active one first, archived ones last. The one shown here is edited without
 	// becoming active.
@@ -906,7 +909,13 @@ export default function ProgramPage() {
 								key={index}
 								className="mb-3 rounded-xl border border-border bg-surface p-4"
 							>
-								<View className="flex-row items-center justify-between">
+								<View
+									className={
+										fontScale > 1.2
+											? "gap-2"
+											: "flex-row items-center justify-between"
+									}
+								>
 									<View className="flex-1">
 										<Text className="text-lg font-semibold text-foreground">
 											{exercise.order}. {exercise.movement.name}

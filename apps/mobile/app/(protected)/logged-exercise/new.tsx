@@ -369,18 +369,34 @@ export default function NewLoggedExercise() {
 
 						<View className="bg-surface rounded-2xl py-4 px-2 mb-5">
 							<View className="flex-row justify-between gap-1 px-2 mb-2">
-								<Text className="flex-1 max-w-[25%] text-sm text-muted text-center">
+								<Text
+									className="flex-1 max-w-[25%] text-sm text-muted text-center"
+									numberOfLines={1}
+									maxFontSizeMultiplier={1.3}
+								>
 									{movement?.measure === "duration" ? "Sec" : "Reps"}
 								</Text>
 								{!noLoad && (
-									<Text className="flex-1 max-w-[35%] text-sm text-muted text-center">
+									<Text
+										className="flex-1 max-w-[35%] text-sm text-muted text-center"
+										numberOfLines={1}
+										maxFontSizeMultiplier={1.3}
+									>
 										KG
 									</Text>
 								)}
-								<Text className="flex-1 max-w-[20%] text-sm text-muted text-center">
+								<Text
+									className="flex-1 max-w-[20%] text-sm text-muted text-center"
+									numberOfLines={1}
+									maxFontSizeMultiplier={1.3}
+								>
 									Objectif
 								</Text>
-								<Text className="flex-1 max-w-[20%] text-sm text-muted text-center">
+								<Text
+									className="flex-1 max-w-[20%] text-sm text-muted text-center"
+									numberOfLines={1}
+									maxFontSizeMultiplier={1.3}
+								>
 									Série
 								</Text>
 							</View>
@@ -400,7 +416,9 @@ export default function NewLoggedExercise() {
 												returnKeyType="done"
 												blurOnSubmit
 												onSubmitEditing={Keyboard.dismiss}
-												className="h-12 text-center text-3xl font-black"
+												className="min-h-12 text-center text-3xl font-black"
+												// The big digits are already large: they keep their size so a load fits its column
+												maxFontSizeMultiplier={1}
 											/>
 										</View>
 										{!noLoad && (
@@ -419,7 +437,9 @@ export default function NewLoggedExercise() {
 													returnKeyType="done"
 													blurOnSubmit
 													onSubmitEditing={Keyboard.dismiss}
-													className="h-12 text-center text-3xl font-black"
+													className="min-h-12 text-center text-3xl font-black"
+													// The big digits are already large: they keep their size so a load fits its column
+													maxFontSizeMultiplier={1}
 												/>
 											</View>
 										)}
@@ -441,7 +461,7 @@ export default function NewLoggedExercise() {
 								);
 							})}
 
-							<View className="flex-row justify-center gap-6 mt-4">
+							<View className="flex-row flex-wrap justify-center gap-x-6 gap-y-2 mt-4">
 								<TouchableOpacity
 									onPress={() =>
 										setSets((prev) => [
