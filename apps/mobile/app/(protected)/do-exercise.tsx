@@ -25,7 +25,7 @@ import {
 } from "react-native";
 
 import { errorMessage } from "@/lib/errors";
-import { CountDownTimer } from "@/components/countdown-timer";
+import { TimerCompact } from "@/components/timer-compact";
 import { MovementPicker } from "@/components/movement-picker";
 import { SafeAreaView } from "@/components/safe-area-view";
 import { Sheet } from "@/components/sheet";
@@ -323,8 +323,8 @@ export default function DoExercise() {
 					)}
 
 					{movement && (
-						<CountDownTimer
-							exerciseTypeTimer={slot?.rest_seconds ?? DEFAULT_REST_SECONDS}
+						<TimerCompact
+							durationSeconds={slot?.rest_seconds ?? DEFAULT_REST_SECONDS}
 						/>
 					)}
 
