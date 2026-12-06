@@ -1,16 +1,13 @@
-import {
-	BottomSheet,
-	BottomSheetScrollView,
-} from "@expo/ui/community/bottom-sheet";
 import { Button, Input } from "heroui-native";
 import { Check } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 
 import { DayField } from "@/components/day-field";
+import { Sheet } from "@/components/sheet";
 import { Text } from "@/components/ui/text";
 import type { DayKey } from "@/lib/pathway/model";
-import { sheetBackgroundStyle, useThemeColors } from "@/lib/theme";
+import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 export type SheetRequest = {
@@ -141,39 +138,21 @@ export function TransitionSheet(props: {
 	onConfirm: (result: SheetResult) => void;
 	onClose: () => void;
 }) {
-	const colors = useThemeColors();
-	const sheetRef = useRef<BottomSheet>(null);
-	const key = props.request?.key ?? null;
-
-	useEffect(() => {
-		if (key === null) sheetRef.current?.close();
-		else sheetRef.current?.snapToIndex(0);
-	}, [key]);
-
 	return (
-		<BottomSheet
-			ref={sheetRef}
-			index={-1}
-			enableDynamicSizing={true}
-			enablePanDownToClose={true}
+		<Sheet
+			isOpen={props.request !== null}
 			onClose={props.onClose}
-			backgroundStyle={sheetBackgroundStyle(colors)}
-			handleIndicatorStyle={{ backgroundColor: colors.mutedForeground }}
+			contentContainerStyle={{ padding: 20, paddingBottom: 32 }}
 		>
-			<BottomSheetScrollView
-				contentContainerStyle={{ padding: 20, paddingBottom: 32 }}
-				keyboardShouldPersistTaps="handled"
-			>
-				{props.request && (
-					<SheetForm
-						key={props.request.key}
-						request={props.request}
-						today={props.today}
-						isPending={props.isPending}
-						onConfirm={props.onConfirm}
-					/>
-				)}
-			</BottomSheetScrollView>
-		</BottomSheet>
+			{props.request && (
+				<SheetForm
+					key={props.request.key}
+					request={props.request}
+					today={props.today}
+					isPending={props.isPending}
+					onConfirm={props.onConfirm}
+				/>
+			)}
+		</Sheet>
 	);
 }

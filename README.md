@@ -23,7 +23,7 @@ cp .env.example .env
 In production there is no `.env` file:
 
 - **Vercel** (api, web): set the variables in each project's settings.
-- **EAS** (mobile builds): `eas.json` only sets `EXPO_ROUTER_APP_ROOT`. The `EXPO_PUBLIC_*` variables must exist as EAS environment variables for the build's environment, e.g.:
+- **EAS** (mobile builds): `eas.json` sets no variable. The `EXPO_PUBLIC_*` variables must exist as EAS environment variables for the build's environment, e.g.:
 
   ```bash
   eas env:create --environment production --name EXPO_PUBLIC_SUPABASE_URL --value <url> --visibility plaintext

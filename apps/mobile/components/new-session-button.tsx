@@ -1,12 +1,9 @@
-import {
-	BottomSheet,
-	BottomSheetScrollView,
-} from "@expo/ui/community/bottom-sheet";
 import { differenceInCalendarDays } from "date-fns";
 import { ChevronDown, ChevronRight, Zap } from "lucide-react-native";
-import React, { useCallback, useRef, useState } from "react";
+import React, { useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
+import { Sheet } from "@/components/sheet";
 import {
 	activeProgramFirst,
 	lastSessionByDay,
@@ -16,8 +13,7 @@ import { useActiveProgram, usePrograms } from "@/lib/queries/programs";
 import { useProgramDaySessions } from "@/lib/queries/sessions";
 import { useStartSession } from "@/lib/session/use-start-session";
 import { cn } from "@/lib/utils";
-import { sheetBackgroundStyle, useThemeColors } from "@/lib/theme";
-import { useColorScheme } from "@/lib/useColorScheme";
+import { useThemeColors } from "@/lib/theme";
 
 // "aujourd'hui", "hier", "il y a 3 j": how long ago a day was last done
 function daysAgo(date: string) {
@@ -114,149 +110,105 @@ export default function NewSessionButton() {
 	const [expandedProgramId, setExpandedProgramId] = useState<string | null>(
 		null,
 	);
-	const { isDarkColorScheme } = useColorScheme();
 	const themeColors = useThemeColors();
-
-	// Bottom sheet ref and snap points
-	const sheetRef = useRef<BottomSheet>(null);
-
-	// Dynamic colors based on theme
 	const iconColor = themeColors.mutedForeground;
-	const fabBgColor = isDarkColorScheme
-		? "rgba(51, 65, 85, 0.5)"
-		: "rgba(243, 244, 246, 0.5)"; // slate-700/50 : gray-100/50
-	const fabBorderColor = isDarkColorScheme
-		? "rgba(71, 85, 105, 0.5)"
-		: "rgba(243, 244, 246, 0.5)"; // slate-600/50 : gray-100/50
-
-	// Bottom sheet callbacks
-	const handleSnapPress = useCallback((index: number) => {
-		sheetRef.current?.snapToIndex(index);
-	}, []);
-
-	const handleClosePress = useCallback(() => {
-		sheetRef.current?.close();
-	}, []);
 
 	// day null: a free session outside the program. The native sheet stays presented over the next
 	// screen unless it is closed first.
 	const handleCreateSession = (day: { id: string; name: string } | null) =>
-		startSession.start(day, { onStarted: handleClosePress });
+		startSession.start(day, { onStarted: () => setOpen(false) });
 
 	return (
 		<>
 			{/* FAB */}
 			{!open && (
 				<Pressable
-					onPress={() => {
-						sheetRef.current?.snapToIndex(0); // Open to content size
-						setOpen(true);
-					}}
+					onPress={() => setOpen(true)}
+					accessibilityRole="button"
+					accessibilityLabel="Nouvelle séance"
 					className="absolute bottom-10 right-10 z-50"
 				>
-					<View
-						style={{
-							borderColor: fabBorderColor,
-							backgroundColor: fabBgColor,
-						}}
-						className="flex h-16 w-16 items-center justify-center rounded-full border-2 shadow-lg"
-					>
+					<View className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-border/50 bg-default/50 shadow-lg">
 						<Zap color={iconColor} size={28} strokeWidth={1.7} />
 					</View>
 				</Pressable>
 			)}
 
 			{/* Bottom-sheet */}
-			<BottomSheet
-				ref={sheetRef}
-				index={-1}
-				enableDynamicSizing={true}
-				enablePanDownToClose={true}
+			<Sheet
+				isOpen={open}
 				onClose={() => setOpen(false)}
-				backgroundStyle={sheetBackgroundStyle(themeColors)}
-				handleIndicatorStyle={{
-					backgroundColor: themeColors.mutedForeground,
-				}}
+				contentContainerStyle={{ padding: 16, flexGrow: 1 }}
 			>
-				<BottomSheetScrollView
-					contentContainerStyle={{
-						padding: 16,
-						flexGrow: 1,
-					}}
-				>
-					<View>
-						{isLoading ? (
-							<View className="pt-14 items-center justify-center">
-								<ActivityIndicator size="large" />
-							</View>
-						) : (
-							<View>
-								<Text className="text-xl font-bold text-foreground mb-1">
-									Nouvelle séance
+				<View>
+					{isLoading ? (
+						<View className="pt-14 items-center justify-center">
+							<ActivityIndicator size="large" />
+						</View>
+					) : (
+						<View>
+							<Text className="text-xl font-bold text-foreground mb-1">
+								Nouvelle séance
+							</Text>
+							{program.data && (
+								<Text className="text-sm text-muted mb-4">
+									{program.data.name}
 								</Text>
-								{program.data && (
-									<Text className="text-sm text-muted mb-4">
-										{program.data.name}
+							)}
+							<View className="gap-2">
+								{days.length > 0 && (
+									<ProgramDayChoices days={days} onPick={handleCreateSession} />
+								)}
+								{otherPrograms.length > 0 && (
+									<Text className="mt-2 text-sm text-muted">
+										{program.data ? "Autres programmes" : "Programmes"}
 									</Text>
 								)}
-								<View className="gap-2">
-									{days.length > 0 && (
-										<ProgramDayChoices
-											days={days}
-											onPick={handleCreateSession}
-										/>
-									)}
-									{otherPrograms.length > 0 && (
-										<Text className="mt-2 text-sm text-muted">
-											{program.data ? "Autres programmes" : "Programmes"}
-										</Text>
-									)}
-									{otherPrograms.map((other) => {
-										const expanded = other.id === expandedProgramId;
-										const Chevron = expanded ? ChevronDown : ChevronRight;
-										return (
-											<View key={other.id} className="gap-2">
-												<Pressable
-													onPress={() =>
-														setExpandedProgramId(expanded ? null : other.id)
-													}
-													accessibilityRole="button"
-													accessibilityState={{ expanded }}
-													className="flex-row items-center justify-between rounded-md border border-border px-4 py-3 active:opacity-70"
-												>
-													<Text className="flex-1 text-base text-foreground">
-														{other.name}
-													</Text>
-													<Chevron size={18} color={iconColor} />
-												</Pressable>
-												{expanded && other.program_days.length > 0 && (
-													<ProgramDayChoices
-														days={other.program_days.map((day) => ({
-															id: day.id,
-															name: day.name,
-															position: day.position,
-															slotCount: day.slots[0]?.count ?? 0,
-														}))}
-														onPick={handleCreateSession}
-													/>
-												)}
-											</View>
-										);
-									})}
-									<Pressable
-										onPress={() => handleCreateSession(null)}
-										className="rounded-md border border-dashed border-border px-4 py-3 active:opacity-70"
-									>
-										<Text className="text-base text-muted">
-											Séance libre, hors programme
-										</Text>
-									</Pressable>
-								</View>
+								{otherPrograms.map((other) => {
+									const expanded = other.id === expandedProgramId;
+									const Chevron = expanded ? ChevronDown : ChevronRight;
+									return (
+										<View key={other.id} className="gap-2">
+											<Pressable
+												onPress={() =>
+													setExpandedProgramId(expanded ? null : other.id)
+												}
+												accessibilityRole="button"
+												accessibilityState={{ expanded }}
+												className="flex-row items-center justify-between rounded-md border border-border px-4 py-3 active:opacity-70"
+											>
+												<Text className="flex-1 text-base text-foreground">
+													{other.name}
+												</Text>
+												<Chevron size={18} color={iconColor} />
+											</Pressable>
+											{expanded && other.program_days.length > 0 && (
+												<ProgramDayChoices
+													days={other.program_days.map((day) => ({
+														id: day.id,
+														name: day.name,
+														position: day.position,
+														slotCount: day.slots[0]?.count ?? 0,
+													}))}
+													onPick={handleCreateSession}
+												/>
+											)}
+										</View>
+									);
+								})}
+								<Pressable
+									onPress={() => handleCreateSession(null)}
+									className="rounded-md border border-dashed border-border px-4 py-3 active:opacity-70"
+								>
+									<Text className="text-base text-muted">
+										Séance libre, hors programme
+									</Text>
+								</Pressable>
 							</View>
-						)}
-					</View>
-				</BottomSheetScrollView>
-			</BottomSheet>
+						</View>
+					)}
+				</View>
+			</Sheet>
 		</>
 	);
 }

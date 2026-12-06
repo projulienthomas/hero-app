@@ -1,4 +1,5 @@
 import {
+	keepPreviousData,
 	useInfiniteQuery,
 	useMutation,
 	useQuery,
@@ -8,7 +9,13 @@ import {
 import { supabase } from "@/config/supabase";
 import { addDays, dateOfDayKey } from "@/lib/journal/dates";
 
-import { fetchAllPages, queryKeys, unwrap, unwrapMaybe } from "./client";
+import {
+	fetchAllPages,
+	queryClient,
+	queryKeys,
+	unwrap,
+	unwrapMaybe,
+} from "./client";
 import type {
 	Session,
 	SessionListItem,
@@ -112,6 +119,8 @@ export function usePreviousSession(currentId: string) {
 export function useSessionsRange(from: string, to: string) {
 	return useQuery({
 		queryKey: [...queryKeys.sessions, "range", from, to],
+		// Another week or month keeps the previous one on screen until it arrives
+		placeholderData: keepPreviousData,
 		queryFn: (): Promise<SessionRangeItem[]> =>
 			fetchAllPages((first, last) =>
 				supabase
@@ -126,9 +135,58 @@ export function useSessionsRange(from: string, to: string) {
 	});
 }
 
-export function useSession(id: string) {
+// A session as a cached list holds it (history, home screen, day-by-day view, last session): some of
+// its columns, never its exercises
+type ListedSession = Partial<Session> & Pick<Session, "id" | "date_session">;
+
+function listedSessionsOf(data: unknown): ListedSession[] {
+	if (Array.isArray(data)) return data;
+	if (data && typeof data === "object") {
+		if ("pages" in data && Array.isArray(data.pages)) return data.pages.flat();
+		if ("id" in data) return [data as ListedSession];
+	}
+	return [];
+}
+
+// What the session screen shows at once while the session loads, from a list already in the cache.
+// Only its header is meaningful (name, day, done): the screen waits for the real data for the rest.
+function listedSession(id: string): SessionWithExercises | undefined {
+	const cached = queryClient.getQueriesData<unknown>({
+		queryKey: queryKeys.sessions,
+	});
+	for (const [, data] of cached) {
+		const row = listedSessionsOf(data).find(
+			(session) =>
+				session?.id === id && typeof session.date_session === "string",
+		);
+		if (row) {
+			return {
+				id: row.id,
+				date_session: row.date_session,
+				label: row.label ?? null,
+				is_done: row.is_done ?? false,
+				program_day_id: row.program_day_id ?? null,
+				comment: row.comment ?? null,
+				body_weight: row.body_weight ?? 0,
+				started_at: row.started_at ?? null,
+				ended_at: row.ended_at ?? null,
+				owner_id: row.owner_id ?? "",
+				created_at: row.created_at ?? "",
+				updated_at: row.updated_at ?? "",
+				program_day: null,
+				logged_exercises: [],
+			};
+		}
+	}
+	return undefined;
+}
+
+// `preview`: until the session arrives, show what a cached list knows of it (isPlaceholderData).
+// Only for a screen that reads the header alone meanwhile: the guided session must wait for the real one.
+export function useSession(id: string, options: { preview?: boolean } = {}) {
 	return useQuery({
 		queryKey: queryKeys.session(id),
+		placeholderData: options.preview ? () => listedSession(id) : undefined,
 		queryFn: async (): Promise<SessionWithExercises> =>
 			unwrap(
 				await supabase

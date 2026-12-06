@@ -7,26 +7,17 @@
 		"development": {
 			"developmentClient": true,
 			"distribution": "internal",
-			"environment": "development",
-			"env": {
-				"EXPO_ROUTER_APP_ROOT": "./app"
-			}
+			"environment": "development"
 		},
 		"development-simulator": {
 			"developmentClient": true,
 			"ios": { "simulator": true },
-			"environment": "development",
-			"env": {
-				"EXPO_ROUTER_APP_ROOT": "./app"
-			}
+			"environment": "development"
 		},
 		"production": {
 			"autoIncrement": true,
 			"distribution": "store",
 			"environment": "production",
-			"env": {
-				"EXPO_ROUTER_APP_ROOT": "./app"
-			},
 			"ios": {
 				"resourceClass": "m-medium",
 				"buildConfiguration": "Release"

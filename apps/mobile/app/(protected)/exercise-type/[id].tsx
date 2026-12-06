@@ -1,20 +1,21 @@
 import { Host, Switch } from "@expo/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Button, Input, TextArea } from "heroui-native";
-import { Check, Trash2 } from "lucide-react-native";
+import { Trash2 } from "lucide-react-native";
 import { useState } from "react";
-import {
-	ActivityIndicator,
-	Alert,
-	Pressable,
-	ScrollView,
-	View,
-} from "react-native";
+import { ActivityIndicator, Alert, View } from "react-native";
 
-import { errorMessage } from "@/lib/errors";
+import { Chip } from "@/components/chip";
+import { FormError } from "@/components/form-error";
+import { useUnsavedChangesGuard } from "@/components/form-guard";
+import { FormHeader } from "@/components/form-header";
+import { FormScreen, useFormScroll } from "@/components/form-screen";
 import { Image } from "@/components/image";
 import { Text } from "@/components/ui/text";
 import { useAuth } from "@/context/supabase-provider";
+import { errorMessage } from "@/lib/errors";
+import { issueFor, isSameForm, parseOptional } from "@/lib/form";
+import { movementFormIssues } from "@/lib/movement-form";
 import { muscleLabel } from "@/lib/movement-library";
 import {
 	movementImageUrl,
@@ -25,7 +26,6 @@ import {
 } from "@/lib/queries/movements";
 import type { LoadType, MovementMeasure } from "@/lib/queries/types";
 import { useThemeColors } from "@/lib/theme";
-import { cn } from "@/lib/utils";
 
 const LOAD_TYPES: { value: LoadType; label: string }[] = [
 	{ value: "external", label: "Charge" },
@@ -48,6 +48,15 @@ type FormState = {
 	unilateral: boolean;
 };
 
+const EMPTY_FORM: FormState = {
+	name: "",
+	measure: "reps",
+	notes: "",
+	loadType: "external",
+	increment: "",
+	unilateral: false,
+};
+
 // A movement: how a load is moved, independent of any program. Prescriptions (sets, reps, rest) live
 // in the program's slots.
 export default function MovementDetail() {
@@ -67,43 +76,43 @@ export default function MovementDetail() {
 	// Library movements are shared and read-only
 	const isReadOnly = Boolean(movement && movement.owner_id === null);
 
-	const [formState, setFormState] = useState<FormState>({
-		name: "",
-		measure: "reps",
-		notes: "",
-		loadType: "external",
-		increment: "",
-		unilateral: false,
-	});
+	const [formState, setFormState] = useState<FormState>(EMPTY_FORM);
+	// The form as loaded (or empty for a new one), to know whether it changed
+	const [initialForm, setInitialForm] = useState<FormState>(EMPTY_FORM);
+	// Problems are shown once a save was tried, and follow the edits from then on
+	const [submitted, setSubmitted] = useState(false);
+	const scroll = useFormScroll();
 
-	// Fill the form from the loaded movement (again only if it actually changed)
+	const isDirty = !isReadOnly && !isSameForm(formState, initialForm);
+	const guard = useUnsavedChangesGuard(isDirty);
+	const issues = submitted ? movementFormIssues(formState) : [];
+
+	// Fill the form from the loaded movement (again only if it actually changed), without overwriting
+	// changes being made
 	const [filledFrom, setFilledFrom] = useState<typeof movement>(null);
-	if (movement && movement !== filledFrom) {
-		setFilledFrom(movement);
-		setFormState({
+	if (movement && movement !== filledFrom && !isDirty) {
+		const loaded: FormState = {
 			name: movement.name,
 			measure: movement.measure,
 			notes: movement.notes ?? "",
 			loadType: movement.load_type,
 			increment: movement.increment_kg?.toString() ?? "",
 			unilateral: movement.unilateral,
-		});
+		};
+		setFilledFrom(movement);
+		setFormState(loaded);
+		setInitialForm(loaded);
 	}
 
 	const handleSave = () => {
-		if (formState.name.trim() === "") {
-			Alert.alert("Erreur", "Le nom de l’exercice est obligatoire.");
-			return;
-		}
-		const increment =
-			formState.increment.trim() === ""
-				? null
-				: Number(formState.increment.replace(",", "."));
-		if (increment !== null && (Number.isNaN(increment) || increment <= 0)) {
-			Alert.alert("Erreur", "L’incrément doit être un nombre positif.");
-			return;
-		}
 		if (isSaving) return;
+		const found = movementFormIssues(formState);
+		if (found.length > 0) {
+			setSubmitted(true);
+			scroll.reveal(found[0].field);
+			return;
+		}
+		const increment = parseOptional(formState.increment);
 
 		const changes = {
 			name: formState.name.trim(),
@@ -120,7 +129,7 @@ export default function MovementDetail() {
 			createMovement.mutate(
 				{ ...changes, owner_id: session.user.id },
 				{
-					onSuccess: () => router.back(),
+					onSuccess: () => guard.leave(() => router.back()),
 					onError: (error) =>
 						Alert.alert(
 							"Erreur",
@@ -135,7 +144,7 @@ export default function MovementDetail() {
 		updateMovement.mutate(
 			{ id: movement.id, changes },
 			{
-				onSuccess: () => router.back(),
+				onSuccess: () => guard.leave(() => router.back()),
 				onError: (error) =>
 					Alert.alert(
 						"Erreur",
@@ -158,7 +167,8 @@ export default function MovementDetail() {
 					onPress: () =>
 						deleteMovement.mutate(movement.id, {
 							// The movement is gone: back to the list, not to its sheet
-							onSuccess: () => router.dismissTo("/exercise-types"),
+							onSuccess: () =>
+								guard.leave(() => router.dismissTo("/exercise-types")),
 							onError: (error) =>
 								Alert.alert(
 									"Erreur",
@@ -173,7 +183,7 @@ export default function MovementDetail() {
 	if (isLoading) {
 		return (
 			<View className="flex-1 bg-background items-center justify-center">
-				<ActivityIndicator size="large" />
+				<ActivityIndicator size="large" color={themeColors.mutedForeground} />
 			</View>
 		);
 	}
@@ -187,225 +197,176 @@ export default function MovementDetail() {
 	}
 
 	return (
-		<View className="flex-1 bg-background">
-			<ScrollView className="flex-1 p-4">
-				{isCreating && (
-					<View className="mb-6">
-						<Text className="text-2xl font-bold mb-2">Nouvel exercice</Text>
-						<Text className="text-sm text-muted">
-							Les séries, répétitions et temps de repos se règlent dans le
-							programme.
-						</Text>
-					</View>
-				)}
-				{isReadOnly && movement && (
-					<View className="mb-4 gap-3">
-						{movement.image_paths.length > 0 && (
-							<View className="flex-row gap-2">
-								{movement.image_paths.map((path) => (
-									<Image
-										key={path}
-										source={{ uri: movementImageUrl(path) }}
-										contentFit="cover"
-										transition={150}
-										className="aspect-square flex-1 rounded-lg bg-default"
-									/>
-								))}
-							</View>
-						)}
-						{movement.primary_muscles.length > 0 && (
-							<Text className="text-sm">
-								Muscles :{" "}
-								{[...movement.primary_muscles, ...movement.secondary_muscles]
-									.map(muscleLabel)
-									.join(", ")}
-							</Text>
-						)}
-						<Text className="text-sm text-muted">
-							Exercice de la bibliothèque : lecture seule.
-						</Text>
-					</View>
-				)}
-
-				<View className="mb-4">
-					<Text className="text-sm font-medium mb-2">Nom</Text>
-					<Input
-						value={formState.name}
-						onChangeText={(name) => setFormState((prev) => ({ ...prev, name }))}
-						placeholder="Développé incliné, barre"
-						editable={!isReadOnly}
-					/>
-				</View>
-
-				<View className="mb-4">
-					<Text className="text-sm font-medium mb-2">Se mesure en</Text>
-					<View className="flex-row flex-wrap gap-2">
-						{MEASURES.map((option) => (
-							<Pressable
-								key={option.value}
-								disabled={isReadOnly}
-								onPress={() => {
-									const change = () =>
-										setFormState((prev) => ({
-											...prev,
-											measure: option.value,
-										}));
-									// Logged sets keep the unit they were logged in
-									if (
-										movement &&
-										movement.measure !== option.value &&
-										formState.measure === movement.measure
-									) {
-										Alert.alert(
-											"Changer la mesure ?",
-											"Les séances déjà notées gardent leurs valeurs : les objectifs repartiront d’une calibration.",
-											[
-												{ text: "Annuler", style: "cancel" },
-												{ text: "Changer", onPress: change },
-											],
-										);
-										return;
-									}
-									change();
-								}}
-								className={cn(
-									"px-3 py-2 rounded-lg border",
-									formState.measure === option.value
-										? "bg-foreground border-foreground"
-										: "border-border bg-default/30",
-								)}
-							>
-								<Text
-									className={
-										formState.measure === option.value
-											? "text-background font-medium"
-											: "text-foreground"
-									}
-								>
-									{option.label}
-								</Text>
-							</Pressable>
-						))}
-					</View>
-				</View>
-
-				<View className="mb-4">
-					<Text className="text-sm font-medium mb-2">Type de charge</Text>
-					<View className="flex-row flex-wrap gap-2">
-						{LOAD_TYPES.map((option) => (
-							<Pressable
-								key={option.value}
-								disabled={isReadOnly}
-								onPress={() =>
-									setFormState((prev) => ({ ...prev, loadType: option.value }))
-								}
-								className={cn(
-									"px-3 py-2 rounded-lg border",
-									formState.loadType === option.value
-										? "bg-foreground border-foreground"
-										: "border-border bg-default/30",
-								)}
-							>
-								<Text
-									className={
-										formState.loadType === option.value
-											? "text-background font-medium"
-											: "text-foreground"
-									}
-								>
-									{option.label}
-								</Text>
-							</Pressable>
-						))}
-					</View>
-				</View>
-
-				{formState.loadType !== "none" && (
-					<View className="mb-4">
-						<Text className="text-sm font-medium mb-2">
-							Incrément (kg){" "}
-							<Text className="text-muted font-normal">
-								plus petit palier à ta salle, 2,5 par défaut
-							</Text>
-						</Text>
-						<Input
-							value={formState.increment}
-							onChangeText={(increment) =>
-								setFormState((prev) => ({ ...prev, increment }))
-							}
-							placeholder="2.5"
-							keyboardType="decimal-pad"
-							editable={!isReadOnly}
-						/>
-					</View>
-				)}
-
-				<View className="mb-4 flex-row items-center justify-between">
-					<Text className="text-sm font-medium">
-						Unilatéral (un côté à la fois)
-					</Text>
-					<Host matchContents>
-						<Switch
-							value={formState.unilateral}
-							onValueChange={(unilateral: boolean) =>
-								!isReadOnly && setFormState((prev) => ({ ...prev, unilateral }))
-							}
-						/>
-					</Host>
-				</View>
-
-				<View className="mb-24">
-					<Text className="text-sm font-medium mb-2">Notes</Text>
-					<TextArea
-						value={formState.notes}
-						onChangeText={(notes) =>
-							setFormState((prev) => ({ ...prev, notes }))
-						}
-						placeholder="Réglages, consignes d'exécution…"
-						editable={!isReadOnly}
-					/>
-				</View>
-			</ScrollView>
-
-			{!isReadOnly && (
-				<View className="absolute bottom-8 left-4 right-4 flex-row gap-3">
-					{!isCreating && (
-						<Button
-							variant="danger-soft"
-							onPress={handleDelete}
-							className="w-1/2"
-						>
-							<Trash2
-								size={20}
-								color={themeColors.destructive}
-								strokeWidth={1.7}
-							/>
-							<Button.Label>Supprimer</Button.Label>
-						</Button>
-					)}
-					<Button
-						onPress={handleSave}
-						isDisabled={isSaving}
-						className={isCreating ? "w-full" : "w-1/2"}
-					>
-						{isSaving ? (
-							<ActivityIndicator
-								size="small"
-								color={themeColors.accentForeground}
-							/>
-						) : (
-							<>
-								<Check
-									color={themeColors.accentForeground}
-									strokeWidth={1.7}
-									size={20}
+		<FormScreen scroll={scroll} contentContainerClassName="gap-4">
+			{isReadOnly ? null : (
+				<FormHeader
+					title={isCreating ? "Nouvel exercice" : undefined}
+					canSave={isCreating || isDirty}
+					isSaving={isSaving}
+					onSave={handleSave}
+					onCancel={isCreating ? () => router.back() : undefined}
+				/>
+			)}
+			{isCreating && (
+				<Text className="text-sm text-muted">
+					Les séries, répétitions et temps de repos se règlent dans le
+					programme.
+				</Text>
+			)}
+			{isReadOnly && movement && (
+				<View className="gap-3">
+					{movement.image_paths.length > 0 && (
+						<View className="flex-row gap-2">
+							{movement.image_paths.map((path) => (
+								<Image
+									key={path}
+									source={{ uri: movementImageUrl(path) }}
+									contentFit="cover"
+									transition={150}
+									className="aspect-square flex-1 rounded-lg bg-default"
 								/>
-								<Button.Label>Enregistrer</Button.Label>
-							</>
-						)}
-					</Button>
+							))}
+						</View>
+					)}
+					{movement.primary_muscles.length > 0 && (
+						<Text className="text-sm">
+							Muscles :{" "}
+							{[...movement.primary_muscles, ...movement.secondary_muscles]
+								.map(muscleLabel)
+								.join(", ")}
+						</Text>
+					)}
+					<Text className="text-sm text-muted">
+						Exercice de la bibliothèque : lecture seule.
+					</Text>
 				</View>
 			)}
-		</View>
+
+			<View ref={scroll.field("name")}>
+				<Text className="text-sm font-medium mb-2">Nom</Text>
+				<Input
+					ref={scroll.input("name")}
+					isInvalid={issueFor(issues, "name") !== null}
+					value={formState.name}
+					onChangeText={(name) => setFormState((prev) => ({ ...prev, name }))}
+					placeholder="Développé incliné, barre"
+					editable={!isReadOnly}
+				/>
+				<FormError message={issueFor(issues, "name")} />
+			</View>
+
+			<View>
+				<Text className="text-sm font-medium mb-2">Se mesure en</Text>
+				<View className="flex-row flex-wrap gap-2">
+					{MEASURES.map((option) => (
+						<Chip
+							key={option.value}
+							label={option.label}
+							isSelected={formState.measure === option.value}
+							onPress={() => {
+								if (isReadOnly) return;
+								const change = () =>
+									setFormState((prev) => ({
+										...prev,
+										measure: option.value,
+									}));
+								// Logged sets keep the unit they were logged in
+								if (
+									movement &&
+									movement.measure !== option.value &&
+									formState.measure === movement.measure
+								) {
+									Alert.alert(
+										"Changer la mesure ?",
+										"Les séances déjà notées gardent leurs valeurs : les objectifs repartiront d’une calibration.",
+										[
+											{ text: "Annuler", style: "cancel" },
+											{ text: "Changer", onPress: change },
+										],
+									);
+									return;
+								}
+								change();
+							}}
+						/>
+					))}
+				</View>
+			</View>
+
+			<View>
+				<Text className="text-sm font-medium mb-2">Type de charge</Text>
+				<View className="flex-row flex-wrap gap-2">
+					{LOAD_TYPES.map((option) => (
+						<Chip
+							key={option.value}
+							label={option.label}
+							isSelected={formState.loadType === option.value}
+							onPress={() =>
+								!isReadOnly &&
+								setFormState((prev) => ({ ...prev, loadType: option.value }))
+							}
+						/>
+					))}
+				</View>
+			</View>
+
+			{formState.loadType !== "none" && (
+				<View ref={scroll.field("increment")}>
+					<Text className="text-sm font-medium mb-2">
+						Incrément (kg){" "}
+						<Text className="text-muted font-normal">
+							plus petit palier à ta salle, 2,5 par défaut
+						</Text>
+					</Text>
+					<Input
+						ref={scroll.input("increment")}
+						isInvalid={issueFor(issues, "increment") !== null}
+						value={formState.increment}
+						onChangeText={(increment) =>
+							setFormState((prev) => ({ ...prev, increment }))
+						}
+						placeholder="2.5"
+						keyboardType="decimal-pad"
+						editable={!isReadOnly}
+					/>
+					<FormError message={issueFor(issues, "increment")} />
+				</View>
+			)}
+
+			<View className="flex-row items-center justify-between">
+				<Text className="text-sm font-medium">
+					Unilatéral (un côté à la fois)
+				</Text>
+				<Host matchContents>
+					<Switch
+						value={formState.unilateral}
+						onValueChange={(unilateral: boolean) =>
+							!isReadOnly && setFormState((prev) => ({ ...prev, unilateral }))
+						}
+					/>
+				</Host>
+			</View>
+
+			<View>
+				<Text className="text-sm font-medium mb-2">Notes</Text>
+				<TextArea
+					value={formState.notes}
+					onChangeText={(notes) => setFormState((prev) => ({ ...prev, notes }))}
+					placeholder="Réglages, consignes d'exécution…"
+					editable={!isReadOnly}
+				/>
+			</View>
+
+			{!isReadOnly && !isCreating && (
+				<Button
+					variant="danger-soft"
+					onPress={handleDelete}
+					isDisabled={deleteMovement.isPending}
+				>
+					<Trash2 size={20} color={themeColors.destructive} strokeWidth={1.7} />
+					<Button.Label>Supprimer l’exercice</Button.Label>
+				</Button>
+			)}
+		</FormScreen>
 	);
 }

@@ -1,7 +1,3 @@
-import {
-	BottomSheet,
-	BottomSheetScrollView,
-} from "@expo/ui/community/bottom-sheet";
 import { format } from "date-fns";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Button, Input, TextArea } from "heroui-native";
@@ -32,6 +28,7 @@ import { errorMessage } from "@/lib/errors";
 import { CountDownTimer } from "@/components/countdown-timer";
 import { MovementPicker } from "@/components/movement-picker";
 import { SafeAreaView } from "@/components/safe-area-view";
+import { Sheet } from "@/components/sheet";
 import { Text } from "@/components/ui/text";
 import { useLastPerformance, useSaveExercise } from "@/lib/queries/exercises";
 import {
@@ -48,7 +45,7 @@ import {
 	type Slot,
 } from "@/lib/queries/types";
 import { targetsFor } from "@/lib/progression/slot-targets";
-import { sheetBackgroundStyle, useThemeColors } from "@/lib/theme";
+import { useThemeColors } from "@/lib/theme";
 import { useColorScheme } from "@/lib/useColorScheme";
 
 // Fixed height: the picker can list more movements than fit on screen
@@ -95,7 +92,6 @@ export default function DoExercise() {
 	}>();
 	const sessionId = params.sessionId;
 
-	const bottomSheetRef = useRef<BottomSheet>(null);
 	const scrollViewRef = useRef<ScrollView>(null);
 
 	const sessionQuery = useSession(sessionId);
@@ -108,6 +104,7 @@ export default function DoExercise() {
 	const [pickedMovementId, setPickedMovementId] = useState<string | null>(
 		params.movementId ?? null,
 	);
+	const [isPickerOpen, setIsPickerOpen] = useState(false);
 
 	const day =
 		programQuery.data?.program_days.find(
@@ -225,10 +222,11 @@ export default function DoExercise() {
 			},
 			{
 				onSuccess: (result) => {
+					// Back to the session this screen was opened from, not a new copy of it
 					const goToSession = () =>
-						router.replace({
+						router.dismissTo({
 							pathname: "/(protected)/session/[id]",
-							params: { id: sessionId, fromExercise: "true" },
+							params: { id: sessionId },
 						});
 					if (result.new_trophies.length > 0) {
 						const names = result.new_trophies
@@ -283,9 +281,7 @@ export default function DoExercise() {
 							</View>
 						) : (
 							<Pressable
-								onPress={() => {
-									bottomSheetRef.current?.snapToIndex(0);
-								}}
+								onPress={() => setIsPickerOpen(true)}
 								className="flex-row items-center w-full bg-default rounded-md justify-between p-4"
 							>
 								<Text className="text-foreground">
@@ -513,38 +509,23 @@ export default function DoExercise() {
 			)}
 
 			{/* Movement picker */}
-			<BottomSheet
-				ref={bottomSheetRef}
-				index={-1}
+			<Sheet
+				isOpen={isPickerOpen}
+				onClose={() => setIsPickerOpen(false)}
 				snapPoints={PICKER_SNAP_POINTS}
-				enableDynamicSizing={false}
-				enablePanDownToClose={true}
-				backgroundStyle={sheetBackgroundStyle(themeColors)}
-				handleIndicatorStyle={{
-					backgroundColor: themeColors.mutedForeground,
-				}}
 			>
-				<BottomSheetScrollView
-					keyboardShouldPersistTaps="handled"
-					contentContainerStyle={{
-						padding: 24,
-						paddingBottom: 24,
-						flexGrow: 1,
+				<MovementPicker
+					movements={allMovements}
+					selectedId={pickedMovementId}
+					onPick={(m) => {
+						setPickedMovementId(m.id);
+						setIsPickerOpen(false);
 					}}
-				>
-					<MovementPicker
-						movements={allMovements}
-						selectedId={pickedMovementId}
-						onPick={(m) => {
-							setPickedMovementId(m.id);
-							bottomSheetRef.current?.close();
-						}}
-						pinned={
-							day ? { title: day.name, movements: dayMovements } : undefined
-						}
-					/>
-				</BottomSheetScrollView>
-			</BottomSheet>
+					pinned={
+						day ? { title: day.name, movements: dayMovements } : undefined
+					}
+				/>
+			</Sheet>
 		</SafeAreaView>
 	);
 }

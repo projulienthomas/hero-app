@@ -1,27 +1,18 @@
 import { Host, Switch } from "@expo/ui";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Button, Input } from "heroui-native";
-import {
-	Archive,
-	ArchiveRestore,
-	Check,
-	Minus,
-	Plus,
-} from "lucide-react-native";
+import { Archive, ArchiveRestore, Minus, Plus } from "lucide-react-native";
 import { useState } from "react";
-import {
-	ActivityIndicator,
-	Alert,
-	KeyboardAvoidingView,
-	Platform,
-	Pressable,
-	ScrollView,
-	View,
-} from "react-native";
+import { ActivityIndicator, Alert, Pressable, View } from "react-native";
 
 import { Chip } from "@/components/chip";
+import { FormError } from "@/components/form-error";
+import { useUnsavedChangesGuard } from "@/components/form-guard";
+import { FormHeader } from "@/components/form-header";
+import { FormScreen, useFormScroll } from "@/components/form-screen";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
+import { isSameForm } from "@/lib/form";
 import {
 	draftFromIndicator,
 	emptyDraft,
@@ -34,6 +25,7 @@ import {
 	pinnedIndicators,
 	UNIT_MAX_LENGTH,
 	validateDraft,
+	type DraftField,
 	type IndicatorCadence,
 	type IndicatorDraft,
 	type IndicatorKind,
@@ -94,8 +86,18 @@ function IndicatorForm(props: {
 	const updateIndicator = useUpdateIndicator();
 	const deleteIndicator = useDeleteIndicator();
 	const [draft, setDraft] = useState(props.initial);
+	// Problems are shown once a save was tried, and follow the edits from then on
+	const [submitted, setSubmitted] = useState(false);
+	// Set when "Afficher sur l’accueil" is refused: the home screen is full
+	const [pinRefused, setPinRefused] = useState(false);
+	const scroll = useFormScroll();
 
 	const existing = props.indicator;
+	const isDirty = !isSameForm(draft, props.initial);
+	const guard = useUnsavedChangesGuard(isDirty);
+	const checked = submitted ? validateDraft(draft) : null;
+	const errorFor = (field: DraftField) =>
+		checked && !checked.ok && checked.field === field ? checked.message : null;
 	const isSaving = createIndicator.isPending || updateIndicator.isPending;
 	const kind = KINDS.find((option) => option.value === draft.kind);
 	const cadence = CADENCES.find((option) => option.value === draft.cadence);
@@ -112,11 +114,12 @@ function IndicatorForm(props: {
 		if (isSaving) return;
 		const result = validateDraft(draft);
 		if (!result.ok) {
-			Alert.alert("Indicateur", result.message);
+			setSubmitted(true);
+			scroll.reveal(result.field);
 			return;
 		}
 		const options = {
-			onSuccess: () => router.back(),
+			onSuccess: () => guard.leave(() => router.back()),
 			onError: showError("Impossible d’enregistrer l’indicateur."),
 		};
 		if (existing) {
@@ -139,7 +142,7 @@ function IndicatorForm(props: {
 				changes: { archived_at: archived ? new Date().toISOString() : null },
 			},
 			{
-				onSuccess: () => router.back(),
+				onSuccess: () => guard.leave(() => router.back()),
 				onError: showError(
 					archived
 						? "Impossible d’archiver l’indicateur."
@@ -161,7 +164,7 @@ function IndicatorForm(props: {
 					style: "destructive",
 					onPress: () =>
 						deleteIndicator.mutate(existing.id, {
-							onSuccess: () => router.back(),
+							onSuccess: () => guard.leave(() => router.back()),
 							onError: showError("Impossible de supprimer l’indicateur."),
 						}),
 				},
@@ -172,12 +175,10 @@ function IndicatorForm(props: {
 	// Two indicators at most on the home screen: one has to be removed first
 	const setPinned = (pinned: boolean) => {
 		if (pinned && props.pinnedOthers >= MAX_PINNED) {
-			Alert.alert(
-				"Accueil",
-				`L’accueil affiche ${MAX_PINNED} indicateurs au plus. Retire d’abord l’un des autres.`,
-			);
+			setPinRefused(true);
 			return;
 		}
+		setPinRefused(false);
 		setDraft({ ...draft, pinned });
 	};
 
@@ -188,303 +189,288 @@ function IndicatorForm(props: {
 		});
 
 	return (
-		<KeyboardAvoidingView
-			className="flex-1 bg-background"
-			behavior={Platform.OS === "ios" ? "padding" : undefined}
-			keyboardVerticalOffset={100}
-		>
-			<Stack.Screen
-				options={{
-					headerTitle: existing ? existing.name : "Nouvel indicateur",
-				}}
+		<FormScreen scroll={scroll}>
+			<FormHeader
+				title={existing ? existing.name : "Nouvel indicateur"}
+				canSave={!existing || isDirty}
+				isSaving={isSaving}
+				onSave={save}
+				onCancel={existing ? undefined : () => router.back()}
 			/>
-			<ScrollView
-				className="flex-1"
-				contentContainerClassName="p-4 gap-6 pb-32"
-				keyboardShouldPersistTaps="handled"
-			>
-				<View className="gap-2">
-					<Text className="text-lg font-semibold">Nom</Text>
-					<Input
-						value={draft.name}
-						onChangeText={(name) => setDraft({ ...draft, name })}
-						placeholder="Ce que tu veux noter"
-						maxLength={NAME_MAX_LENGTH}
-						autoFocus={!existing && draft.name === ""}
-						returnKeyType="done"
-					/>
-				</View>
+			<View ref={scroll.field("name")} className="gap-2">
+				<Text className="text-lg font-semibold">Nom</Text>
+				<Input
+					ref={scroll.input("name")}
+					isInvalid={errorFor("name") !== null}
+					value={draft.name}
+					onChangeText={(name) => setDraft({ ...draft, name })}
+					placeholder="Ce que tu veux noter"
+					maxLength={NAME_MAX_LENGTH}
+					autoFocus={!existing && draft.name === ""}
+					returnKeyType="done"
+				/>
+				<FormError message={errorFor("name")} />
+			</View>
 
-				<View className="gap-2">
-					<Text className="text-lg font-semibold">Type</Text>
-					{existing ? (
-						<Text className="text-muted">
-							{KIND_LABELS[draft.kind]}. Le type ne change plus une fois
-							l’indicateur créé.
-						</Text>
-					) : (
-						<>
-							<View className="flex-row flex-wrap gap-2">
-								{KINDS.map((option) => (
-									<Chip
-										key={option.value}
-										label={KIND_LABELS[option.value]}
-										isSelected={draft.kind === option.value}
-										onPress={() =>
-											setDraft({
-												...draft,
-												kind: option.value,
-												// A scale starts from 0 to 10; a number has no bounds unless given
-												min: option.value === "scale" ? "0" : "",
-												max: option.value === "scale" ? "10" : "",
-											})
-										}
-									/>
-								))}
-							</View>
-							{kind && <Text className="text-sm text-muted">{kind.help}</Text>}
-						</>
-					)}
-				</View>
-
-				{(draft.kind === "scale" || draft.kind === "number") && (
-					<View className="gap-2">
-						<Text className="text-lg font-semibold">Bornes</Text>
-						<View className="flex-row gap-2">
-							<View className="flex-1">
-								<Text className="text-xs text-muted mb-1">Minimum</Text>
-								<Input
-									variant="secondary"
-									value={draft.min}
-									onChangeText={(min) => setDraft({ ...draft, min })}
-									keyboardType="numbers-and-punctuation"
-									placeholder={draft.kind === "scale" ? "0" : "Aucun"}
-								/>
-							</View>
-							<View className="flex-1">
-								<Text className="text-xs text-muted mb-1">Maximum</Text>
-								<Input
-									variant="secondary"
-									value={draft.max}
-									onChangeText={(max) => setDraft({ ...draft, max })}
-									keyboardType="numbers-and-punctuation"
-									placeholder={draft.kind === "scale" ? "10" : "Aucun"}
-								/>
-							</View>
-							{draft.kind === "number" && (
-								<View className="flex-1">
-									<Text className="text-xs text-muted mb-1">Unité</Text>
-									<Input
-										variant="secondary"
-										value={draft.unit}
-										onChangeText={(unit) => setDraft({ ...draft, unit })}
-										maxLength={UNIT_MAX_LENGTH}
-										autoCapitalize="none"
-										placeholder="h, kg, min…"
-									/>
-								</View>
-							)}
-						</View>
-						{existing && (
-							<Text className="text-xs text-muted">
-								Les valeurs déjà notées restent telles quelles.
-							</Text>
-						)}
-					</View>
-				)}
-
-				{draft.kind === "choice" && (
-					<View className="gap-2">
-						<Text className="text-lg font-semibold">Choix</Text>
-						{draft.choices.map((choice, index) => (
-							<View key={index} className="flex-row items-center gap-2">
-								<Input
-									className="flex-1"
-									variant="secondary"
-									value={choice}
-									onChangeText={(value) => setChoice(index, value)}
-									placeholder={`Choix ${index + 1}`}
-								/>
-								{draft.choices.length > 2 && (
-									<Pressable
-										onPress={() =>
-											setDraft({
-												...draft,
-												choices: draft.choices.filter((_, i) => i !== index),
-											})
-										}
-										accessibilityRole="button"
-										accessibilityLabel={`Retirer le choix ${index + 1}`}
-										className="p-2 rounded-lg bg-default"
-									>
-										<Minus size={16} color={themeColors.foreground} />
-									</Pressable>
-								)}
-							</View>
-						))}
-						{draft.choices.length < MAX_CHOICES && (
-							<Button
-								variant="secondary"
-								onPress={() =>
-									setDraft({ ...draft, choices: [...draft.choices, ""] })
-								}
-							>
-								<Plus size={16} color={themeColors.foreground} />
-								<Button.Label>Ajouter un choix</Button.Label>
-							</Button>
-						)}
-						{existing && (
-							<Text className="text-xs text-muted">
-								Une valeur déjà notée garde son choix, même retiré de la liste.
-							</Text>
-						)}
-					</View>
-				)}
-
-				<View className="gap-2">
-					<Text className="text-lg font-semibold">Fréquence</Text>
-					<View className="flex-row flex-wrap gap-2">
-						{CADENCES.map((option) => (
-							<Chip
-								key={option.value}
-								label={option.label}
-								isSelected={draft.cadence === option.value}
-								onPress={() => setDraft({ ...draft, cadence: option.value })}
-							/>
-						))}
-					</View>
-					{cadence && (
-						<Text className="text-sm text-muted">{cadence.help}</Text>
-					)}
-					{existing && draft.cadence !== existing.cadence && (
-						<Text className="text-sm text-muted">
-							Les valeurs déjà notées restent à leur date : elles apparaissent
-							dans les courbes et l’export, pas toujours dans la saisie.
-						</Text>
-					)}
-				</View>
-
-				{(draft.kind === "scale" || draft.kind === "number") && (
-					<View className="gap-2">
-						<Text className="text-lg font-semibold">Sens</Text>
-						<Text className="text-sm text-muted">
-							Sert à colorer la tendance dans les courbes.
-						</Text>
-						<View className="flex-row flex-wrap gap-2">
-							{DIRECTIONS.map((option) => (
-								<Chip
-									key={option.label}
-									label={option.label}
-									isSelected={draft.lowerIsBetter === option.value}
-									onPress={() =>
-										setDraft({ ...draft, lowerIsBetter: option.value })
-									}
-								/>
-							))}
-						</View>
-					</View>
-				)}
-
-				<View className="gap-2">
-					<Text className="text-lg font-semibold">Groupe</Text>
-					<Text className="text-sm text-muted">
-						Facultatif : les indicateurs d’un même groupe sont affichés
-						ensemble.
+			<View className="gap-2">
+				<Text className="text-lg font-semibold">Type</Text>
+				{existing ? (
+					<Text className="text-muted">
+						{KIND_LABELS[draft.kind]}. Le type ne change plus une fois
+						l’indicateur créé.
 					</Text>
-					<Input
-						value={draft.groupName}
-						onChangeText={(groupName) => setDraft({ ...draft, groupName })}
-						placeholder="Par exemple « Nuit »"
-						maxLength={GROUP_MAX_LENGTH}
-						clearButtonMode="while-editing"
-					/>
-					{props.groups.length > 0 && (
+				) : (
+					<>
 						<View className="flex-row flex-wrap gap-2">
-							{props.groups.map((group) => (
+							{KINDS.map((option) => (
 								<Chip
-									key={group}
-									label={group}
-									isSelected={draft.groupName.trim() === group}
+									key={option.value}
+									label={KIND_LABELS[option.value]}
+									isSelected={draft.kind === option.value}
 									onPress={() =>
 										setDraft({
 											...draft,
-											groupName: draft.groupName.trim() === group ? "" : group,
+											kind: option.value,
+											// A scale starts from 0 to 10; a number has no bounds unless given
+											min: option.value === "scale" ? "0" : "",
+											max: option.value === "scale" ? "10" : "",
 										})
 									}
 								/>
 							))}
 						</View>
+						{kind && <Text className="text-sm text-muted">{kind.help}</Text>}
+					</>
+				)}
+			</View>
+
+			{(draft.kind === "scale" || draft.kind === "number") && (
+				<View ref={scroll.field("bounds")} className="gap-2">
+					<Text className="text-lg font-semibold">Bornes</Text>
+					<View className="flex-row gap-2">
+						<View className="flex-1">
+							<Text className="text-xs text-muted mb-1">Minimum</Text>
+							<Input
+								ref={scroll.input("bounds")}
+								isInvalid={errorFor("bounds") !== null}
+								variant="secondary"
+								value={draft.min}
+								onChangeText={(min) => setDraft({ ...draft, min })}
+								keyboardType="numbers-and-punctuation"
+								placeholder={draft.kind === "scale" ? "0" : "Aucun"}
+							/>
+						</View>
+						<View className="flex-1">
+							<Text className="text-xs text-muted mb-1">Maximum</Text>
+							<Input
+								isInvalid={errorFor("bounds") !== null}
+								variant="secondary"
+								value={draft.max}
+								onChangeText={(max) => setDraft({ ...draft, max })}
+								keyboardType="numbers-and-punctuation"
+								placeholder={draft.kind === "scale" ? "10" : "Aucun"}
+							/>
+						</View>
+						{draft.kind === "number" && (
+							<View className="flex-1">
+								<Text className="text-xs text-muted mb-1">Unité</Text>
+								<Input
+									isInvalid={errorFor("unit") !== null}
+									variant="secondary"
+									value={draft.unit}
+									onChangeText={(unit) => setDraft({ ...draft, unit })}
+									maxLength={UNIT_MAX_LENGTH}
+									autoCapitalize="none"
+									placeholder="h, kg, min…"
+								/>
+							</View>
+						)}
+					</View>
+					<FormError message={errorFor("bounds") ?? errorFor("unit")} />
+					{existing && (
+						<Text className="text-xs text-muted">
+							Les valeurs déjà notées restent telles quelles.
+						</Text>
 					)}
 				</View>
+			)}
 
-				<View className="flex-row items-center justify-between gap-4">
-					<View className="flex-1">
-						<Text className="text-lg font-semibold">
-							Afficher sur l’accueil
-						</Text>
-						<Text className="text-sm text-muted">
-							À saisir directement depuis l’accueil et à comparer avec tes
-							débuts ({MAX_PINNED} indicateurs au plus).
-						</Text>
-					</View>
-					<Host matchContents>
-						<Switch value={draft.pinned} onValueChange={setPinned} />
-					</Host>
-				</View>
-
-				{existing && (
-					<View className="gap-2">
+			{draft.kind === "choice" && (
+				<View ref={scroll.field("choices")} className="gap-2">
+					<Text className="text-lg font-semibold">Choix</Text>
+					{draft.choices.map((choice, index) => (
+						<View key={index} className="flex-row items-center gap-2">
+							<Input
+								className="flex-1"
+								variant="secondary"
+								value={choice}
+								onChangeText={(value) => setChoice(index, value)}
+								placeholder={`Choix ${index + 1}`}
+							/>
+							{draft.choices.length > 2 && (
+								<Pressable
+									onPress={() =>
+										setDraft({
+											...draft,
+											choices: draft.choices.filter((_, i) => i !== index),
+										})
+									}
+									accessibilityRole="button"
+									accessibilityLabel={`Retirer le choix ${index + 1}`}
+									className="p-2 rounded-lg bg-default"
+								>
+									<Minus size={16} color={themeColors.foreground} />
+								</Pressable>
+							)}
+						</View>
+					))}
+					<FormError message={errorFor("choices")} />
+					{draft.choices.length < MAX_CHOICES && (
 						<Button
 							variant="secondary"
-							isDisabled={updateIndicator.isPending}
-							onPress={() => setArchived(existing.archived_at === null)}
+							onPress={() =>
+								setDraft({ ...draft, choices: [...draft.choices, ""] })
+							}
 						>
-							{existing.archived_at === null ? (
-								<Archive size={16} color={themeColors.foreground} />
-							) : (
-								<ArchiveRestore size={16} color={themeColors.foreground} />
-							)}
-							<Button.Label>
-								{existing.archived_at === null ? "Archiver" : "Désarchiver"}
-							</Button.Label>
+							<Plus size={16} color={themeColors.foreground} />
+							<Button.Label>Ajouter un choix</Button.Label>
 						</Button>
+					)}
+					{existing && (
 						<Text className="text-xs text-muted">
-							Un indicateur archivé n’est plus saisi ; son historique reste dans
-							les courbes et l’export.
+							Une valeur déjà notée garde son choix, même retiré de la liste.
 						</Text>
-						<Button
-							variant="danger-soft"
-							isDisabled={deleteIndicator.isPending}
-							onPress={confirmDelete}
-						>
-							<Button.Label>Supprimer l’indicateur</Button.Label>
-						</Button>
+					)}
+				</View>
+			)}
+
+			<View className="gap-2">
+				<Text className="text-lg font-semibold">Fréquence</Text>
+				<View className="flex-row flex-wrap gap-2">
+					{CADENCES.map((option) => (
+						<Chip
+							key={option.value}
+							label={option.label}
+							isSelected={draft.cadence === option.value}
+							onPress={() => setDraft({ ...draft, cadence: option.value })}
+						/>
+					))}
+				</View>
+				{cadence && <Text className="text-sm text-muted">{cadence.help}</Text>}
+				{existing && draft.cadence !== existing.cadence && (
+					<Text className="text-sm text-muted">
+						Les valeurs déjà notées restent à leur date : elles apparaissent
+						dans les courbes et l’export, pas toujours dans la saisie.
+					</Text>
+				)}
+			</View>
+
+			{(draft.kind === "scale" || draft.kind === "number") && (
+				<View className="gap-2">
+					<Text className="text-lg font-semibold">Sens</Text>
+					<Text className="text-sm text-muted">
+						Sert à colorer la tendance dans les courbes.
+					</Text>
+					<View className="flex-row flex-wrap gap-2">
+						{DIRECTIONS.map((option) => (
+							<Chip
+								key={option.label}
+								label={option.label}
+								isSelected={draft.lowerIsBetter === option.value}
+								onPress={() =>
+									setDraft({ ...draft, lowerIsBetter: option.value })
+								}
+							/>
+						))}
+					</View>
+				</View>
+			)}
+
+			<View ref={scroll.field("groupName")} className="gap-2">
+				<Text className="text-lg font-semibold">Groupe</Text>
+				<Text className="text-sm text-muted">
+					Facultatif : les indicateurs d’un même groupe sont affichés ensemble.
+				</Text>
+				<Input
+					ref={scroll.input("groupName")}
+					isInvalid={errorFor("groupName") !== null}
+					value={draft.groupName}
+					onChangeText={(groupName) => setDraft({ ...draft, groupName })}
+					placeholder="Par exemple « Nuit »"
+					maxLength={GROUP_MAX_LENGTH}
+					clearButtonMode="while-editing"
+				/>
+				<FormError message={errorFor("groupName")} />
+				{props.groups.length > 0 && (
+					<View className="flex-row flex-wrap gap-2">
+						{props.groups.map((group) => (
+							<Chip
+								key={group}
+								label={group}
+								isSelected={draft.groupName.trim() === group}
+								onPress={() =>
+									setDraft({
+										...draft,
+										groupName: draft.groupName.trim() === group ? "" : group,
+									})
+								}
+							/>
+						))}
 					</View>
 				)}
-			</ScrollView>
-
-			<View className="absolute bottom-8 left-4 right-4">
-				<Button onPress={save} isDisabled={isSaving}>
-					{isSaving ? (
-						<ActivityIndicator
-							size="small"
-							color={themeColors.accentForeground}
-						/>
-					) : (
-						<>
-							<Check
-								size={18}
-								color={themeColors.accentForeground}
-								strokeWidth={2}
-							/>
-							<Button.Label>
-								{existing ? "Enregistrer" : "Créer l’indicateur"}
-							</Button.Label>
-						</>
-					)}
-				</Button>
 			</View>
-		</KeyboardAvoidingView>
+
+			<View className="flex-row items-center justify-between gap-4">
+				<View className="flex-1">
+					<Text className="text-lg font-semibold">Afficher sur l’accueil</Text>
+					<Text className="text-sm text-muted">
+						À saisir directement depuis l’accueil et à comparer avec tes débuts
+						({MAX_PINNED} indicateurs au plus).
+					</Text>
+				</View>
+				<Host matchContents>
+					<Switch value={draft.pinned} onValueChange={setPinned} />
+				</Host>
+			</View>
+			<FormError
+				className="-mt-4"
+				message={
+					pinRefused
+						? `L’accueil affiche ${MAX_PINNED} indicateurs au plus. Retire d’abord l’un des autres.`
+						: null
+				}
+			/>
+
+			{existing && (
+				<View className="gap-2">
+					<Button
+						variant="secondary"
+						isDisabled={updateIndicator.isPending}
+						onPress={() => setArchived(existing.archived_at === null)}
+					>
+						{existing.archived_at === null ? (
+							<Archive size={16} color={themeColors.foreground} />
+						) : (
+							<ArchiveRestore size={16} color={themeColors.foreground} />
+						)}
+						<Button.Label>
+							{existing.archived_at === null ? "Archiver" : "Désarchiver"}
+						</Button.Label>
+					</Button>
+					<Text className="text-xs text-muted">
+						Un indicateur archivé n’est plus saisi ; son historique reste dans
+						les courbes et l’export.
+					</Text>
+					<Button
+						variant="danger-soft"
+						isDisabled={deleteIndicator.isPending}
+						onPress={confirmDelete}
+					>
+						<Button.Label>Supprimer l’indicateur</Button.Label>
+					</Button>
+				</View>
+			)}
+		</FormScreen>
 	);
 }
 
@@ -495,11 +481,12 @@ export default function IndicatorScreen() {
 		template?: string;
 	}>();
 	const indicatorsQuery = useIndicators();
+	const themeColors = useThemeColors();
 
 	if (indicatorsQuery.isLoading) {
 		return (
 			<View className="flex-1 items-center justify-center bg-background">
-				<ActivityIndicator size="large" />
+				<ActivityIndicator size="large" color={themeColors.mutedForeground} />
 			</View>
 		);
 	}

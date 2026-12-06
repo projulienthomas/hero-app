@@ -1,37 +1,134 @@
+import { type Href, useRouter } from "expo-router";
+import { ListGroup, Separator } from "heroui-native";
 import {
-	Activity,
 	BarChart3,
 	Bell,
+	ClipboardList,
+	Dumbbell,
 	FileDown,
-	FileUp,
+	FileJson,
+	FileSpreadsheet,
 	Info,
+	LineChart,
 	LogOut,
-	LucidePencilRuler,
+	type LucideIcon,
+	MessageSquare,
 	Route,
-	Sheet,
-	Star,
+	SlidersHorizontal,
 	Timer,
 	Trophy,
-	UserCog,
+	UserRound,
 } from "lucide-react-native";
-import { useState } from "react";
-import { Alert, Pressable, ScrollView, View } from "react-native";
+import { Fragment, type ReactNode } from "react";
+import { Alert, ScrollView, View } from "react-native";
 
+import { SettingsAppearance } from "@/components/settings-appearance";
 import { Text } from "@/components/ui/text";
 import { useAuth } from "@/context/supabase-provider";
 import { hasUnsent } from "@/lib/session/draft";
 import { loadActiveDraft } from "@/lib/session/draft-storage";
-import { useColorScheme } from "@/lib/useColorScheme";
-import { useRouter } from "expo-router";
-import FeedbackModal from "../feedback-modal";
+import { useThemeColors } from "@/lib/theme";
+
+type Link = {
+	label: string;
+	description?: string;
+	icon: LucideIcon;
+	href: Href;
+};
+
+const TRAINING: Link[] = [
+	{ label: "Programme", icon: ClipboardList, href: "/program" },
+	{ label: "Mes exercices", icon: Dumbbell, href: "/exercise-types" },
+	{ label: "Parcours", icon: Route, href: "/pathways" },
+	{ label: "Statistiques", icon: BarChart3, href: "/stats" },
+	{ label: "Trophées", icon: Trophy, href: "/trophy" },
+	{ label: "Minuteur", icon: Timer, href: "/timer" },
+];
+
+const JOURNAL: Link[] = [
+	{ label: "Indicateurs", icon: SlidersHorizontal, href: "/indicators" },
+	{ label: "Courbes", icon: LineChart, href: "/journal-charts" },
+	{ label: "Rappels", icon: Bell, href: "/reminders" },
+];
+
+const DATA: Link[] = [
+	{
+		label: "Exporter mes données",
+		description: "JSON complet ou CSV du journal",
+		icon: FileDown,
+		href: "/export",
+	},
+	{
+		label: "Importer un parcours",
+		description: "Fichier JSON : parcours, programmes, indicateurs",
+		icon: FileJson,
+		href: "/import",
+	},
+	{
+		label: "Importer un journal",
+		description: "Fichier CSV : les valeurs du journal",
+		icon: FileSpreadsheet,
+		href: "/import-journal",
+	},
+];
+
+const ACCOUNT_BEFORE_APPEARANCE: Link[] = [
+	{ label: "Profil", icon: UserRound, href: "/informations" },
+];
+
+const ACCOUNT_AFTER_APPEARANCE: Link[] = [
+	{ label: "Feedback", icon: MessageSquare, href: "/feedback" },
+	{ label: "Crédits", icon: Info, href: "/credits" },
+];
+
+function Section(props: { title: string; children: ReactNode }) {
+	return (
+		<View className="gap-2">
+			<Text className="px-1 text-sm font-medium text-muted">{props.title}</Text>
+			<ListGroup>{props.children}</ListGroup>
+		</View>
+	);
+}
+
+function LinkRow(props: { link: Link }) {
+	const router = useRouter();
+	const colors = useThemeColors();
+	const Icon = props.link.icon;
+	return (
+		<ListGroup.Item
+			onPress={() => router.push(props.link.href)}
+			accessibilityRole="button"
+			className="active:opacity-70"
+		>
+			<ListGroup.ItemPrefix>
+				<Icon size={20} color={colors.mutedForeground} />
+			</ListGroup.ItemPrefix>
+			<ListGroup.ItemContent>
+				<ListGroup.ItemTitle>{props.link.label}</ListGroup.ItemTitle>
+				{props.link.description && (
+					<ListGroup.ItemDescription>
+						{props.link.description}
+					</ListGroup.ItemDescription>
+				)}
+			</ListGroup.ItemContent>
+			<ListGroup.ItemSuffix />
+		</ListGroup.Item>
+	);
+}
+
+// Rows separated by a thin line
+function LinkRows(props: { links: Link[] }) {
+	return props.links.map((link, index) => (
+		<Fragment key={link.label}>
+			{index > 0 && <Separator className="mx-4" />}
+			<LinkRow link={link} />
+		</Fragment>
+	));
+}
 
 export default function Settings() {
 	const { signOut } = useAuth();
-	const router = useRouter();
-	const { isDarkColorScheme } = useColorScheme();
-	const [feedbackModalVisible, setFeedbackModalVisible] = useState(false);
-
-	const iconColor = isDarkColorScheme ? "#9ca3af" : "#52525b"; // gray-400 : zinc-600
+	const colors = useThemeColors();
 
 	// Signing out drops the guided session draft (ADR-0002): unsent sets would be lost
 	const confirmSignOut = async () => {
@@ -53,186 +150,42 @@ export default function Settings() {
 	return (
 		<ScrollView
 			className="flex-1 bg-background"
-			contentContainerClassName="flex-grow justify-center gap-4 p-4"
+			contentContainerClassName="gap-6 p-4 pb-16"
 		>
-			<View className="flex-row flex-wrap">
-				<View className="w-1/2 pr-1 pb-2">
-					<Pressable
-						onPress={() => router.push("/(protected)/exercise-types")}
-						className="h-32 rounded-md border flex items-center justify-center border-border bg-background"
-					>
-						<View className="flex flex-col items-center gap-1">
-							<LucidePencilRuler
-								size={32}
-								strokeWidth={1.1}
-								color={iconColor}
-							/>
-							<Text>Mes exercices</Text>
-						</View>
-					</Pressable>
-				</View>
+			<Section title="Entraînement">
+				<LinkRows links={TRAINING} />
+			</Section>
 
-				<View className="w-1/2 pl-1 pb-2">
-					<Pressable
-						onPress={() => router.push("/(protected)/stats")}
-						className="h-32 rounded-md border flex items-center justify-center border-border bg-background"
-					>
-						<View className="flex flex-col items-center gap-1">
-							<BarChart3 size={32} strokeWidth={1.1} color={iconColor} />
-							<Text>Stats</Text>
-						</View>
-					</Pressable>
-				</View>
+			<Section title="Journal">
+				<LinkRows links={JOURNAL} />
+			</Section>
 
-				<View className="w-1/2 pr-1 pb-2">
-					<Pressable
-						onPress={() => router.push("/(protected)/trophy")}
-						className="h-32 rounded-md border flex items-center justify-center border-border bg-background"
-					>
-						<View className="flex flex-col items-center gap-1">
-							<Trophy size={32} strokeWidth={1.1} color={iconColor} />
-							<Text>Trophées</Text>
-						</View>
-					</Pressable>
-				</View>
+			<Section title="Données">
+				<LinkRows links={DATA} />
+			</Section>
 
-				<View className="w-1/2 pl-1 pb-2">
-					<Pressable
-						onPress={() => router.push("/(protected)/timer")}
-						className="h-32 rounded-md border flex items-center justify-center border-border bg-background"
-					>
-						<View className="flex flex-col items-center gap-1">
-							<Timer size={32} strokeWidth={1.1} color={iconColor} />
-							<Text>Timer</Text>
-						</View>
-					</Pressable>
-				</View>
-
-				<View className="w-1/2 pr-1 pb-2">
-					<Pressable
-						onPress={() => router.push("/(protected)/informations")}
-						className="h-32 rounded-md border flex items-center justify-center border-border bg-background"
-					>
-						<View className="flex flex-col items-center gap-1">
-							<UserCog size={32} strokeWidth={1.1} color={iconColor} />
-							<Text>Informations</Text>
-						</View>
-					</Pressable>
-				</View>
-
-				<View className="w-1/2 pl-1 pb-2">
-					<Pressable
-						onPress={() => router.push("/(protected)/program")}
-						className="h-32 rounded-md border flex items-center justify-center border-border bg-background"
-					>
-						<View className="flex flex-col items-center gap-1">
-							<Activity size={32} strokeWidth={1.1} color={iconColor} />
-							<Text>Programme</Text>
-						</View>
-					</Pressable>
-				</View>
-
-				<View className="w-1/2 pr-1 pb-2">
-					<Pressable
-						onPress={() => router.push("/(protected)/pathways")}
-						className="h-32 rounded-md border flex items-center justify-center border-border bg-background"
-					>
-						<View className="flex flex-col items-center gap-1">
-							<Route size={32} strokeWidth={1.1} color={iconColor} />
-							<Text>Parcours</Text>
-						</View>
-					</Pressable>
-				</View>
-
-				<View className="w-1/2 pl-1 pb-2">
-					<Pressable
-						onPress={() => setFeedbackModalVisible(true)}
-						className="h-32 rounded-md border flex items-center justify-center border-border bg-background"
-					>
-						<View className="flex flex-col items-center gap-1">
-							<Star size={32} strokeWidth={1.1} color={iconColor} />
-							<Text>Feedback</Text>
-						</View>
-					</Pressable>
-				</View>
-
-				<View className="w-1/2 pr-1 pb-2">
-					<Pressable
-						onPress={() => router.push("/(protected)/export")}
-						className="h-32 rounded-md border flex items-center justify-center border-border bg-background"
-					>
-						<View className="flex flex-col items-center gap-1">
-							<FileDown size={32} strokeWidth={1.1} color={iconColor} />
-							<Text>Exporter mes données</Text>
-						</View>
-					</Pressable>
-				</View>
-
-				<View className="w-1/2 pl-1 pb-2">
-					<Pressable
-						onPress={() => router.push("/(protected)/import")}
-						className="h-32 rounded-md border flex items-center justify-center border-border bg-background"
-					>
-						<View className="flex flex-col items-center gap-1">
-							<FileUp size={32} strokeWidth={1.1} color={iconColor} />
-							<Text>Importer un parcours</Text>
-						</View>
-					</Pressable>
-				</View>
-
-				<View className="w-1/2 pr-1 pb-2">
-					<Pressable
-						onPress={() => router.push("/(protected)/import-journal")}
-						className="h-32 rounded-md border flex items-center justify-center border-border bg-background"
-					>
-						<View className="flex flex-col items-center gap-1">
-							<Sheet size={32} strokeWidth={1.1} color={iconColor} />
-							<Text>Importer un journal</Text>
-						</View>
-					</Pressable>
-				</View>
-
-				<View className="w-1/2 pl-1 pb-2">
-					<Pressable
-						onPress={() => router.push("/(protected)/reminders")}
-						className="h-32 rounded-md border flex items-center justify-center border-border bg-background"
-					>
-						<View className="flex flex-col items-center gap-1">
-							<Bell size={32} strokeWidth={1.1} color={iconColor} />
-							<Text>Rappels</Text>
-						</View>
-					</Pressable>
-				</View>
-
-				<View className="w-1/2 pr-1 pb-2">
-					<Pressable
-						onPress={() => router.push("/(protected)/credits")}
-						className="h-32 rounded-md border flex items-center justify-center border-border bg-background"
-					>
-						<View className="flex flex-col items-center gap-1">
-							<Info size={32} strokeWidth={1.1} color={iconColor} />
-							<Text>Crédits</Text>
-						</View>
-					</Pressable>
-				</View>
-
-				<View className="w-1/2 pl-1 pb-2">
-					<Pressable
-						className="h-32 rounded-md border flex items-center justify-center border-border bg-background"
-						onPress={confirmSignOut}
-					>
-						<View className="flex flex-col items-center gap-1">
-							<LogOut size={32} strokeWidth={1.1} color={iconColor} />
-							<Text>Déconnexion</Text>
-						</View>
-					</Pressable>
-				</View>
-			</View>
-
-			<FeedbackModal
-				visible={feedbackModalVisible}
-				onClose={() => setFeedbackModalVisible(false)}
-			/>
+			<Section title="Compte">
+				<LinkRows links={ACCOUNT_BEFORE_APPEARANCE} />
+				<Separator className="mx-4" />
+				<SettingsAppearance />
+				<Separator className="mx-4" />
+				<LinkRows links={ACCOUNT_AFTER_APPEARANCE} />
+				<Separator className="mx-4" />
+				<ListGroup.Item
+					onPress={confirmSignOut}
+					accessibilityRole="button"
+					className="active:opacity-70"
+				>
+					<ListGroup.ItemPrefix>
+						<LogOut size={20} color={colors.destructive} />
+					</ListGroup.ItemPrefix>
+					<ListGroup.ItemContent>
+						<Text className="text-base font-medium text-danger">
+							Se déconnecter
+						</Text>
+					</ListGroup.ItemContent>
+				</ListGroup.Item>
+			</Section>
 		</ScrollView>
 	);
 }

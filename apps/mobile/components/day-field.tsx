@@ -36,6 +36,9 @@ export function DayField(props: {
 					value={value}
 					mode="date"
 					display="compact"
+					locale="fr_FR"
+					// The native compact picker has no intrinsic size here: without one it overflows the row
+					style={{ width: 136, height: 36 }}
 					accentColor={colors.brand}
 					minimumDate={props.min ? dateOfDayKey(props.min) : undefined}
 					maximumDate={props.max ? dateOfDayKey(props.max) : undefined}

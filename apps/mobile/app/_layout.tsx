@@ -15,6 +15,14 @@ import { queryClient } from "@/lib/queries/client";
 import { persistOptions } from "@/lib/queries/persist";
 import { useNavigationTheme } from "@/lib/theme";
 
+// Sign-in and sign-up open as modals over the welcome screen
+const authModalOptions = {
+	presentation: "modal",
+	headerShown: true,
+	headerShadowVisible: true,
+	gestureEnabled: true,
+} as const;
+
 export default function AppLayout() {
 	const navigationTheme = useNavigationTheme();
 	const preferenceApplied = useApplyColorSchemePreference();
@@ -46,22 +54,13 @@ export default function AppLayout() {
 									<Stack.Screen
 										name="sign-up"
 										options={{
-											presentation: "modal",
-											headerShown: true,
-											headerTitle: "Sign Up",
-											headerShadowVisible: true,
-											gestureEnabled: true,
+											...authModalOptions,
+											headerTitle: "Inscription",
 										}}
 									/>
 									<Stack.Screen
 										name="sign-in"
-										options={{
-											presentation: "modal",
-											headerShown: true,
-											headerTitle: "Sign In",
-											headerShadowVisible: true,
-											gestureEnabled: true,
-										}}
+										options={{ ...authModalOptions, headerTitle: "Connexion" }}
 									/>
 								</Stack>
 								<AuthRedirector />

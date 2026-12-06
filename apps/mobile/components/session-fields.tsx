@@ -1,0 +1,56 @@
+import { Input, TextArea } from "heroui-native";
+import { View } from "react-native";
+
+import { DayField } from "@/components/day-field";
+import { Text } from "@/components/ui/text";
+
+// The session's own fields, edited in place: its day, the body weight, the note. The weight and the
+// note are saved when the field is left; the screen saves the day with its save button.
+export function SessionFields(props: {
+	/** The session's day, 'yyyy-MM-dd' */
+	day: string;
+	bodyWeight: string;
+	comment: string;
+	/** The last session's note, shown while this one has none */
+	lastComment: string | null;
+	onDayChange: (day: string) => void;
+	onBodyWeightChange: (value: string) => void;
+	onBodyWeightDone: () => void;
+	onCommentChange: (value: string) => void;
+	onCommentDone: () => void;
+}) {
+	return (
+		<View className="mb-6 gap-3">
+			<DayField label="Date" value={props.day} onChange={props.onDayChange} />
+
+			<View>
+				<Text className="mb-1 text-sm text-muted">Poids de corps (kg)</Text>
+				<Input
+					value={props.bodyWeight}
+					onChangeText={props.onBodyWeightChange}
+					onEndEditing={props.onBodyWeightDone}
+					keyboardType="decimal-pad"
+					returnKeyType="done"
+					placeholder="0"
+					accessibilityLabel="Poids de corps en kilos"
+				/>
+			</View>
+
+			<View>
+				<Text className="mb-1 text-sm text-muted">Note</Text>
+				<TextArea
+					value={props.comment}
+					onChangeText={props.onCommentChange}
+					onEndEditing={props.onCommentDone}
+					placeholder={
+						props.lastComment
+							? `Note précédente : ${props.lastComment}`
+							: "Ajouter une note"
+					}
+					accessibilityLabel="Note de la séance"
+					className="min-h-[80px]"
+				/>
+			</View>
+		</View>
+	);
+}

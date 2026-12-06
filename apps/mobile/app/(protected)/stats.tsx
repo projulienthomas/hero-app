@@ -1,15 +1,11 @@
-import {
-	BottomSheet,
-	BottomSheetScrollView,
-} from "@expo/ui/community/bottom-sheet";
 import { format } from "date-fns";
 import { AlignJustifyIcon, LucideLoader2 } from "lucide-react-native";
-import React, { useRef, useState } from "react";
+import React, { useState } from "react";
 import {
 	ActivityIndicator,
-	Dimensions,
 	Pressable,
 	ScrollView,
+	useWindowDimensions,
 	View,
 } from "react-native";
 import {
@@ -23,6 +19,7 @@ import {
 
 import { MovementPicker } from "@/components/movement-picker";
 import { SafeAreaView } from "@/components/safe-area-view";
+import { Sheet } from "@/components/sheet";
 import { Button } from "heroui-native";
 import { Text } from "@/components/ui/text";
 import {
@@ -32,18 +29,17 @@ import {
 import { isLibraryMovement } from "@/lib/movement-library";
 import { useMovements } from "@/lib/queries/movements";
 import { setsToArrays, type Movement } from "@/lib/queries/types";
-import { sheetBackgroundStyle, useThemeColors } from "@/lib/theme";
-
-const { width } = Dimensions.get("window");
+import { useThemeColors } from "@/lib/theme";
 
 // Snap points for the exercise picker (large lists)
 const SNAP_POINTS = ["50%", "90%"];
 
 export default function Stats() {
 	const themeColors = useThemeColors();
-	const bottomSheetRef = useRef<BottomSheet>(null);
+	const { width } = useWindowDimensions();
 	const exerciseTypesQuery = useMovements();
 	const [pickedTypeId, setPickedTypeId] = useState<string | null>(null);
+	const [isPickerOpen, setIsPickerOpen] = useState(false);
 
 	const lastLoggedQuery = useLastLoggedMovementId();
 
@@ -67,14 +63,6 @@ export default function Stats() {
 			date: item.sessions?.date_session as string,
 			weight: setsToArrays(item.logged_sets).weights,
 		}));
-
-	const openBottomSheet = () => {
-		bottomSheetRef.current?.snapToIndex(1); // Snap to 90% for maximum scrolling space
-	};
-
-	const closeBottomSheet = () => {
-		bottomSheetRef.current?.close();
-	};
 
 	const onExerciseTypeChange = (exerciseType: Movement) => {
 		setPickedTypeId(exerciseType.id);
@@ -125,7 +113,7 @@ export default function Stats() {
 						</View>
 					) : (
 						<Pressable
-							onPress={openBottomSheet}
+							onPress={() => setIsPickerOpen(true)}
 							className="flex-row items-center w-full h-20 bg-default rounded-md justify-between p-4"
 						>
 							<Text className="text-foreground">
@@ -152,7 +140,7 @@ export default function Stats() {
 
 				{/* Chart */}
 				{!isLoading && exercise.length > 0 && (
-					<View className="bg-slate-50 dark:bg-slate-900/40 rounded-2xl p-4 mb-5">
+					<View className="bg-surface rounded-2xl p-4 mb-5">
 						<Text className="text-lg font-semibold text-center mb-4 text-foreground">
 							Évolution des charges (kg)
 						</Text>
@@ -284,7 +272,7 @@ export default function Stats() {
 
 				{/* Stats Summary */}
 				{!isLoading && exercise.length > 0 && (
-					<View className="bg-slate-50 dark:bg-slate-900/40 rounded-2xl p-4 mb-20">
+					<View className="bg-surface rounded-2xl p-4 mb-20">
 						<Text className="text-lg font-semibold mb-4 text-foreground">
 							Résumé
 						</Text>
@@ -315,41 +303,31 @@ export default function Stats() {
 				)}
 			</ScrollView>
 
-			{/* Exercise Picker BottomSheet */}
-			<BottomSheet
-				ref={bottomSheetRef}
-				index={-1}
+			{/* Exercise picker, opened at 90% for the most scrolling space */}
+			<Sheet
+				isOpen={isPickerOpen}
+				onClose={() => setIsPickerOpen(false)}
 				snapPoints={SNAP_POINTS}
-				enableDynamicSizing={false}
-				enablePanDownToClose
-				enableOverDrag={true}
-				backgroundStyle={sheetBackgroundStyle(themeColors)}
-				handleIndicatorStyle={{ backgroundColor: themeColors.mutedForeground }}
+				openAt={1}
+				contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 100 }}
 			>
-				{/* Scrollable list as a sibling, no flex:1 */}
-				<BottomSheetScrollView
-					showsVerticalScrollIndicator
-					keyboardShouldPersistTaps="handled"
-					contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 100 }}
-				>
-					{allExerciseTypes.length === 0 ? (
-						<View className="py-8 items-center">
-							<Text className="text-muted text-center">
-								Aucun exercice disponible
-							</Text>
-						</View>
-					) : (
-						<MovementPicker
-							movements={allExerciseTypes}
-							selectedId={selectedExerciseType?.id ?? null}
-							onPick={(type) => {
-								onExerciseTypeChange(type);
-								closeBottomSheet();
-							}}
-						/>
-					)}
-				</BottomSheetScrollView>
-			</BottomSheet>
+				{allExerciseTypes.length === 0 ? (
+					<View className="py-8 items-center">
+						<Text className="text-muted text-center">
+							Aucun exercice disponible
+						</Text>
+					</View>
+				) : (
+					<MovementPicker
+						movements={allExerciseTypes}
+						selectedId={selectedExerciseType?.id ?? null}
+						onPick={(type) => {
+							onExerciseTypeChange(type);
+							setIsPickerOpen(false);
+						}}
+					/>
+				)}
+			</Sheet>
 		</SafeAreaView>
 	);
 }

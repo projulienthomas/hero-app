@@ -2,7 +2,7 @@
 
 Two imports bring a user's own data into the app, from **Réglages**:
 
-- **Importer un parcours**: a JSON file describing indicators, movements, programs and pathways (this page), or a complete export of the app (same keys).
+- **Importer un parcours**: a JSON file describing indicators, movements, programs and pathways (this page), or a complete export of the app (same keys). Also opened from the Parcours screen.
 - **Importer un journal**: a CSV of journal values, one line per day ([below](#journal-csv)).
 
 Each screen takes a file chosen with the system picker (Files, iCloud Drive…) or text pasted into a field. Nothing is written before the file has been checked and its plan shown ("5 indicateurs à créer, 2 déjà présents…").

@@ -86,7 +86,8 @@ function reasonLabel(
 // One set as "80×5", "PDC×8" (bodyweight), "45 s" or "10 kg · 45 s"
 function setLabel(set: { weight: number; count: number }, unit: "reps" | "s") {
 	const weight = set.weight.toString().replace(".", ",");
-	if (unit === "s") return set.weight > 0 ? `${weight} kg · ${set.count} s` : `${set.count} s`;
+	if (unit === "s")
+		return set.weight > 0 ? `${weight} kg · ${set.count} s` : `${set.count} s`;
 	return `${set.weight > 0 ? weight : "PDC"}×${set.count}`;
 }
 
@@ -191,10 +192,12 @@ export default function GuidedSession() {
 					);
 					return;
 				}
+				// Back to the session screen below. Resumed at launch, there is none: dismissTo then
+				// replaces this screen with the session, above the tabs.
 				const goToSession = () =>
-					router.replace({
+					router.dismissTo({
 						pathname: "/(protected)/session/[id]",
-						params: { id: params.sessionId, fromExercise: "true" },
+						params: { id: params.sessionId },
 					});
 				if (guided.newTrophies.length > 0) {
 					Alert.alert(

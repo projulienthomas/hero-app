@@ -118,22 +118,32 @@ function parseBound(value: string): number | null | "invalid" {
 	return Number.isFinite(parsed) ? parsed : "invalid";
 }
 
+/** The field of the form a problem concerns */
+export type DraftField = "name" | "bounds" | "unit" | "choices" | "groupName";
+
 export type DraftResult =
 	| { ok: true; values: IndicatorValues }
-	| { ok: false; message: string };
+	| { ok: false; message: string; field: DraftField };
 
 /** Checks the form and returns the columns to write, or the sentence to show */
 export function validateDraft(draft: IndicatorDraft): DraftResult {
-	const fail = (message: string): DraftResult => ({ ok: false, message });
+	const fail = (message: string, field: DraftField): DraftResult => ({
+		ok: false,
+		message,
+		field,
+	});
 
 	const name = draft.name.trim();
-	if (name === "") return fail("Donne un nom à l’indicateur.");
+	if (name === "") return fail("Donne un nom à l’indicateur.", "name");
 	if (name.length > NAME_MAX_LENGTH) {
-		return fail(`Le nom fait au plus ${NAME_MAX_LENGTH} caractères.`);
+		return fail(`Le nom fait au plus ${NAME_MAX_LENGTH} caractères.`, "name");
 	}
 	const groupName = draft.groupName.trim();
 	if (groupName.length > GROUP_MAX_LENGTH) {
-		return fail(`Le groupe fait au plus ${GROUP_MAX_LENGTH} caractères.`);
+		return fail(
+			`Le groupe fait au plus ${GROUP_MAX_LENGTH} caractères.`,
+			"groupName",
+		);
 	}
 
 	const values: IndicatorValues = {
@@ -153,15 +163,18 @@ export function validateDraft(draft: IndicatorDraft): DraftResult {
 		const min = parseBound(draft.min);
 		const max = parseBound(draft.max);
 		if (typeof min !== "number" || typeof max !== "number") {
-			return fail("Une note a un minimum et un maximum.");
+			return fail("Une note a un minimum et un maximum.", "bounds");
 		}
 		if (!Number.isInteger(min) || !Number.isInteger(max)) {
-			return fail("Les bornes d’une note sont des nombres entiers.");
+			return fail("Les bornes d’une note sont des nombres entiers.", "bounds");
 		}
-		if (max <= min) return fail("Le maximum doit dépasser le minimum.");
+		if (max <= min) {
+			return fail("Le maximum doit dépasser le minimum.", "bounds");
+		}
 		if (max - min > MAX_SCALE_SPAN) {
 			return fail(
 				`Une note couvre au plus ${MAX_SCALE_SPAN + 1} valeurs. Pour une plage plus large, choisis « Nombre ».`,
+				"bounds",
 			);
 		}
 		return { ok: true, values: { ...values, min_value: min, max_value: max } };
@@ -171,14 +184,17 @@ export function validateDraft(draft: IndicatorDraft): DraftResult {
 		const min = parseBound(draft.min);
 		const max = parseBound(draft.max);
 		if (min === "invalid" || max === "invalid") {
-			return fail("Les bornes doivent être des nombres.");
+			return fail("Les bornes doivent être des nombres.", "bounds");
 		}
 		if (min !== null && max !== null && max <= min) {
-			return fail("Le maximum doit dépasser le minimum.");
+			return fail("Le maximum doit dépasser le minimum.", "bounds");
 		}
 		const unit = draft.unit.trim();
 		if (unit.length > UNIT_MAX_LENGTH) {
-			return fail(`L’unité fait au plus ${UNIT_MAX_LENGTH} caractères.`);
+			return fail(
+				`L’unité fait au plus ${UNIT_MAX_LENGTH} caractères.`,
+				"unit",
+			);
 		}
 		return {
 			ok: true,
@@ -195,13 +211,14 @@ export function validateDraft(draft: IndicatorDraft): DraftResult {
 		const choices = draft.choices
 			.map((choice) => choice.trim())
 			.filter(Boolean);
-		if (choices.length < 2) return fail("Propose au moins deux choix.");
+		if (choices.length < 2)
+			return fail("Propose au moins deux choix.", "choices");
 		if (choices.length > MAX_CHOICES) {
-			return fail(`Propose au plus ${MAX_CHOICES} choix.`);
+			return fail(`Propose au plus ${MAX_CHOICES} choix.`, "choices");
 		}
 		const seen = new Set(choices.map((choice) => choice.toLowerCase()));
 		if (seen.size !== choices.length) {
-			return fail("Deux choix portent le même nom.");
+			return fail("Deux choix portent le même nom.", "choices");
 		}
 		return { ok: true, values: { ...values, choices } };
 	}
