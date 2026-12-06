@@ -123,6 +123,7 @@ export function MovementFrames(props: {
 					/>
 				</Animated.View>
 			))}
+			{/* Scrims below are black and white on purpose: the image is the same in both themes (not tokens) */}
 			{/* Dark pill: readable on the light photos and on the dark illustrations */}
 			{paths.length > 1 && (
 				<View className="absolute bottom-2 right-2 flex-row gap-1 rounded-full bg-black/50 px-2 py-1">
