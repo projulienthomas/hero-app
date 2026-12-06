@@ -19,33 +19,34 @@ import {
 import { useMovementHistory } from "@/lib/queries/exercises";
 import { withMovementSettings } from "@/lib/movement-settings";
 import { useMovement, useMovementSettings } from "@/lib/queries/movements";
+import { setLabel } from "@/lib/load-format";
 import {
 	setsToArrays,
 	type LoggedExerciseWithSession,
+	type Movement,
 } from "@/lib/queries/types";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
-// One line per logged exercise: its working sets, "60×8 · 60×7" or "45 s · 40 s"
-function setsSummary(exercise: LoggedExerciseWithSession, timed: boolean) {
+// One line per logged exercise: its working sets, "60×8 · 60×7", "PDC×8" or "45 s · 40 s"
+function setsSummary(
+	exercise: LoggedExerciseWithSession,
+	movement: Pick<Movement, "load_type" | "measure">,
+) {
 	const { reps, weights } = setsToArrays(exercise.logged_sets);
+	// A set saved without reps (an empty row of an older build) is not a set
+	const done = reps
+		.map((count, i) => ({ count, weight: weights[i] }))
+		.filter((set) => set.count > 0);
 	// Only warm-ups or finisher parts were logged (a session stopped early)
-	if (reps.length === 0) {
-		const others = exercise.logged_sets.length;
+	if (done.length === 0) {
+		const others = exercise.logged_sets.filter(
+			(set) => set.kind !== "working",
+		).length;
 		if (others === 0) return "Aucune série";
 		return `${others} série${others > 1 ? "s" : ""} hors séries de travail`;
 	}
-	// Bodyweight sets (0 kg) read "PDC"
-	const load = (weight: number) => (weight > 0 ? `${weight}` : "PDC");
-	return reps
-		.map((count, i) =>
-			timed
-				? weights[i] > 0
-					? `${weights[i]} kg · ${count} s`
-					: `${count} s`
-				: `${load(weights[i])}×${count}`,
-		)
-		.join("  ·  ");
+	return done.map((set) => setLabel(set, movement)).join("  ·  ");
 }
 
 // History grouped by month, newest first, ready for a SectionList
@@ -220,7 +221,7 @@ export default function MovementSheet() {
 							new Date(item.sessions?.date_session ?? item.created_at),
 							"EEEE d MMMM",
 							{ locale: fr },
-						)}, ${setsSummary(item, timed)}`}
+						)}, ${setsSummary(item, movement)}`}
 						className="flex-row items-center gap-3 border-b border-border py-3"
 					>
 						<View className="flex-1">
@@ -231,7 +232,7 @@ export default function MovementSheet() {
 									{ locale: fr },
 								)}
 							</Text>
-							<Text className="text-base">{setsSummary(item, timed)}</Text>
+							<Text className="text-base">{setsSummary(item, movement)}</Text>
 						</View>
 						{item.sessions && (
 							<ChevronRight size={18} color={themeColors.mutedForeground} />

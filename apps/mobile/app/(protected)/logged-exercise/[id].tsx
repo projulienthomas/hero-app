@@ -18,6 +18,8 @@ import { FormScreen } from "@/components/form-screen";
 import { Screen } from "@/components/screen";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
+import { formatNumber } from "@/lib/journal/values";
+import { loadLabel } from "@/lib/load-format";
 import { isSameForm } from "@/lib/form";
 import { applyEditedSets, readTypedSets } from "@/lib/logged-sets";
 import { isLibraryMovement } from "@/lib/movement-library";
@@ -43,7 +45,7 @@ function formFromExercise(exercise: LoggedExerciseWithSession): FormState {
 	const { reps, weights } = setsToArrays(exercise.logged_sets);
 	const sets: FormSet[] = reps.map((count, i) => ({
 		count: count.toString(),
-		weight: weights[i]?.toString() ?? "",
+		weight: weights[i] !== undefined ? formatNumber(weights[i]) : "",
 	}));
 	return {
 		movementId: exercise.movement_id,
@@ -408,9 +410,13 @@ export default function LoggedExerciseDetail() {
 							>
 								<Text className="text-xs font-medium">Série {index + 1}</Text>
 								<Text className="text-sm font-bold">
-									{rep} {movement.measure === "duration" ? "s" : "rép."}
+									{rep} {movement.measure === "duration" ? "s" : "reps"}
 								</Text>
-								<Text className="text-xs text-muted">{weights[index]} kg</Text>
+								{loadLabel(weights[index], movement.load_type) && (
+									<Text className="text-xs text-muted">
+										{loadLabel(weights[index], movement.load_type)}
+									</Text>
+								)}
 							</View>
 						);
 					})}

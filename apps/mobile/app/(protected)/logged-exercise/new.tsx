@@ -22,6 +22,7 @@ import {
 } from "react-native";
 
 import { errorMessage } from "@/lib/errors";
+import { formatNumber } from "@/lib/journal/values";
 import { readTypedSets } from "@/lib/logged-sets";
 import { useUnsavedChangesGuard } from "@/components/form-guard";
 import { FormHeader } from "@/components/form-header";
@@ -185,7 +186,7 @@ export default function NewLoggedExercise() {
 		setSets(
 			targets.map((target) => ({
 				reps: "",
-				weight: target.weight?.toString() ?? "",
+				weight: target.weight !== null ? formatNumber(target.weight) : "",
 				done: false,
 			})),
 		);
@@ -410,7 +411,9 @@ export default function NewLoggedExercise() {
 														updateSet(index, { weight })
 													}
 													placeholder={
-														lastSets[index]?.weight.toString() || "0"
+														lastSets[index]
+															? formatNumber(lastSets[index].weight)
+															: "0"
 													}
 													keyboardType="numeric"
 													returnKeyType="done"

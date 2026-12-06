@@ -272,8 +272,11 @@ export default function ProgramPage() {
 		setActiveProgram.mutate(
 			{ profileId, programId: target.id },
 			{
-				// Still shown after the list is reordered around the new active program
-				onSuccess: () => setSelectedProgramId(target.id),
+				// Still shown after the list is reordered around the new active program, whose chip is first
+				onSuccess: () => {
+					setSelectedProgramId(target.id);
+					programChipsRef.current?.scrollTo({ x: 0, animated: true });
+				},
 				onError: showError("Impossible de changer de programme actif."),
 			},
 		);
@@ -322,10 +325,13 @@ export default function ProgramPage() {
 				{ text: "Annuler", style: "cancel" },
 				{
 					text: "Archiver",
-					onPress: () =>
+					onPress: () => {
+						// It stays shown, marked archived, even when it was shown as the active program
+						setSelectedProgramId(target.id);
 						archiveProgram.mutate(target.id, {
 							onError: showError("Impossible d’archiver le programme."),
-						}),
+						});
+					},
 				},
 			],
 		);
