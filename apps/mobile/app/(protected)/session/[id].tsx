@@ -55,7 +55,8 @@ const EMPTY_FORM: FormState = {
 
 function formFromSession(session: Session): FormState {
 	return {
-		body_weight: String(session.body_weight || ""),
+		// Shown with a comma, as it is typed
+		body_weight: String(session.body_weight || "").replace(".", ","),
 		comment: session.comment ?? "",
 		date_session: session.date_session,
 	};
