@@ -5,6 +5,7 @@ import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client
 import { Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { HeroUINativeProvider } from "heroui-native";
+import { useEffect } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
@@ -13,6 +14,7 @@ import { useApplyColorSchemePreference } from "@/lib/color-scheme-preference";
 import { queryClient } from "@/lib/queries/client";
 import { persistOptions } from "@/lib/queries/persist";
 import { useNavigationTheme } from "@/lib/theme";
+import { startLiveActivities } from "@/lib/timer/live-activity";
 
 // Sign-in and sign-up open as modals over the welcome screen
 const authModalOptions = {
@@ -25,6 +27,11 @@ const authModalOptions = {
 export default function AppLayout() {
 	const navigationTheme = useNavigationTheme();
 	const preferenceApplied = useApplyColorSchemePreference();
+
+	// Live Activities left by a previous run: redrawn, or ended when their countdown is over
+	useEffect(() => {
+		startLiveActivities();
+	}, []);
 
 	// The splash screen stays up until AuthProvider hides it, so rendering
 	// nothing here avoids a frame in the wrong color scheme.
