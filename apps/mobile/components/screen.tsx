@@ -1,4 +1,4 @@
-import { useNavigation } from "expo-router";
+import { useNavigation, useScrollToTop } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { Button } from "heroui-native";
 import { useRef, useState } from "react";
@@ -8,6 +8,7 @@ import {
 	Platform,
 	ScrollView,
 	View,
+	type ScrollViewInstance,
 	type ScrollViewProps,
 	type ViewInstance,
 	type ViewProps,
@@ -168,6 +169,12 @@ export function Screen(props: {
 	// keyboard is avoided from there; the header height alone leaves a sheet's bottom under it.
 	const [windowTop, setWindowTop] = useState<number | null>(null);
 	const keyboardAreaRef = useRef<ViewInstance>(null);
+	const ownScrollRef = useRef<ScrollViewInstance>(null);
+	const scrollRef = props.form?.scrollRef ?? ownScrollRef;
+
+	// A second tap on the tab of a screen scrolls it back to the top. The tab bar's own scroll to top
+	// only looks for a scroll view along the first children of the screen, and never finds this one.
+	useScrollToTop(scrollRef);
 
 	const scroll = props.scroll ?? true;
 	const inAndroidTab = Platform.OS === "android" && isInTab(navigation);
@@ -189,7 +196,7 @@ export function Screen(props: {
 			Platform.OS !== "ios" && edges.includes("bottom") ? insets.bottom : 0;
 		body = (
 			<ScrollView
-				ref={props.form?.scrollRef}
+				ref={scrollRef}
 				innerViewRef={props.form?.contentRef}
 				className="flex-1"
 				contentContainerClassName={

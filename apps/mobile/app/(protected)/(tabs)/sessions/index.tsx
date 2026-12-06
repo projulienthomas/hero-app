@@ -1,12 +1,13 @@
-import { LegendList } from "@legendapp/list";
-import { Stack, useRouter } from "expo-router";
+import { LegendList, type LegendListRef } from "@legendapp/list";
+import { Stack, useRouter, useScrollToTop } from "expo-router";
 import { MessageSquareText } from "lucide-react-native";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
 	ActivityIndicator,
 	RefreshControl,
 	TouchableOpacity,
 	View,
+	type ScrollViewInstance,
 } from "react-native";
 
 import {
@@ -27,6 +28,8 @@ export default function Sessions() {
 	const sessionsPages = useSessionsPages();
 	const [refreshing, setRefreshing] = useState(false);
 	const [isSheetOpen, setIsSheetOpen] = useState(false);
+	// Typed as both: the list's props take the ref of a scroll view as well as its own
+	const listRef = useRef<LegendListRef & ScrollViewInstance>(null);
 
 	const sessions = sessionsPages.data?.pages.flat() ?? [];
 	const isLoadingMore = sessionsPages.isFetchingNextPage;
@@ -46,6 +49,9 @@ export default function Sessions() {
 	const handleSessionPress = (sessionId: string) => {
 		router.push(`/session/${sessionId}`);
 	};
+
+	// A second tap on the Séances tab scrolls the list back to the top
+	useScrollToTop(listRef);
 
 	return (
 		<>
@@ -73,6 +79,7 @@ export default function Sessions() {
 				}}
 			>
 				<LegendList
+					ref={listRef}
 					data={sessions}
 					keyExtractor={(item) => item.id}
 					estimatedItemSize={60}
