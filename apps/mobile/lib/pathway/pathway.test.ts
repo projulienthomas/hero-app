@@ -26,6 +26,7 @@ import {
 } from "./document.ts";
 import {
 	adherenceText,
+	aggregateText,
 	groupText,
 	insufficientText,
 	matchingText,
@@ -1393,6 +1394,44 @@ test("every sentence, singular and plural, decimal commas", () => {
 	assert.equal(
 		thresholdText("lte", 0, indicator({ id: "y", kind: "yes_no" })),
 		"non",
+	);
+	// A yes / no threshold is quoted: "non requis" alone would read as "not required"
+	assert.equal(
+		aggregateText(
+			0.5,
+			onIndicator({ comparator: "lte", threshold: 0 }),
+			indicator({ id: "y", kind: "yes_no" }),
+		),
+		"Moyenne : 0,5 (« non » requis)",
+	);
+	assert.equal(
+		aggregateText(
+			3.24,
+			onIndicator({ comparator: "lte", threshold: 3 }),
+			indicatorA,
+		),
+		"Moyenne : 3,2 (3 ou moins requis)",
+	);
+	// Rounded to one decimal, 0,487 would read "0,5" next to "0,5 ou plus requis" and not met
+	assert.equal(
+		aggregateText(
+			0.487,
+			onIndicator({ comparator: "gte", threshold: 0.5, reference: "baseline" }),
+			indicatorA,
+		),
+		"Écart avec la référence : +0,49 (0,5 ou plus requis)",
+	);
+	assert.equal(
+		aggregateText(
+			4.04,
+			onIndicator({ comparator: "lte", threshold: 4 }),
+			indicatorA,
+		),
+		"Moyenne : 4,04 (4 ou moins requis)",
+	);
+	assert.equal(
+		aggregateText(4, onIndicator({ comparator: "lte", threshold: 4 }), indicatorA),
+		"Moyenne : 4 (4 ou moins requis)",
 	);
 	assert.equal(insufficientText(1, 1), "1 valeur sur 1 nécessaire");
 	assert.equal(insufficientText(0, 10), "0 valeur sur 10 nécessaires");
