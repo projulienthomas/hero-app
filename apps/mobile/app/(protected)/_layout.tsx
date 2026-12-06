@@ -28,7 +28,12 @@ export default function ProtectedLayout() {
 					headerBackButtonDisplayMode: "minimal",
 				}}
 			>
-				<Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+				{/* The title is what the back button above it is read as (VoiceOver, long press menu):
+				    without one, it is the route's name, "(tabs)" */}
+				<Stack.Screen
+					name="(tabs)"
+					options={{ headerShown: false, title: "Retour" }}
+				/>
 				<Stack.Screen name="session/[id]" options={{ headerTitle: "Séance" }} />
 				<Stack.Screen
 					name="exercise/[id]"
