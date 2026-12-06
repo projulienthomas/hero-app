@@ -192,8 +192,9 @@ export default function Stats() {
 									y="y1"
 									style={{
 										data: {
-											fill: "rgba(172, 56, 178, 0.3)",
-											stroke: "#AC38B2",
+											fill: themeColors.chart1,
+											fillOpacity: 0.3,
+											stroke: themeColors.chart1,
 											strokeWidth: 2,
 										},
 									}}
@@ -204,8 +205,9 @@ export default function Stats() {
 									y="y2"
 									style={{
 										data: {
-											fill: "rgba(178, 172, 56, 0.3)",
-											stroke: "#B2AC38",
+											fill: themeColors.chart2,
+											fillOpacity: 0.3,
+											stroke: themeColors.chart2,
 											strokeWidth: 2,
 										},
 									}}
@@ -216,8 +218,9 @@ export default function Stats() {
 									y="y3"
 									style={{
 										data: {
-											fill: "rgba(56, 178, 172, 0.3)",
-											stroke: "#38B2AC",
+											fill: themeColors.chart3,
+											fillOpacity: 0.3,
+											stroke: themeColors.chart3,
 											strokeWidth: 2,
 										},
 									}}
@@ -229,8 +232,9 @@ export default function Stats() {
 										y="y4"
 										style={{
 											data: {
-												fill: "rgba(178, 56, 172, 0.3)",
-												stroke: "#B238AC",
+												fill: themeColors.chart4,
+												fillOpacity: 0.3,
+												stroke: themeColors.chart4,
 												strokeWidth: 2,
 											},
 										}}
@@ -249,11 +253,16 @@ export default function Stats() {
 									labels: { fill: themeColors.foreground },
 								}}
 								data={[
-									{ name: "Série 1", symbol: { fill: "#AC38B2" } },
-									{ name: "Série 2", symbol: { fill: "#B2AC38" } },
-									{ name: "Série 3", symbol: { fill: "#38B2AC" } },
+									{ name: "Série 1", symbol: { fill: themeColors.chart1 } },
+									{ name: "Série 2", symbol: { fill: themeColors.chart2 } },
+									{ name: "Série 3", symbol: { fill: themeColors.chart3 } },
 									...(hasSet4
-										? [{ name: "Série 4", symbol: { fill: "#B238AC" } }]
+										? [
+												{
+													name: "Série 4",
+													symbol: { fill: themeColors.chart4 },
+												},
+											]
 										: []),
 								]}
 							/>

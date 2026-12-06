@@ -76,7 +76,11 @@ export default function Informations() {
 		<>
 			<View className="flex-1">
 				{/* Form */}
-				<ScrollView className="flex-1 p-4" showsVerticalScrollIndicator={false}>
+				<ScrollView
+					className="flex-1 p-4"
+					showsVerticalScrollIndicator={false}
+					keyboardShouldPersistTaps="handled"
+				>
 					<View style={{ gap: 24 }}>
 						{/* First Name and Last Name */}
 						<View className="flex-row" style={{ gap: 16 }}>

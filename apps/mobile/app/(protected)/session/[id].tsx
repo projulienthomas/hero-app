@@ -4,7 +4,6 @@ import { useState } from "react";
 import {
 	ActivityIndicator,
 	Alert,
-	Pressable,
 	RefreshControl,
 	ScrollView,
 	View,
@@ -31,13 +30,11 @@ import {
 } from "@/lib/queries/sessions";
 import type { Session } from "@/lib/queries/types";
 import { useThemeColors } from "@/lib/theme";
-import { cn } from "@/lib/utils";
 import {
 	ArrowLeftIcon,
 	CheckCircleIcon,
 	PlayIcon,
 	PlusIcon,
-	SaveIcon,
 	TrashIcon,
 } from "lucide-react-native";
 
@@ -59,6 +56,26 @@ function formFromSession(session: Session): FormState {
 		body_weight: String(session.body_weight || "").replace(".", ","),
 		comment: session.comment ?? "",
 		date_session: session.date_session,
+	};
+}
+
+// The loaded session's fields, except those being edited: what is typed is kept
+function mergeLoaded(
+	loaded: FormState,
+	current: FormState,
+	saved: FormState,
+): FormState {
+	return {
+		body_weight:
+			current.body_weight !== saved.body_weight
+				? current.body_weight
+				: loaded.body_weight,
+		comment:
+			current.comment !== saved.comment ? current.comment : loaded.comment,
+		date_session:
+			current.date_session !== saved.date_session
+				? current.date_session
+				: loaded.date_session,
 	};
 }
 
@@ -89,7 +106,6 @@ export default function SessionDetail() {
 		programQuery.data?.program_days.find(
 			(d) => d.id === sessionQuery.data?.program_day_id,
 		) ?? null;
-	const isSaving = updateSession.isPending;
 	const isDeleting = deleteSession.isPending;
 	const [skippedExercises, setSkippedExercises] = useState<string[]>([]);
 	const [isCompleting, setIsCompleting] = useState(false);
@@ -129,13 +145,13 @@ export default function SessionDetail() {
 	const nextExercise = getNextExercise();
 
 	// Sync the form with the loaded session (also after each save that changed it), never with the
-	// preview from a list
+	// preview from a list; a field being edited keeps what is typed
 	const [syncedFrom, setSyncedFrom] = useState<typeof session>(null);
 	if (session && !isPreview && session !== syncedFrom) {
 		setSyncedFrom(session);
-		const newFormState = formFromSession(session);
-		setFormState(newFormState);
-		setOriginalFormState(newFormState);
+		const loaded = formFromSession(session);
+		setFormState(mergeLoaded(loaded, formState, originalFormState));
+		setOriginalFormState(loaded);
 	}
 
 	const onRefresh = async () => {
@@ -150,24 +166,29 @@ export default function SessionDetail() {
 		else router.dismissTo("/(protected)/(tabs)");
 	};
 
-	// Persists the form fields; resolves false (and alerts) on failure
-	const saveFields = async (fields: FormState & { is_done?: boolean }) => {
+	// Persists only the given fields; resolves false (and alerts) on failure
+	const saveFields = async (
+		fields: Partial<FormState> & { is_done?: boolean },
+	) => {
 		if (!session) return false;
+		const { is_done, ...formFields } = fields;
 		try {
 			await updateSession.mutateAsync({
 				id: session.id,
 				changes: {
-					body_weight: parseWeight(fields.body_weight) || 0,
-					comment: fields.comment,
-					date_session: fields.date_session,
-					...(fields.is_done !== undefined ? { is_done: fields.is_done } : {}),
+					...(formFields.body_weight !== undefined
+						? { body_weight: parseWeight(formFields.body_weight) || 0 }
+						: {}),
+					...(formFields.comment !== undefined
+						? { comment: formFields.comment }
+						: {}),
+					...(formFields.date_session !== undefined
+						? { date_session: formFields.date_session }
+						: {}),
+					...(is_done !== undefined ? { is_done } : {}),
 				},
 			});
-			setOriginalFormState({
-				body_weight: fields.body_weight,
-				comment: fields.comment,
-				date_session: fields.date_session,
-			});
+			setOriginalFormState((prev) => ({ ...prev, ...formFields }));
 			return true;
 		} catch (error) {
 			Alert.alert(
@@ -178,30 +199,26 @@ export default function SessionDetail() {
 		}
 	};
 
-	const hasChanges = () => {
-		return (
-			formState.body_weight !== originalFormState.body_weight ||
-			formState.comment !== originalFormState.comment ||
-			formState.date_session !== originalFormState.date_session
-		);
-	};
-
-	const handleSave = async () => {
-		if (!session || !hasChanges()) return;
-		await saveFields(formState);
-	};
-
-	// The day changes, the time of day stays
-	const handleDayChange = (dayKey: string) => {
+	// Saved as soon as it is picked: the day changes, the time of day stays. Back to the saved day
+	// when the save fails.
+	const handleDayChange = async (dayKey: string) => {
+		if (!session) return;
 		const picked = dateOfDayKey(dayKey);
-		setFormState((prev) => ({
-			...prev,
-			date_session: setDate(new Date(prev.date_session), {
+		const savedDate = originalFormState.date_session || session.date_session;
+		const dateSession = setDate(
+			new Date(formState.date_session || session.date_session),
+			{
 				year: picked.getFullYear(),
 				month: picked.getMonth(),
 				date: picked.getDate(),
-			}).toISOString(),
-		}));
+			},
+		).toISOString();
+		if (dateSession === savedDate) return;
+		setFormState((prev) => ({ ...prev, date_session: dateSession }));
+		const saved = await saveFields({ date_session: dateSession });
+		if (!saved) {
+			setFormState((prev) => ({ ...prev, date_session: savedDate }));
+		}
 	};
 
 	// Saved when the field is left; a value that is not a weight goes back to the saved one
@@ -215,13 +232,13 @@ export default function SessionDetail() {
 			}));
 			return;
 		}
-		await saveFields(formState);
+		await saveFields({ body_weight: formState.body_weight });
 	};
 
 	// Saved when the field is left
 	const handleCommentDone = async () => {
 		if (formState.comment === originalFormState.comment) return;
-		await saveFields(formState);
+		await saveFields({ comment: formState.comment });
 	};
 
 	const handleCompleteSession = async () => {
@@ -449,31 +466,6 @@ export default function SessionDetail() {
 					</>
 				)}
 			</ScrollView>
-
-			{/* Floating save button: what is not saved yet (the day, a field still being edited) */}
-			{hasChanges() && (
-				<View className="absolute bottom-10 right-10">
-					<Pressable
-						onPress={handleSave}
-						disabled={isSaving}
-						accessibilityRole="button"
-						accessibilityLabel="Enregistrer la séance"
-						className={cn(
-							"h-14 w-14 items-center justify-center rounded-full shadow-lg",
-							isSaving ? "bg-foreground/50" : "bg-foreground",
-						)}
-					>
-						{isSaving ? (
-							<ActivityIndicator
-								size="small"
-								color={themeColors.primaryForeground}
-							/>
-						) : (
-							<SaveIcon size={24} color={themeColors.primaryForeground} />
-						)}
-					</Pressable>
-				</View>
-			)}
 
 			<SessionDaySheet
 				isOpen={isDaySheetOpen}

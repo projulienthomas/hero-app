@@ -325,7 +325,7 @@ export default function MovementDetail() {
 						onChangeText={(increment) =>
 							setFormState((prev) => ({ ...prev, increment }))
 						}
-						placeholder="2.5"
+						placeholder="2,5"
 						keyboardType="decimal-pad"
 						editable={!isReadOnly}
 					/>

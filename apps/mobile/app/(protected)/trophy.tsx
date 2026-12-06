@@ -42,6 +42,12 @@ export default function TrophyScreen() {
 					) : (
 						<ActivityIndicator className="py-8" />
 					))}
+				{trophiesQuery.data !== undefined && trophies.length === 0 && (
+					<Text className="py-8 text-center text-muted">
+						Aucun trophée pour l&apos;instant. Ils se débloquent sur tes
+						exercices clés.
+					</Text>
+				)}
 				{Object.keys(grouped).map((groupName) => {
 					const list = grouped[groupName];
 					const achievedCount = list.filter((t) => t.achieved).length;
@@ -87,7 +93,9 @@ export default function TrophyScreen() {
 												<Text className="text-xs text-muted">
 													Obtenu le{" "}
 													{trophy.awarded_at
-														? new Date(trophy.awarded_at).toLocaleDateString()
+														? new Date(trophy.awarded_at).toLocaleDateString(
+																"fr-FR",
+															)
 														: ""}
 												</Text>
 											) : (

@@ -1,6 +1,6 @@
 import { format } from "date-fns";
 import { fr } from "date-fns/locale/fr";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Button } from "heroui-native";
 import { ChevronRight, PencilIcon } from "lucide-react-native";
 import { ActivityIndicator, Pressable, SectionList, View } from "react-native";
@@ -103,7 +103,6 @@ export default function MovementSheet() {
 	}
 
 	const timed = movement.measure === "duration";
-	const title = <Stack.Screen options={{ headerTitle: movement.name }} />;
 	const muscles = movement.primary_muscles.map(muscleLabel).join(", ");
 	const secondary = movement.secondary_muscles.map(muscleLabel).join(", ");
 	const sections = byMonth(historyQuery.data ?? []);
@@ -141,7 +140,7 @@ export default function MovementSheet() {
 			)}
 
 			{/* Once the settings are known: the card starts from them */}
-				{isLibraryMovement(movement) && row && settingsQuery.isSuccess && (
+			{isLibraryMovement(movement) && row && settingsQuery.isSuccess && (
 				<MovementSettingsCard
 					key={`settings-${movement.id}`}
 					movement={row}
@@ -188,50 +187,47 @@ export default function MovementSheet() {
 	);
 
 	return (
-		<>
-			{title}
-			<SectionList
-				className="flex-1 bg-background"
-				contentContainerClassName="p-4 pb-16"
-				sections={sections}
-				keyExtractor={(item) => item.id}
-				ListHeaderComponent={header}
-				stickySectionHeadersEnabled={false}
-				renderSectionHeader={({ section }) => (
-					<Text className="text-sm font-medium text-muted mt-4 mb-1 capitalize">
-						{section.title}
-					</Text>
-				)}
-				renderItem={({ item }) => (
-					<Pressable
-						disabled={!item.sessions}
-						onPress={() =>
-							item.sessions && router.push(`/session/${item.sessions.id}`)
-						}
-						accessibilityRole={item.sessions ? "button" : "text"}
-						accessibilityLabel={`${format(
-							new Date(item.sessions?.date_session ?? item.created_at),
-							"EEEE d MMMM",
-							{ locale: fr },
-						)}, ${setsSummary(item, timed)}`}
-						className="flex-row items-center gap-3 border-b border-border py-3"
-					>
-						<View className="flex-1">
-							<Text className="text-sm text-muted">
-								{format(
-									new Date(item.sessions?.date_session ?? item.created_at),
-									"EEEE d",
-									{ locale: fr },
-								)}
-							</Text>
-							<Text className="text-base">{setsSummary(item, timed)}</Text>
-						</View>
-						{item.sessions && (
-							<ChevronRight size={18} color={themeColors.mutedForeground} />
-						)}
-					</Pressable>
-				)}
-			/>
-		</>
+		<SectionList
+			className="flex-1 bg-background"
+			contentContainerClassName="p-4 pb-16"
+			sections={sections}
+			keyExtractor={(item) => item.id}
+			ListHeaderComponent={header}
+			stickySectionHeadersEnabled={false}
+			renderSectionHeader={({ section }) => (
+				<Text className="text-sm font-medium text-muted mt-4 mb-1 capitalize">
+					{section.title}
+				</Text>
+			)}
+			renderItem={({ item }) => (
+				<Pressable
+					disabled={!item.sessions}
+					onPress={() =>
+						item.sessions && router.push(`/session/${item.sessions.id}`)
+					}
+					accessibilityRole={item.sessions ? "button" : "text"}
+					accessibilityLabel={`${format(
+						new Date(item.sessions?.date_session ?? item.created_at),
+						"EEEE d MMMM",
+						{ locale: fr },
+					)}, ${setsSummary(item, timed)}`}
+					className="flex-row items-center gap-3 border-b border-border py-3"
+				>
+					<View className="flex-1">
+						<Text className="text-sm text-muted">
+							{format(
+								new Date(item.sessions?.date_session ?? item.created_at),
+								"EEEE d",
+								{ locale: fr },
+							)}
+						</Text>
+						<Text className="text-base">{setsSummary(item, timed)}</Text>
+					</View>
+					{item.sessions && (
+						<ChevronRight size={18} color={themeColors.mutedForeground} />
+					)}
+				</Pressable>
+			)}
+		/>
 	);
 }

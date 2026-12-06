@@ -10,6 +10,14 @@ export type SlotFormField =
 	| "finisher"
 	| "finisher-movement";
 
+/** The text inputs of one set; `set:<index>:<input>` names the input a set's problem points at */
+export type SetInput = "repMin" | "repMax" | "rest" | "load";
+
+/** A problem of the form; a set's problem also names the input to focus */
+export type SlotFormIssue = FieldIssue<SlotFormField> & {
+	input?: `set:${number}:${SetInput}`;
+};
+
 /** What the checks read of the form: the texts as typed */
 export type SlotFormInput = {
 	restSeconds: string;
@@ -48,22 +56,30 @@ const isWholeOrEmpty = (n: number | null) =>
 	n === null || (Number.isInteger(n) && n >= 0);
 
 /** Every problem of the form, in the order of the screen; empty when it can be saved */
-export function slotFormIssues(
-	form: SlotFormInput,
-): FieldIssue<SlotFormField>[] {
-	const issues: FieldIssue<SlotFormField>[] = [];
+export function slotFormIssues(form: SlotFormInput): SlotFormIssue[] {
+	const issues: SlotFormIssue[] = [];
 	form.sets.forEach((set, index) => {
 		const parsed = parsedSet(set, index);
 		const field: SlotFormField = `set:${index}`;
-		if (
-			![parsed.repMin, parsed.repMax, parsed.restSeconds].every(isWholeOrEmpty)
-		) {
+		const notWhole = (
+			[
+				["repMin", parsed.repMin],
+				["repMax", parsed.repMax],
+				["rest", parsed.restSeconds],
+			] as const
+		).find(([, n]) => !isWholeOrEmpty(n));
+		if (notWhole) {
 			issues.push({
 				field,
+				input: `set:${index}:${notWhole[0]}`,
 				message: "Les reps et le repos sont des nombres entiers positifs.",
 			});
 		} else if (parsed.loadValue !== null && Number.isNaN(parsed.loadValue)) {
-			issues.push({ field, message: "La charge doit être un nombre." });
+			issues.push({
+				field,
+				input: `set:${index}:load`,
+				message: "La charge doit être un nombre.",
+			});
 		} else if (
 			parsed.repMin !== null &&
 			parsed.repMax !== null &&
@@ -71,6 +87,7 @@ export function slotFormIssues(
 		) {
 			issues.push({
 				field,
+				input: `set:${index}:repMax`,
 				message: "Le maximum ne peut pas être sous le minimum.",
 			});
 		}

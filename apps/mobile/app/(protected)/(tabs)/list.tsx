@@ -68,7 +68,7 @@ export default function List() {
 						>
 							<View
 								className={`h-3 w-3 rounded-full mr-3 ${
-									item.is_done ? "bg-green-500" : "bg-orange-500"
+									item.is_done ? "bg-success" : "bg-warning"
 								}`}
 							/>
 							<Text className="mr-3 text-foreground">

@@ -242,7 +242,8 @@ export default function SlotSettings() {
 		const found = slotFormIssues(form);
 		if (found.length > 0) {
 			setSubmitted(true);
-			scroll.reveal(found[0].field);
+			// A set's problem focuses the input it is about
+			scroll.reveal(found[0].input ?? found[0].field);
 			return;
 		}
 		const restSeconds = parseOptional(form.restSeconds);
@@ -332,7 +333,13 @@ export default function SlotSettings() {
 					return (
 						<View
 							key={index}
-							ref={scroll.field(`set:${index}`)}
+							ref={scroll.field(
+								`set:${index}`,
+								`set:${index}:repMin`,
+								`set:${index}:repMax`,
+								`set:${index}:rest`,
+								`set:${index}:load`,
+							)}
 							className="rounded-xl border border-border bg-surface p-3 gap-3"
 						>
 							<View className="flex-row items-center justify-between">
@@ -355,6 +362,7 @@ export default function SlotSettings() {
 									</Text>
 									<Input
 										variant="secondary"
+										ref={scroll.input(`set:${index}:repMin`)}
 										value={set.repMin}
 										onChangeText={(repMin) => updateSet(index, { repMin })}
 										keyboardType="number-pad"
@@ -367,6 +375,7 @@ export default function SlotSettings() {
 									</Text>
 									<Input
 										variant="secondary"
+										ref={scroll.input(`set:${index}:repMax`)}
 										value={set.repMax}
 										onChangeText={(repMax) => updateSet(index, { repMax })}
 										keyboardType="number-pad"
@@ -377,6 +386,7 @@ export default function SlotSettings() {
 									<Text className="text-xs text-muted mb-1">Repos (s)</Text>
 									<Input
 										variant="secondary"
+										ref={scroll.input(`set:${index}:rest`)}
 										value={set.restSeconds}
 										onChangeText={(restSeconds) =>
 											updateSet(index, { restSeconds })
@@ -412,13 +422,14 @@ export default function SlotSettings() {
 											<View className="w-28">
 												<Input
 													variant="secondary"
+													ref={scroll.input(`set:${index}:load`)}
 													value={set.loadValue}
 													onChangeText={(loadValue) =>
 														updateSet(index, { loadValue })
 													}
 													keyboardType="numbers-and-punctuation"
 													placeholder={
-														set.loadRule === "percent" ? "-10" : "2.5"
+														set.loadRule === "percent" ? "-10" : "2,5"
 													}
 												/>
 											</View>
