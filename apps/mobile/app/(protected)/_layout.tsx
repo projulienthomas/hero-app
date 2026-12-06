@@ -2,10 +2,22 @@ import { Stack } from "expo-router";
 
 import { ReminderSync } from "@/components/reminder-sync";
 import { ResumeGuidedSession } from "@/components/resume-guided-session";
+import { TimerPill } from "@/components/timer-pill";
 
 export const unstable_settings = {
 	anchor: "(tabs)",
 };
+
+// One presentation rule: consulting is a push; creating or editing is a modal with « Annuler » and
+// « Enregistrer » in its header and the unsaved changes guard (components/form-header.tsx,
+// form-guard.ts); choosing is a sheet; destroying is an alert. The program stays a push: it is a
+// workshop of days and exercises that opens its own modals.
+const EDIT_MODAL = { presentation: "modal" } as const;
+
+// `exercise/[id]?edit=1`: the edit form of a logged exercise
+function isEditParam(params: object | undefined) {
+	return (params as { edit?: string } | undefined)?.edit === "1";
+}
 
 // Only mounted signed in: the root layout guards this group (Stack.Protected)
 export default function ProtectedLayout() {
@@ -14,8 +26,9 @@ export default function ProtectedLayout() {
 			<ResumeGuidedSession />
 			<ReminderSync />
 			{/* Every screen pushed here has a header with a back arrow only: a back title would be
-			    wrong when the same screen is reached from several places. The header is opaque: on
-			    iOS 26 a transparent one lets a scroll view lose its top inset after the keyboard. */}
+			    wrong when the same screen is reached from several places. A modal has no back arrow:
+			    its form puts « Annuler » on the left. The header is opaque: on iOS 26 a transparent
+			    one lets a scroll view lose its top inset after the keyboard. */}
 			<Stack
 				screenOptions={{
 					headerShown: true,
@@ -31,23 +44,36 @@ export default function ProtectedLayout() {
 					options={{ headerShown: false, title: "Retour" }}
 				/>
 				<Stack.Screen name="session/[id]" options={{ headerTitle: "Séance" }} />
+				{/* A logged exercise is consulted (push); « Modifier » opens the same screen again with
+				    `edit=1`, as a modal */}
 				<Stack.Screen
 					name="exercise/[id]"
-					options={{ headerTitle: "Exercice" }}
+					options={({ route }) => ({
+						headerTitle: "Exercice",
+						presentation: isEditParam(route.params) ? "modal" : "card",
+					})}
 				/>
 				<Stack.Screen
 					name="exercise-type/[id]"
-					options={{ headerTitle: "Exercice" }}
+					options={{ ...EDIT_MODAL, headerTitle: "Exercice" }}
 				/>
+				{/* Logged in the middle of a session: a swipe down never closes it, only « Annuler » */}
 				<Stack.Screen
 					name="do-exercise"
-					options={{ headerTitle: "Nouvel exercice" }}
+					options={{
+						...EDIT_MODAL,
+						gestureEnabled: false,
+						headerTitle: "Nouvel exercice",
+					}}
 				/>
 				<Stack.Screen
 					name="movement/[id]"
 					options={{ headerTitle: "Exercice" }}
 				/>
-				<Stack.Screen name="slot/[id]" options={{ headerTitle: "Réglages" }} />
+				<Stack.Screen
+					name="slot/[id]"
+					options={{ ...EDIT_MODAL, headerTitle: "Réglages" }}
+				/>
 				<Stack.Screen
 					name="guided-session"
 					options={{ headerTitle: "Séance guidée" }}
@@ -60,7 +86,7 @@ export default function ProtectedLayout() {
 				<Stack.Screen name="program" options={{ headerTitle: "Programme" }} />
 				<Stack.Screen
 					name="informations"
-					options={{ headerTitle: "Modifier mon profil" }}
+					options={{ ...EDIT_MODAL, headerTitle: "Modifier mon profil" }}
 				/>
 				<Stack.Screen name="timer" options={{ headerTitle: "Minuteur" }} />
 				<Stack.Screen
@@ -69,7 +95,7 @@ export default function ProtectedLayout() {
 				/>
 				<Stack.Screen
 					name="indicator/[id]"
-					options={{ headerTitle: "Indicateur" }}
+					options={{ ...EDIT_MODAL, headerTitle: "Indicateur" }}
 				/>
 				<Stack.Screen name="days" options={{ headerTitle: "Jour par jour" }} />
 				<Stack.Screen name="pathways" options={{ headerTitle: "Parcours" }} />
@@ -80,11 +106,11 @@ export default function ProtectedLayout() {
 				<Stack.Screen name="stage/[id]" options={{ headerTitle: "Étape" }} />
 				<Stack.Screen
 					name="pathway-edit/[id]"
-					options={{ headerTitle: "Parcours" }}
+					options={{ ...EDIT_MODAL, headerTitle: "Parcours" }}
 				/>
 				<Stack.Screen
 					name="stage-edit/[id]"
-					options={{ headerTitle: "Étape" }}
+					options={{ ...EDIT_MODAL, headerTitle: "Étape" }}
 				/>
 				<Stack.Screen
 					name="journal-charts"
@@ -115,6 +141,7 @@ export default function ProtectedLayout() {
 				/>
 				<Stack.Screen name="trophy" options={{ headerTitle: "Trophées" }} />
 			</Stack>
+			<TimerPill />
 		</>
 	);
 }

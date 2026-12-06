@@ -8,7 +8,7 @@ import { ActivityIndicator, Alert, View } from "react-native";
 import { Chip } from "@/components/chip";
 import { FormError } from "@/components/form-error";
 import { useUnsavedChangesGuard } from "@/components/form-guard";
-import { FormHeader } from "@/components/form-header";
+import { CloseHeader, FormHeader } from "@/components/form-header";
 import { FormScreen, useFormScroll } from "@/components/form-screen";
 import { Image } from "@/components/image";
 import { Text } from "@/components/ui/text";
@@ -183,6 +183,7 @@ export default function MovementDetail() {
 	if (isLoading) {
 		return (
 			<View className="flex-1 bg-background items-center justify-center">
+				<CloseHeader onClose={() => router.back()} />
 				<ActivityIndicator size="large" color={themeColors.mutedForeground} />
 			</View>
 		);
@@ -191,6 +192,7 @@ export default function MovementDetail() {
 	if (!isCreating && !movement) {
 		return (
 			<View className="flex-1 bg-background items-center justify-center">
+				<CloseHeader onClose={() => router.back()} />
 				<Text>Exercice introuvable</Text>
 			</View>
 		);
@@ -198,13 +200,15 @@ export default function MovementDetail() {
 
 	return (
 		<FormScreen scroll={scroll} contentContainerClassName="gap-4">
-			{isReadOnly ? null : (
+			{isReadOnly ? (
+				<CloseHeader onClose={() => router.back()} />
+			) : (
 				<FormHeader
 					title={isCreating ? "Nouvel exercice" : undefined}
 					canSave={isCreating || isDirty}
 					isSaving={isSaving}
 					onSave={handleSave}
-					onCancel={isCreating ? () => router.back() : undefined}
+					onCancel={() => router.back()}
 				/>
 			)}
 			{isCreating && (

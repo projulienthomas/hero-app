@@ -5,11 +5,10 @@ import {
 	ChevronUp,
 	Minus,
 	PlusCircle,
-	SaveIcon,
 	SlidersHorizontal,
 	XIcon,
 } from "lucide-react-native";
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
 	ActivityIndicator,
 	Alert,
@@ -21,10 +20,12 @@ import {
 
 import { errorMessage } from "@/lib/errors";
 import { DayCadenceCard } from "@/components/day-cadence-card";
+import { useUnsavedChangesGuard } from "@/components/form-guard";
+import { FormHeader } from "@/components/form-header";
 import { MovementPicker } from "@/components/movement-picker";
-import { SafeAreaView } from "@/components/safe-area-view";
+import { Screen } from "@/components/screen";
 import { Sheet } from "@/components/sheet";
-import { Button, Input } from "heroui-native";
+import { Button, Input, useToast } from "heroui-native";
 import { Text } from "@/components/ui/text";
 import { activeProgramFirst, currentPrograms } from "@/lib/program/rotation";
 import { useMovements } from "@/lib/queries/movements";
@@ -67,8 +68,11 @@ interface ExerciseProgram {
 	order: number;
 }
 
+// The programs and their days, edited in place (a push, not a modal): the exercises of the day shown are
+// a draft saved with « Enregistrer » in the header; leaving or showing another day asks first.
 export default function ProgramPage() {
 	const themeColors = useThemeColors();
+	const { toast } = useToast();
 
 	// The user's programs, the active one first, archived ones last. The one shown here is edited without
 	// becoming active.
@@ -159,6 +163,20 @@ export default function ProgramPage() {
 			}),
 		);
 	}
+
+	// The day's exercises differ from what is saved. The slot screen saves on its own and reloads the
+	// day: unsaved changes here would be lost.
+	const isDirty =
+		!!day &&
+		(exercises.length !== day.slots.length ||
+			exercises.some(
+				(e, i) =>
+					e.slotId !== day.slots[i]?.id ||
+					e.alternatives.map((a) => a.id).join() !==
+						day.slots[i]?.alternatives.map((a) => a.movement.id).join(),
+			));
+	// Back, the back swipe and Android's back ask before the draft is lost
+	useUnsavedChangesGuard(isDirty);
 
 	const showError = (fallback: string) => (error: unknown) =>
 		Alert.alert("Erreur", errorMessage(error, fallback));
@@ -400,6 +418,22 @@ export default function ProgramPage() {
 		return true;
 	};
 
+	// Showing another day or program starts a new draft: the unsaved one is abandoned only once confirmed
+	const confirmDiscard = (then: () => void) => {
+		if (!isDirty) {
+			then();
+			return;
+		}
+		Alert.alert(
+			"Abandonner les modifications ?",
+			"Les exercices du jour ne sont pas enregistrés.",
+			[
+				{ text: "Continuer", style: "cancel" },
+				{ text: "Abandonner", style: "destructive", onPress: then },
+			],
+		);
+	};
+
 	// Tapping the selected day opens its menu
 	const dayMenuActions = (target: ProgramDay): MenuAction[] => {
 		const index = days.findIndex((d) => d.id === target.id);
@@ -449,17 +483,6 @@ export default function ProgramPage() {
 			confirmDeleteDay(target);
 		}
 	};
-
-	// The slot screen saves on its own and reloads the day: unsaved changes here would be lost
-	const isDirty =
-		!!day &&
-		(exercises.length !== day.slots.length ||
-			exercises.some(
-				(e, i) =>
-					e.slotId !== day.slots[i]?.id ||
-					e.alternatives.map((a) => a.id).join() !==
-						day.slots[i]?.alternatives.map((a) => a.movement.id).join(),
-			));
 
 	const openSlotSettings = (slotId: string) => {
 		if (isDirty) {
@@ -562,7 +585,9 @@ export default function ProgramPage() {
 				})),
 			},
 			{
-				onSuccess: () => router.back(),
+				// The screen stays: the draft starts again from the saved day once it reloads
+				onSuccess: () =>
+					toast.show({ variant: "success", label: "Jour enregistré" }),
 				onError: (error) =>
 					Alert.alert(
 						"Erreur",
@@ -582,462 +607,429 @@ export default function ProgramPage() {
 	}, [shownArchived, programId]);
 
 	return (
-		<>
-			<SafeAreaView className="flex-1 bg-background" edges={["bottom"]}>
-				<ScrollView
-					className="flex-1 px-4 pt-4"
-					keyboardShouldPersistTaps="handled"
-				>
-					{/* Program days */}
-					<View className="mb-4">
-						{/* Programs: the one shown is edited; the active one is suggested first for a session */}
-						<Text className="text-sm text-muted mb-3">Programmes</Text>
-						<ScrollView
-							ref={programChipsRef}
-							horizontal
-							showsHorizontalScrollIndicator={false}
-							className="mb-4"
-						>
-							<View className="flex-row gap-2">
-								{programs.map((p) => {
-									const shown = p.id === programId;
-									const chip = (
-										<>
+		<View className="flex-1 bg-background">
+			<FormHeader canSave={isDirty} isSaving={isSaving} onSave={saveProgram} />
+			<Screen keyboard>
+				{/* Program days */}
+				<View className="mb-4">
+					{/* Programs: the one shown is edited; the active one is suggested first for a session */}
+					<Text className="text-sm text-muted mb-3">Programmes</Text>
+					<ScrollView
+						ref={programChipsRef}
+						horizontal
+						showsHorizontalScrollIndicator={false}
+						className="mb-4"
+					>
+						<View className="flex-row gap-2">
+							{programs.map((p) => {
+								const shown = p.id === programId;
+								const chip = (
+									<>
+										<Text
+											className={
+												shown
+													? "text-background font-medium"
+													: "text-foreground"
+											}
+										>
+											{p.name}
+										</Text>
+										{programs.length > 1 && p.id === activeProgramId && (
 											<Text
 												className={
 													shown
-														? "text-background font-medium"
-														: "text-foreground"
+														? "text-xs text-background"
+														: "text-xs text-muted"
 												}
 											>
-												{p.name}
+												· actif
 											</Text>
-											{programs.length > 1 && p.id === activeProgramId && (
-												<Text
-													className={
-														shown
-															? "text-xs text-background"
-															: "text-xs text-muted"
-													}
-												>
-													· actif
-												</Text>
-											)}
-											{p.archived_at && (
-												<Text
-													className={
-														shown
-															? "text-xs text-background"
-															: "text-xs text-muted"
-													}
-												>
-													· archivé
-												</Text>
-											)}
-											{shown && (
-												<ChevronDown size={14} color={themeColors.background} />
-											)}
-										</>
-									);
-									// The program shown opens its menu (native, anchored on the chip)
-									if (shown) {
-										return (
-											<MenuView
-												key={p.id}
-												title={p.name}
-												actions={programMenuActions(p)}
-												onPressAction={(event) =>
-													onProgramMenuAction(p, event.nativeEvent.event)
+										)}
+										{p.archived_at && (
+											<Text
+												className={
+													shown
+														? "text-xs text-background"
+														: "text-xs text-muted"
 												}
 											>
-												<View
-													accessible
-													accessibilityRole="button"
-													accessibilityState={{ selected: true }}
-													accessibilityHint="Renommer, rendre actif, archiver ou supprimer ce programme"
-													className="flex-row items-center gap-1 px-4 py-2 rounded-lg border bg-foreground border-foreground"
-												>
-													{chip}
-												</View>
-											</MenuView>
-										);
-									}
+												· archivé
+											</Text>
+										)}
+										{shown && (
+											<ChevronDown size={14} color={themeColors.background} />
+										)}
+									</>
+								);
+								// The program shown opens its menu (native, anchored on the chip)
+								if (shown) {
 									return (
-										<TouchableOpacity
-											key={p.id}
-											onPress={() => {
-												if (blockedByDraft()) return;
-												selectProgram(p.id);
-											}}
-											accessibilityState={{ selected: false }}
-											className="flex-row items-center gap-1 px-4 py-2 rounded-lg border border-border bg-default/30"
-										>
-											{chip}
-										</TouchableOpacity>
-									);
-								})}
-								<TouchableOpacity
-									onPress={() => {
-										if (blockedByDraft()) return;
-										setDayName(null);
-										setProgramName({ id: null, value: "" });
-									}}
-									className="px-4 py-2 rounded-lg border border-dashed border-border"
-								>
-									<Text className="text-muted">+ Programme</Text>
-								</TouchableOpacity>
-							</View>
-						</ScrollView>
-						{programName && (
-							<View className="mb-4 flex-row items-center gap-2">
-								<Input
-									className="flex-1"
-									value={programName.value}
-									onChangeText={(value) =>
-										setProgramName({ ...programName, value })
-									}
-									placeholder="Nom du programme"
-									autoFocus
-									selectTextOnFocus
-									clearButtonMode="while-editing"
-									returnKeyType="done"
-									onSubmitEditing={submitProgramName}
-								/>
-								<Button size="sm" onPress={submitProgramName}>
-									<Button.Label>
-										{programName.id ? "Renommer" : "Créer"}
-									</Button.Label>
-								</Button>
-								<TouchableOpacity
-									onPress={() => setProgramName(null)}
-									accessibilityRole="button"
-									accessibilityLabel="Annuler"
-									hitSlop={8}
-								>
-									<XIcon size={18} color={themeColors.mutedForeground} />
-								</TouchableOpacity>
-							</View>
-						)}
-						<Text className="text-sm text-muted mb-3">
-							Jours d&apos;entraînement
-						</Text>
-						<ScrollView
-							horizontal
-							showsHorizontalScrollIndicator={false}
-							className="mb-4"
-						>
-							<View className="flex-row gap-2">
-								{days.map((d) =>
-									// The selected day opens its menu (native, anchored on the chip)
-									day?.id === d.id ? (
 										<MenuView
-											key={d.id}
-											title={d.name}
-											actions={dayMenuActions(d)}
+											key={p.id}
+											title={p.name}
+											actions={programMenuActions(p)}
 											onPressAction={(event) =>
-												onDayMenuAction(d, event.nativeEvent.event)
+												onProgramMenuAction(p, event.nativeEvent.event)
 											}
 										>
 											<View
 												accessible
 												accessibilityRole="button"
 												accessibilityState={{ selected: true }}
-												accessibilityHint="Renommer, déplacer ou supprimer ce jour"
+												accessibilityHint="Renommer, rendre actif, archiver ou supprimer ce programme"
 												className="flex-row items-center gap-1 px-4 py-2 rounded-lg border bg-foreground border-foreground"
 											>
-												<Text className="text-background font-medium">
-													{d.name}
-												</Text>
-												<ChevronDown size={14} color={themeColors.background} />
+												{chip}
 											</View>
 										</MenuView>
-									) : (
-										<TouchableOpacity
-											key={d.id}
-											onPress={() => setSelectedDayId(d.id)}
-											className="flex-row items-center gap-1 px-4 py-2 rounded-lg border border-border bg-default/30"
-										>
-											<Text className="text-foreground">{d.name}</Text>
-										</TouchableOpacity>
-									),
-								)}
-								<TouchableOpacity
-									onPress={() => {
-										if (blockedByDraft()) return;
-										setProgramName(null);
-										setDayName({ id: null, value: `Jour ${days.length + 1}` });
-									}}
-									className="px-4 py-2 rounded-lg border border-dashed border-border"
-								>
-									<Text className="text-muted">+ Jour</Text>
-								</TouchableOpacity>
-							</View>
-						</ScrollView>
-						{dayName && (
-							<View className="mb-4 flex-row items-center gap-2">
-								<Input
-									className="flex-1"
-									value={dayName.value}
-									onChangeText={(value) => setDayName({ ...dayName, value })}
-									placeholder="Nom du jour"
-									autoFocus
-									selectTextOnFocus
-									clearButtonMode="while-editing"
-									returnKeyType="done"
-									onSubmitEditing={submitDayName}
-								/>
-								<Button size="sm" onPress={submitDayName}>
-									<Button.Label>
-										{dayName.id ? "Renommer" : "Ajouter"}
-									</Button.Label>
-								</Button>
-								<TouchableOpacity
-									onPress={() => setDayName(null)}
-									accessibilityRole="button"
-									accessibilityLabel="Annuler"
-									hitSlop={8}
-								>
-									<XIcon size={18} color={themeColors.mutedForeground} />
-								</TouchableOpacity>
-							</View>
-						)}
-					</View>
-
-					{/* How often the day is meant to be done: a reload of the day would reset unsaved exercises */}
-					{day && (
-						<DayCadenceCard
-							key={`${day.id}:${day.cadence}:${day.cadence_count}:${day.min_gap_hours}`}
-							day={day}
-							canChange={() => !blockedByDraft()}
-						/>
-					)}
-
-					{/* Add Exercise Button */}
-					<Button onPress={openAddExercise} className="mb-4">
-						<PlusCircle size={18} color={themeColors.accentForeground} />
-						<Button.Label>Ajouter un exercice</Button.Label>
-					</Button>
-
-					{/* Exercises List */}
-					{isLoading ? (
-						<View className="flex-1 items-center justify-center py-8">
-							<ActivityIndicator size="large" />
-							<Text className="text-muted mt-2">Chargement du programme…</Text>
+									);
+								}
+								return (
+									<TouchableOpacity
+										key={p.id}
+										onPress={() => confirmDiscard(() => selectProgram(p.id))}
+										accessibilityState={{ selected: false }}
+										className="flex-row items-center gap-1 px-4 py-2 rounded-lg border border-border bg-default/30"
+									>
+										{chip}
+									</TouchableOpacity>
+								);
+							})}
+							<TouchableOpacity
+								onPress={() => {
+									if (blockedByDraft()) return;
+									setDayName(null);
+									setProgramName({ id: null, value: "" });
+								}}
+								className="px-4 py-2 rounded-lg border border-dashed border-border"
+							>
+								<Text className="text-muted">+ Programme</Text>
+							</TouchableOpacity>
 						</View>
-					) : exercises.length === 0 ? (
-						<View className="bg-default/30 rounded-lg p-6 items-center">
-							<Text className="text-muted text-center">
-								Aucun exercice ce jour-là. Ajoute le premier !
-							</Text>
-						</View>
-					) : (
-						<View className="mb-20">
-							{exercises.map((exercise, index) => (
-								<View
-									key={index}
-									className="mb-3 rounded-xl border border-border bg-surface p-4"
-								>
-									<View className="flex-row items-center justify-between">
-										<View className="flex-1">
-											<Text className="text-lg font-semibold text-foreground">
-												{exercise.order}. {exercise.exerciseType.name}
-											</Text>
-											<Text className="text-sm text-muted">
-												{exercise.summary ?? "3 × 8-12 (par défaut)"}
-											</Text>
-										</View>
-										<View className="flex-row items-center gap-1">
-											{exercise.slotId && (
-												<TouchableOpacity
-													onPress={() => openSlotSettings(exercise.slotId!)}
-													accessibilityRole="button"
-													accessibilityLabel={`Régler ${exercise.exerciseType.name}`}
-													className="p-2 rounded-lg bg-default/50"
-												>
-													<SlidersHorizontal
-														size={16}
-														color={themeColors.foreground}
-													/>
-												</TouchableOpacity>
-											)}
-											<TouchableOpacity
-												onPress={() => openAddAlternative(index)}
-												className="p-2 rounded-lg bg-foreground/10"
-											>
-												<PlusCircle size={16} color={themeColors.brand} />
-											</TouchableOpacity>
-											<TouchableOpacity
-												disabled={index === 0}
-												onPress={() => moveExerciseUp(index)}
-												className={`p-2 rounded-lg ${
-													index === 0 ? "bg-default/30" : "bg-default/50"
-												}`}
-											>
-												<ChevronUp
-													size={16}
-													color={
-														index === 0
-															? themeColors.mutedForeground
-															: themeColors.foreground
-													}
-												/>
-											</TouchableOpacity>
-											<TouchableOpacity
-												disabled={index === exercises.length - 1}
-												onPress={() => moveExerciseDown(index)}
-												className={`p-2 rounded-lg ${
-													index === exercises.length - 1
-														? "bg-default/30"
-														: "bg-default/50"
-												}`}
-											>
-												<ChevronDown
-													size={16}
-													color={
-														index === exercises.length - 1
-															? themeColors.mutedForeground
-															: themeColors.foreground
-													}
-												/>
-											</TouchableOpacity>
-											<TouchableOpacity
-												onPress={() => removeExercise(index)}
-												className="p-2 rounded-lg bg-danger-soft"
-											>
-												<Minus size={16} color={themeColors.destructive} />
-											</TouchableOpacity>
-										</View>
-									</View>
-
-									{exercise.alternatives.length > 0 && (
-										<View className="mt-3 ml-4">
-											{exercise.alternatives.map((alt, altIndex) => (
-												<View
-													key={alt.id}
-													className="flex-row items-center justify-between border-l-2 border-border py-2 px-3 bg-default/20 rounded-r-lg"
-												>
-													<Text className="text-foreground flex-1">
-														{exercise.order}.{altIndex + 1}. {alt.name}
-													</Text>
-													<View className="flex-row items-center gap-1">
-														<TouchableOpacity
-															disabled={altIndex === 0}
-															onPress={() => moveAlternativeUp(index, altIndex)}
-															className={`p-1 rounded ${
-																altIndex === 0
-																	? "bg-default/30"
-																	: "bg-default/50"
-															}`}
-														>
-															<ChevronUp
-																size={14}
-																color={
-																	altIndex === 0
-																		? themeColors.mutedForeground
-																		: themeColors.foreground
-																}
-															/>
-														</TouchableOpacity>
-														<TouchableOpacity
-															disabled={
-																altIndex === exercise.alternatives.length - 1
-															}
-															onPress={() =>
-																moveAlternativeDown(index, altIndex)
-															}
-															className={`p-1 rounded ${
-																altIndex === exercise.alternatives.length - 1
-																	? "bg-default/30"
-																	: "bg-default/50"
-															}`}
-														>
-															<ChevronDown
-																size={14}
-																color={
-																	altIndex === exercise.alternatives.length - 1
-																		? themeColors.mutedForeground
-																		: themeColors.foreground
-																}
-															/>
-														</TouchableOpacity>
-														<TouchableOpacity
-															onPress={() => removeAlternative(index, altIndex)}
-															className="p-1 rounded bg-danger-soft"
-														>
-															<Minus
-																size={14}
-																color={themeColors.destructive}
-															/>
-														</TouchableOpacity>
-													</View>
-												</View>
-											))}
-										</View>
-									)}
-								</View>
-							))}
-						</View>
-					)}
-				</ScrollView>
-
-				{/* Save Button */}
-				<View className="absolute bottom-20 right-10">
-					<Button
-						onPress={saveProgram}
-						isDisabled={isSaving || !day}
-						isIconOnly
-						className="h-16 w-16 rounded-full"
-					>
-						{isSaving ? (
-							<ActivityIndicator
-								size="small"
-								color={themeColors.accentForeground}
+					</ScrollView>
+					{programName && (
+						<View className="mb-4 flex-row items-center gap-2">
+							<Input
+								className="flex-1"
+								value={programName.value}
+								onChangeText={(value) =>
+									setProgramName({ ...programName, value })
+								}
+								placeholder="Nom du programme"
+								autoFocus
+								selectTextOnFocus
+								clearButtonMode="while-editing"
+								returnKeyType="done"
+								onSubmitEditing={submitProgramName}
 							/>
-						) : (
-							<SaveIcon size={28} color={themeColors.accentForeground} />
-						)}
-					</Button>
+							<Button size="sm" onPress={submitProgramName}>
+								<Button.Label>
+									{programName.id ? "Renommer" : "Créer"}
+								</Button.Label>
+							</Button>
+							<TouchableOpacity
+								onPress={() => setProgramName(null)}
+								accessibilityRole="button"
+								accessibilityLabel="Annuler"
+								hitSlop={8}
+							>
+								<XIcon size={18} color={themeColors.mutedForeground} />
+							</TouchableOpacity>
+						</View>
+					)}
+					<Text className="text-sm text-muted mb-3">
+						Jours d&apos;entraînement
+					</Text>
+					<ScrollView
+						horizontal
+						showsHorizontalScrollIndicator={false}
+						className="mb-4"
+					>
+						<View className="flex-row gap-2">
+							{days.map((d) =>
+								// The selected day opens its menu (native, anchored on the chip)
+								day?.id === d.id ? (
+									<MenuView
+										key={d.id}
+										title={d.name}
+										actions={dayMenuActions(d)}
+										onPressAction={(event) =>
+											onDayMenuAction(d, event.nativeEvent.event)
+										}
+									>
+										<View
+											accessible
+											accessibilityRole="button"
+											accessibilityState={{ selected: true }}
+											accessibilityHint="Renommer, déplacer ou supprimer ce jour"
+											className="flex-row items-center gap-1 px-4 py-2 rounded-lg border bg-foreground border-foreground"
+										>
+											<Text className="text-background font-medium">
+												{d.name}
+											</Text>
+											<ChevronDown size={14} color={themeColors.background} />
+										</View>
+									</MenuView>
+								) : (
+									<TouchableOpacity
+										key={d.id}
+										onPress={() => confirmDiscard(() => setSelectedDayId(d.id))}
+										className="flex-row items-center gap-1 px-4 py-2 rounded-lg border border-border bg-default/30"
+									>
+										<Text className="text-foreground">{d.name}</Text>
+									</TouchableOpacity>
+								),
+							)}
+							<TouchableOpacity
+								onPress={() => {
+									if (blockedByDraft()) return;
+									setProgramName(null);
+									setDayName({ id: null, value: `Jour ${days.length + 1}` });
+								}}
+								className="px-4 py-2 rounded-lg border border-dashed border-border"
+							>
+								<Text className="text-muted">+ Jour</Text>
+							</TouchableOpacity>
+						</View>
+					</ScrollView>
+					{dayName && (
+						<View className="mb-4 flex-row items-center gap-2">
+							<Input
+								className="flex-1"
+								value={dayName.value}
+								onChangeText={(value) => setDayName({ ...dayName, value })}
+								placeholder="Nom du jour"
+								autoFocus
+								selectTextOnFocus
+								clearButtonMode="while-editing"
+								returnKeyType="done"
+								onSubmitEditing={submitDayName}
+							/>
+							<Button size="sm" onPress={submitDayName}>
+								<Button.Label>
+									{dayName.id ? "Renommer" : "Ajouter"}
+								</Button.Label>
+							</Button>
+							<TouchableOpacity
+								onPress={() => setDayName(null)}
+								accessibilityRole="button"
+								accessibilityLabel="Annuler"
+								hitSlop={8}
+							>
+								<XIcon size={18} color={themeColors.mutedForeground} />
+							</TouchableOpacity>
+						</View>
+					)}
 				</View>
 
-				{/* Exercise Picker BottomSheet */}
-				<Sheet
-					isOpen={isPickerOpen}
-					onClose={() => setIsPickerOpen(false)}
-					snapPoints={PICKER_SNAP_POINTS}
-					title={
-						targetExercise === null
-							? "Choisir un exercice"
-							: "Choisir une alternative"
-					}
+				{/* How often the day is meant to be done: a reload of the day would reset unsaved exercises */}
+				{day && (
+					<DayCadenceCard
+						key={`${day.id}:${day.cadence}:${day.cadence_count}:${day.min_gap_hours}`}
+						day={day}
+						canChange={() => !blockedByDraft()}
+					/>
+				)}
+
+				{/* Add Exercise Button */}
+				<Button onPress={openAddExercise} className="mb-4">
+					<PlusCircle size={18} color={themeColors.accentForeground} />
+					<Button.Label>Ajouter un exercice</Button.Label>
+				</Button>
+
+				{/* Exercises List */}
+				{isLoading ? (
+					<View className="flex-1 items-center justify-center py-8">
+						<ActivityIndicator size="large" />
+						<Text className="text-muted mt-2">Chargement du programme…</Text>
+					</View>
+				) : exercises.length === 0 ? (
+					<View className="bg-default/30 rounded-lg p-6 items-center">
+						<Text className="text-muted text-center">
+							Aucun exercice ce jour-là. Ajoute le premier !
+						</Text>
+					</View>
+				) : (
+					<View>
+						{exercises.map((exercise, index) => (
+							<View
+								key={index}
+								className="mb-3 rounded-xl border border-border bg-surface p-4"
+							>
+								<View className="flex-row items-center justify-between">
+									<View className="flex-1">
+										<Text className="text-lg font-semibold text-foreground">
+											{exercise.order}. {exercise.exerciseType.name}
+										</Text>
+										<Text className="text-sm text-muted">
+											{exercise.summary ?? "3 × 8-12 (par défaut)"}
+										</Text>
+									</View>
+									<View className="flex-row items-center gap-1">
+										{exercise.slotId && (
+											<TouchableOpacity
+												onPress={() => openSlotSettings(exercise.slotId!)}
+												accessibilityRole="button"
+												accessibilityLabel={`Régler ${exercise.exerciseType.name}`}
+												className="p-2 rounded-lg bg-default/50"
+											>
+												<SlidersHorizontal
+													size={16}
+													color={themeColors.foreground}
+												/>
+											</TouchableOpacity>
+										)}
+										<TouchableOpacity
+											onPress={() => openAddAlternative(index)}
+											className="p-2 rounded-lg bg-foreground/10"
+										>
+											<PlusCircle size={16} color={themeColors.brand} />
+										</TouchableOpacity>
+										<TouchableOpacity
+											disabled={index === 0}
+											onPress={() => moveExerciseUp(index)}
+											className={`p-2 rounded-lg ${
+												index === 0 ? "bg-default/30" : "bg-default/50"
+											}`}
+										>
+											<ChevronUp
+												size={16}
+												color={
+													index === 0
+														? themeColors.mutedForeground
+														: themeColors.foreground
+												}
+											/>
+										</TouchableOpacity>
+										<TouchableOpacity
+											disabled={index === exercises.length - 1}
+											onPress={() => moveExerciseDown(index)}
+											className={`p-2 rounded-lg ${
+												index === exercises.length - 1
+													? "bg-default/30"
+													: "bg-default/50"
+											}`}
+										>
+											<ChevronDown
+												size={16}
+												color={
+													index === exercises.length - 1
+														? themeColors.mutedForeground
+														: themeColors.foreground
+												}
+											/>
+										</TouchableOpacity>
+										<TouchableOpacity
+											onPress={() => removeExercise(index)}
+											className="p-2 rounded-lg bg-danger-soft"
+										>
+											<Minus size={16} color={themeColors.destructive} />
+										</TouchableOpacity>
+									</View>
+								</View>
+
+								{exercise.alternatives.length > 0 && (
+									<View className="mt-3 ml-4">
+										{exercise.alternatives.map((alt, altIndex) => (
+											<View
+												key={alt.id}
+												className="flex-row items-center justify-between border-l-2 border-border py-2 px-3 bg-default/20 rounded-r-lg"
+											>
+												<Text className="text-foreground flex-1">
+													{exercise.order}.{altIndex + 1}. {alt.name}
+												</Text>
+												<View className="flex-row items-center gap-1">
+													<TouchableOpacity
+														disabled={altIndex === 0}
+														onPress={() => moveAlternativeUp(index, altIndex)}
+														className={`p-1 rounded ${
+															altIndex === 0 ? "bg-default/30" : "bg-default/50"
+														}`}
+													>
+														<ChevronUp
+															size={14}
+															color={
+																altIndex === 0
+																	? themeColors.mutedForeground
+																	: themeColors.foreground
+															}
+														/>
+													</TouchableOpacity>
+													<TouchableOpacity
+														disabled={
+															altIndex === exercise.alternatives.length - 1
+														}
+														onPress={() => moveAlternativeDown(index, altIndex)}
+														className={`p-1 rounded ${
+															altIndex === exercise.alternatives.length - 1
+																? "bg-default/30"
+																: "bg-default/50"
+														}`}
+													>
+														<ChevronDown
+															size={14}
+															color={
+																altIndex === exercise.alternatives.length - 1
+																	? themeColors.mutedForeground
+																	: themeColors.foreground
+															}
+														/>
+													</TouchableOpacity>
+													<TouchableOpacity
+														onPress={() => removeAlternative(index, altIndex)}
+														className="p-1 rounded bg-danger-soft"
+													>
+														<Minus size={14} color={themeColors.destructive} />
+													</TouchableOpacity>
+												</View>
+											</View>
+										))}
+									</View>
+								)}
+							</View>
+						))}
+					</View>
+				)}
+			</Screen>
+
+			{/* Exercise Picker BottomSheet */}
+			<Sheet
+				isOpen={isPickerOpen}
+				onClose={() => setIsPickerOpen(false)}
+				snapPoints={PICKER_SNAP_POINTS}
+				title={
+					targetExercise === null
+						? "Choisir un exercice"
+						: "Choisir une alternative"
+				}
+			>
+				{isLoadingTypes ? (
+					<View className="items-center py-8">
+						<ActivityIndicator size="large" />
+						<Text className="text-muted mt-2">Chargement…</Text>
+					</View>
+				) : availableExercises.length === 0 ? (
+					<View className="bg-default/30 rounded-lg p-6 items-center">
+						<Text className="text-muted text-center">
+							Aucun exercice. Crée-en un dans « Mes exercices ».
+						</Text>
+					</View>
+				) : (
+					<MovementPicker
+						movements={availableExercises}
+						selectedId={null}
+						onPick={handleSelect}
+					/>
+				)}
+				<Button
+					onPress={() => setIsPickerOpen(false)}
+					variant="outline"
+					className="mt-4"
 				>
-					{isLoadingTypes ? (
-						<View className="items-center py-8">
-							<ActivityIndicator size="large" />
-							<Text className="text-muted mt-2">Chargement…</Text>
-						</View>
-					) : availableExercises.length === 0 ? (
-						<View className="bg-default/30 rounded-lg p-6 items-center">
-							<Text className="text-muted text-center">
-								Aucun exercice. Crée-en un dans « Mes exercices ».
-							</Text>
-						</View>
-					) : (
-						<MovementPicker
-							movements={availableExercises}
-							selectedId={null}
-							onPick={handleSelect}
-						/>
-					)}
-					<Button
-						onPress={() => setIsPickerOpen(false)}
-						variant="outline"
-						className="mt-4"
-					>
-						<XIcon size={16} color={themeColors.mutedForeground} />
-						<Button.Label>Fermer</Button.Label>
-					</Button>
-				</Sheet>
-			</SafeAreaView>
-		</>
+					<XIcon size={16} color={themeColors.mutedForeground} />
+					<Button.Label>Fermer</Button.Label>
+				</Button>
+			</Sheet>
+		</View>
 	);
 }

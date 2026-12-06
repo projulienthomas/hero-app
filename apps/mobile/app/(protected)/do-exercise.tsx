@@ -11,24 +11,22 @@ import {
 	StarIcon,
 	XIcon,
 } from "lucide-react-native";
-import React, { useRef, useState } from "react";
+import { useState } from "react";
 import {
 	ActivityIndicator,
 	Alert,
 	Keyboard,
-	KeyboardAvoidingView,
-	Platform,
 	Pressable,
-	ScrollView,
 	TouchableOpacity,
 	View,
-	type ScrollViewInstance,
 } from "react-native";
 
 import { errorMessage } from "@/lib/errors";
+import { useUnsavedChangesGuard } from "@/components/form-guard";
+import { FormHeader } from "@/components/form-header";
 import { TimerCompact } from "@/components/timer-compact";
 import { MovementPicker } from "@/components/movement-picker";
-import { SafeAreaView } from "@/components/safe-area-view";
+import { Screen } from "@/components/screen";
 import { Sheet } from "@/components/sheet";
 import { Text } from "@/components/ui/text";
 import { useLastPerformance, useSaveExercise } from "@/lib/queries/exercises";
@@ -47,7 +45,7 @@ import {
 } from "@/lib/queries/types";
 import { targetsFor } from "@/lib/progression/slot-targets";
 import { useThemeColors } from "@/lib/theme";
-import { useColorScheme } from "@/lib/useColorScheme";
+import { cn } from "@/lib/utils";
 
 // Fixed height: the picker can list more movements than fit on screen
 const PICKER_SNAP_POINTS = ["90%"];
@@ -62,18 +60,25 @@ function parseNumber(value: string) {
 }
 
 function CheckboxComponent(props: { isChecked: boolean; onPress: () => void }) {
+	const themeColors = useThemeColors();
 	return (
 		<TouchableOpacity
 			onPress={props.onPress}
-			className={`h-8 w-8 rounded border-2 border-dashed transition-all ${
-				props.isChecked
-					? "bg-teal-700 border-teal-700"
-					: "border-gray-400 bg-transparent"
-			}`}
+			accessibilityRole="checkbox"
+			accessibilityState={{ checked: props.isChecked }}
+			accessibilityLabel="Série faite"
+			className={cn(
+				"h-8 w-8 rounded border-2 border-dashed",
+				props.isChecked ? "border-accent bg-accent" : "border-muted",
+			)}
 		>
 			{props.isChecked && (
 				<View className="flex-1 items-center justify-center">
-					<CheckIcon size={20} color="white" strokeWidth={4} />
+					<CheckIcon
+						size={20}
+						color={themeColors.accentForeground}
+						strokeWidth={4}
+					/>
 				</View>
 			)}
 		</TouchableOpacity>
@@ -82,9 +87,10 @@ function CheckboxComponent(props: { isChecked: boolean; onPress: () => void }) {
 
 type SetDraft = { reps: string; weight: string; done: boolean };
 
+// Logs an exercise of a session, as a modal that a swipe never closes: « Annuler » (with the question
+// once something is typed) or « Enregistrer », which goes back to the session
 export default function DoExercise() {
 	const router = useRouter();
-	const { isDarkColorScheme } = useColorScheme();
 	const themeColors = useThemeColors();
 	const params = useLocalSearchParams<{
 		sessionId: string;
@@ -92,8 +98,6 @@ export default function DoExercise() {
 		slotId?: string;
 	}>();
 	const sessionId = params.sessionId;
-
-	const scrollViewRef = useRef<ScrollViewInstance>(null);
 
 	const sessionQuery = useSession(sessionId);
 	const programQuery = useProgram(
@@ -162,6 +166,15 @@ export default function DoExercise() {
 	const [sets, setSets] = useState<SetDraft[]>([]);
 	const [comment, setComment] = useState("");
 
+	// Something typed would be lost: the prefilled loads alone are not
+	const isDirty =
+		sets.some((set) => set.reps.trim() !== "" || set.done) ||
+		comment.trim() !== "";
+	const guard = useUnsavedChangesGuard(isDirty);
+	// Nothing to log until a set has its reps (or seconds)
+	const canSave =
+		movement !== null && sets.some((set) => set.reps.trim() !== "");
+
 	// Prefill once per movement, slot and last performance: target loads, reps left to the lifter
 	const prefillKey = movement
 		? `${movement.id}:${slot?.id ?? "-"}:${lastPerformance?.id ?? "-"}`
@@ -199,7 +212,7 @@ export default function DoExercise() {
 	};
 
 	const handleSubmit = () => {
-		if (!movement || !sessionId || isLoading) return;
+		if (!movement || !sessionId || isLoading || !canSave) return;
 
 		saveExercise.mutate(
 			{
@@ -225,10 +238,12 @@ export default function DoExercise() {
 				onSuccess: (result) => {
 					// Back to the session this screen was opened from, not a new copy of it
 					const goToSession = () =>
-						router.dismissTo({
-							pathname: "/(protected)/session/[id]",
-							params: { id: sessionId },
-						});
+						guard.leave(() =>
+							router.dismissTo({
+								pathname: "/(protected)/session/[id]",
+								params: { id: sessionId },
+							}),
+						);
 					if (result.new_trophies.length > 0) {
 						const names = result.new_trophies
 							.map((trophy) => `${trophy.trophy_type} (${trophy.description})`)
@@ -255,141 +270,149 @@ export default function DoExercise() {
 		!noLoad && targets.some((t) => t.reason === "calibration");
 
 	return (
-		<SafeAreaView className="flex-1 bg-background" edges={["bottom"]}>
-			<KeyboardAvoidingView
-				behavior={Platform.OS === "ios" ? "padding" : "height"}
-				className="flex-1"
-				keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
-			>
-				<ScrollView
-					ref={scrollViewRef}
-					className="flex-1 px-4 pt-4"
-					keyboardShouldPersistTaps="handled"
-					contentContainerStyle={{ paddingBottom: 100 }}
-					showsVerticalScrollIndicator={true}
-				>
-					{/* Movement selection */}
-					<View className="mb-4">
-						{isLoadingMovements ? (
-							<View className="bg-default/30 rounded-lg p-4">
-								<ActivityIndicator size="small" />
-							</View>
-						) : allMovements.length === 0 ? (
-							<View className="bg-default/30 rounded-lg p-4">
-								<Text className="text-muted text-center">
-									Crée d&apos;abord un exercice dans « Mes exercices ».
-								</Text>
-							</View>
-						) : (
-							<Pressable
-								onPress={() => setIsPickerOpen(true)}
-								className="flex-row items-center w-full bg-default rounded-md justify-between p-4"
-							>
-								<Text className="text-foreground">
-									{movement ? movement.name : "Choisir un exercice"}
-								</Text>
-								<AlignJustifyIcon
-									size={20}
-									color={themeColors.foreground}
-									strokeWidth={1.5}
-								/>
-							</Pressable>
-						)}
-					</View>
-
-					{/* Last performance date */}
-					{lastPerformance?.sessions?.date_session && (
-						<View className="flex-row items-center justify-end gap-1 px-2 py-1 mb-3">
-							<HistoryIcon size={14} color={themeColors.mutedForeground} />
-							<Text className="text-sm text-muted">
-								{format(
-									new Date(lastPerformance.sessions.date_session),
-									"dd/MM/yyyy",
-								)}
+		<View className="flex-1 bg-background">
+			<FormHeader
+				canSave={canSave}
+				isSaving={isLoading}
+				onSave={handleSubmit}
+				onCancel={() => router.back()}
+			/>
+			<Screen keyboard>
+				{/* Movement selection */}
+				<View className="mb-4">
+					{isLoadingMovements ? (
+						<View className="bg-default/30 rounded-lg p-4">
+							<ActivityIndicator size="small" />
+						</View>
+					) : allMovements.length === 0 ? (
+						<View className="bg-default/30 rounded-lg p-4">
+							<Text className="text-muted text-center">
+								Crée d’abord un exercice dans « Mes exercices ».
 							</Text>
 						</View>
-					)}
-
-					{/* Notes of the movement and the slot */}
-					{notes.length > 0 && (
-						<View className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-4 mb-5 flex-row items-start gap-2">
-							<InfoIcon
-								size={16}
-								color={isDarkColorScheme ? "#60a5fa" : "#1e40af"}
+					) : (
+						<Pressable
+							onPress={() => setIsPickerOpen(true)}
+							className="flex-row items-center w-full bg-default rounded-md justify-between p-4"
+						>
+							<Text className="text-foreground">
+								{movement ? movement.name : "Choisir un exercice"}
+							</Text>
+							<AlignJustifyIcon
+								size={20}
+								color={themeColors.foreground}
+								strokeWidth={1.5}
 							/>
-							<Text className="text-sm text-blue-700 dark:text-blue-200 flex-1">
-								{notes}
-							</Text>
-						</View>
+						</Pressable>
 					)}
+				</View>
 
-					{movement && (
-						<TimerCompact
-							durationSeconds={slot?.rest_seconds ?? DEFAULT_REST_SECONDS}
-						/>
-					)}
-
-					{movement && hasCalibration && (
-						<Text className="text-sm text-muted mb-3">
-							Première fois sur cet exercice : trouve ta charge en partant
-							léger.
-						</Text>
-					)}
-
-					{/* Sets form */}
-					{movement && (
-						<View>
-							{showPrefillButton && (
-								<View className="flex-row gap-2 mb-2">
-									<Button
-										variant="outline"
-										onPress={handlePrefillWeights}
-										className="flex-1"
-									>
-										<StarIcon size={16} color={themeColors.mutedForeground} />
-										<Button.Label>
-											Toutes les séries à {sets[0]?.weight} kg
-										</Button.Label>
-									</Button>
-									<Button
-										variant="outline"
-										isIconOnly
-										onPress={() => setShowPrefillButton(false)}
-									>
-										<XIcon size={16} color={themeColors.mutedForeground} />
-									</Button>
-								</View>
+				{/* Last performance date */}
+				{lastPerformance?.sessions?.date_session && (
+					<View className="flex-row items-center justify-end gap-1 px-2 py-1 mb-3">
+						<HistoryIcon size={14} color={themeColors.mutedForeground} />
+						<Text className="text-sm text-muted">
+							{format(
+								new Date(lastPerformance.sessions.date_session),
+								"dd/MM/yyyy",
 							)}
+						</Text>
+					</View>
+				)}
 
-							<View className="bg-slate-50 dark:bg-slate-900/40 rounded-2xl py-4 px-2 mb-5">
-								<View className="flex-row justify-between gap-1 px-2 mb-2">
-									<Text className="flex-1 max-w-[25%] text-sm text-muted text-center">
-										{movement?.measure === "duration" ? "Sec" : "Reps"}
+				{/* Notes of the movement and the slot */}
+				{notes.length > 0 && (
+					<View className="bg-accent-soft rounded-lg p-4 mb-5 flex-row items-start gap-2">
+						<InfoIcon size={16} color={themeColors.brand} />
+						<Text className="text-sm text-accent-soft-foreground flex-1">
+							{notes}
+						</Text>
+					</View>
+				)}
+
+				{movement && (
+					<TimerCompact
+						durationSeconds={slot?.rest_seconds ?? DEFAULT_REST_SECONDS}
+					/>
+				)}
+
+				{movement && hasCalibration && (
+					<Text className="text-sm text-muted mb-3">
+						Première fois sur cet exercice : trouve ta charge en partant léger.
+					</Text>
+				)}
+
+				{/* Sets form */}
+				{movement && (
+					<View>
+						{showPrefillButton && (
+							<View className="flex-row gap-2 mb-2">
+								<Button
+									variant="outline"
+									onPress={handlePrefillWeights}
+									className="flex-1"
+								>
+									<StarIcon size={16} color={themeColors.mutedForeground} />
+									<Button.Label>
+										Toutes les séries à {sets[0]?.weight} kg
+									</Button.Label>
+								</Button>
+								<Button
+									variant="outline"
+									isIconOnly
+									onPress={() => setShowPrefillButton(false)}
+								>
+									<XIcon size={16} color={themeColors.mutedForeground} />
+								</Button>
+							</View>
+						)}
+
+						<View className="bg-surface rounded-2xl py-4 px-2 mb-5">
+							<View className="flex-row justify-between gap-1 px-2 mb-2">
+								<Text className="flex-1 max-w-[25%] text-sm text-muted text-center">
+									{movement?.measure === "duration" ? "Sec" : "Reps"}
+								</Text>
+								{!noLoad && (
+									<Text className="flex-1 max-w-[35%] text-sm text-muted text-center">
+										KG
 									</Text>
-									{!noLoad && (
-										<Text className="flex-1 max-w-[35%] text-sm text-muted text-center">
-											KG
-										</Text>
-									)}
-									<Text className="flex-1 max-w-[20%] text-sm text-muted text-center">
-										Objectif
-									</Text>
-									<Text className="flex-1 max-w-[20%] text-sm text-muted text-center">
-										Série
-									</Text>
-								</View>
-								{sets.map((set, index) => {
-									const target = targets[index];
-									return (
-										<View
-											key={index}
-											className="flex-row justify-between items-center gap-1 px-2 mb-1"
-										>
-											<View className="flex-1 max-w-[25%]">
+								)}
+								<Text className="flex-1 max-w-[20%] text-sm text-muted text-center">
+									Objectif
+								</Text>
+								<Text className="flex-1 max-w-[20%] text-sm text-muted text-center">
+									Série
+								</Text>
+							</View>
+							{sets.map((set, index) => {
+								const target = targets[index];
+								return (
+									<View
+										key={index}
+										className="flex-row justify-between items-center gap-1 px-2 mb-1"
+									>
+										<View className="flex-1 max-w-[25%]">
+											<Input
+												value={set.reps}
+												onChangeText={(reps) => updateSet(index, { reps })}
+												placeholder={lastSets[index]?.reps.toString() || "0"}
+												keyboardType="numeric"
+												returnKeyType="done"
+												blurOnSubmit
+												onSubmitEditing={Keyboard.dismiss}
+												className="h-12 text-center text-3xl font-black"
+											/>
+										</View>
+										{!noLoad && (
+											<View className="flex-1 max-w-[35%]">
 												<Input
-													value={set.reps}
-													onChangeText={(reps) => updateSet(index, { reps })}
-													placeholder={lastSets[index]?.reps.toString() || "0"}
+													value={set.weight}
+													onChangeText={(weight) =>
+														updateSet(index, { weight })
+													}
+													placeholder={
+														lastSets[index]?.weight.toString() || "0"
+													}
 													keyboardType="numeric"
 													returnKeyType="done"
 													blurOnSubmit
@@ -397,117 +420,78 @@ export default function DoExercise() {
 													className="h-12 text-center text-3xl font-black"
 												/>
 											</View>
-											{!noLoad && (
-												<View className="flex-1 max-w-[35%]">
-													<Input
-														value={set.weight}
-														onChangeText={(weight) =>
-															updateSet(index, { weight })
-														}
-														placeholder={
-															lastSets[index]?.weight.toString() || "0"
-														}
-														keyboardType="numeric"
-														returnKeyType="done"
-														blurOnSubmit
-														onSubmitEditing={Keyboard.dismiss}
-														className="h-12 text-center text-3xl font-black"
-													/>
-												</View>
+										)}
+										<View className="flex-1 max-w-[20%] h-12 flex-row items-center justify-center gap-1">
+											<Text className="text-muted font-light">
+												{rangeLabels[index] ?? "–"}
+											</Text>
+											{target?.reason === "increase" && (
+												<ArrowUpIcon size={14} color={themeColors.brand} />
 											)}
-											<View className="flex-1 max-w-[20%] h-12 flex-row items-center justify-center gap-1">
-												<Text className="text-gray-700 dark:text-gray-300 font-light">
-													{rangeLabels[index] ?? "–"}
-												</Text>
-												{target?.reason === "increase" && (
-													<ArrowUpIcon size={14} color={themeColors.brand} />
-												)}
-											</View>
-											<View className="flex-1 max-w-[20%] h-12 items-center justify-center">
-												<CheckboxComponent
-													isChecked={set.done}
-													onPress={() => updateSet(index, { done: !set.done })}
-												/>
-											</View>
 										</View>
-									);
-								})}
+										<View className="flex-1 max-w-[20%] h-12 items-center justify-center">
+											<CheckboxComponent
+												isChecked={set.done}
+												onPress={() => updateSet(index, { done: !set.done })}
+											/>
+										</View>
+									</View>
+								);
+							})}
 
-								<View className="flex-row justify-center gap-6 mt-4">
+							<View className="flex-row justify-center gap-6 mt-4">
+								<TouchableOpacity
+									onPress={() =>
+										setSets((prev) => [
+											...prev,
+											{
+												reps: "",
+												weight: prev.at(-1)?.weight ?? "",
+												done: false,
+											},
+										])
+									}
+								>
+									<Text className="text-xs italic text-muted">
+										Ajouter une série ↓
+									</Text>
+								</TouchableOpacity>
+								{sets.length > 1 && (
 									<TouchableOpacity
-										onPress={() =>
-											setSets((prev) => [
-												...prev,
-												{
-													reps: "",
-													weight: prev.at(-1)?.weight ?? "",
-													done: false,
-												},
-											])
-										}
+										onPress={() => setSets((prev) => prev.slice(0, -1))}
 									>
-										<Text className="text-xs italic text-gray-400 dark:text-gray-500">
-											Ajouter une série ↓
+										<Text className="text-xs italic text-muted">
+											Retirer une série ↑
 										</Text>
 									</TouchableOpacity>
-									{sets.length > 1 && (
-										<TouchableOpacity
-											onPress={() => setSets((prev) => prev.slice(0, -1))}
-										>
-											<Text className="text-xs italic text-gray-400 dark:text-gray-500">
-												Retirer une série ↑
-											</Text>
-										</TouchableOpacity>
-									)}
-								</View>
-							</View>
-
-							{/* Notes */}
-							<View className="bg-slate-50 dark:bg-slate-900/40 rounded-2xl p-4 mb-20">
-								<View className="flex-row items-center gap-2 mb-3">
-									<EditIcon size={16} color={themeColors.mutedForeground} />
-									<Text className="text-muted">Notes</Text>
-									{lastPerformance?.comment && (
-										<View className="w-2 h-2 bg-teal-500 rounded-full" />
-									)}
-								</View>
-								<TextArea
-									value={comment}
-									onChangeText={setComment}
-									placeholder={
-										lastPerformance?.comment
-											? `Note précédente : ${lastPerformance.comment}`
-											: "Note précédente : aucune."
-									}
-									maxLength={200}
-									className="min-h-[80px]"
-								/>
+								)}
 							</View>
 						</View>
-					)}
-				</ScrollView>
-			</KeyboardAvoidingView>
 
-			{/* Submit */}
-			{movement && (
-				<View className="absolute bottom-20 right-10">
-					<Button
-						onPress={handleSubmit}
-						isDisabled={isLoading || sets.length === 0}
-						isIconOnly
-						className="h-16 w-16 rounded-full"
-					>
-						{isLoading ? (
-							<ActivityIndicator
-								size="small"
-								color={themeColors.accentForeground}
+						{/* Notes */}
+						<View className="bg-surface rounded-2xl p-4">
+							<View className="flex-row items-center gap-2 mb-3">
+								<EditIcon size={16} color={themeColors.mutedForeground} />
+								<Text className="text-muted">Notes</Text>
+								{lastPerformance?.comment && (
+									<View className="w-2 h-2 bg-accent rounded-full" />
+								)}
+							</View>
+							<TextArea
+								value={comment}
+								onChangeText={setComment}
+								placeholder={
+									lastPerformance?.comment
+										? `Note précédente : ${lastPerformance.comment}`
+										: "Note précédente : aucune."
+								}
+								maxLength={200}
+								className="min-h-[80px]"
 							/>
-						) : (
-							<CheckIcon size={28} color={themeColors.accentForeground} />
-						)}
-					</Button>
-				</View>
-			)}
+						</View>
+					</View>
+				)}
+			</Screen>
 
 			{/* Movement picker */}
 			<Sheet
@@ -527,6 +511,6 @@ export default function DoExercise() {
 					}
 				/>
 			</Sheet>
-		</SafeAreaView>
+		</View>
 	);
 }

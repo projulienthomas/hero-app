@@ -1,7 +1,8 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { Button, Input, TextArea } from "heroui-native";
+import { InfoIcon, Trash2, XIcon } from "lucide-react-native";
 import { useState } from "react";
 import {
-	ActivityIndicator,
 	Alert,
 	RefreshControl,
 	ScrollView,
@@ -9,16 +10,21 @@ import {
 	View,
 } from "react-native";
 
-import { Button, Input, TextArea } from "heroui-native";
-import { errorMessage } from "@/lib/errors";
+import { Chip } from "@/components/chip";
+import { useUnsavedChangesGuard } from "@/components/form-guard";
+import { CloseHeader, EditHeader, FormHeader } from "@/components/form-header";
+import { FormScreen } from "@/components/form-screen";
+import { Screen } from "@/components/screen";
 import { Text } from "@/components/ui/text";
+import { errorMessage } from "@/lib/errors";
+import { isSameForm } from "@/lib/form";
 import { applyEditedSets } from "@/lib/logged-sets";
+import { isLibraryMovement } from "@/lib/movement-library";
 import {
 	useDeleteExercise,
 	useLoggedExercise,
 	useSaveExercise,
 } from "@/lib/queries/exercises";
-import { isLibraryMovement } from "@/lib/movement-library";
 import { useMovements } from "@/lib/queries/movements";
 import {
 	setsToArrays,
@@ -27,25 +33,19 @@ import {
 	type SetKind,
 } from "@/lib/queries/types";
 import { useThemeColors } from "@/lib/theme";
-import { useColorScheme } from "@/lib/useColorScheme";
-import {
-	CheckIcon,
-	EditIcon,
-	InfoIcon,
-	TrashIcon,
-	XIcon,
-} from "lucide-react-native";
 
 type FormSet = { count: string; weight: string };
+type FormState = { movementId: string; sets: FormSet[]; comment: string };
 
 // One row per working set, however many were logged (a unilateral pair is one row, see setsToArrays)
-function formFromExercise(exercise: LoggedExerciseWithSession) {
+function formFromExercise(exercise: LoggedExerciseWithSession): FormState {
 	const { reps, weights } = setsToArrays(exercise.logged_sets);
 	const sets: FormSet[] = reps.map((count, i) => ({
 		count: count.toString(),
 		weight: weights[i]?.toString() ?? "",
 	}));
 	return {
+		movementId: exercise.movement_id,
 		sets: sets.length > 0 ? sets : [{ count: "", weight: "" }],
 		comment: exercise.comment || "",
 	};
@@ -57,91 +57,80 @@ function parseNumber(value: string) {
 	return Number.isNaN(parsed) ? 0 : parsed;
 }
 
-export default function ExerciseDetail() {
+function sessionDate(exercise: LoggedExerciseWithSession) {
+	return exercise.sessions
+		? new Date(exercise.sessions.date_session).toLocaleDateString("fr-FR")
+		: null;
+}
+
+// The movement's own advice, above the sets
+function MovementNotes(props: { notes: string }) {
 	const themeColors = useThemeColors();
-	const { isDarkColorScheme } = useColorScheme();
-	const { id } = useLocalSearchParams<{ id: string }>();
-	const router = useRouter();
-
-	const exerciseQuery = useLoggedExercise(id);
-	const exerciseTypesQuery = useMovements();
-	const saveExercise = useSaveExercise();
-	const deleteExercise = useDeleteExercise();
-
-	const exercise = exerciseQuery.data ?? null;
-	const session = exercise?.sessions ?? null;
-	// The user's movements and the one logged: the library is picked from when doing an exercise
-	const exerciseTypes = (exerciseTypesQuery.data ?? []).filter(
-		(type) => !isLibraryMovement(type) || type.id === exercise?.movement_id,
+	return (
+		<View className="flex-row items-center gap-2 rounded-lg bg-accent-soft p-4">
+			<InfoIcon size={15} color={themeColors.brand} />
+			<Text className="flex-1 text-sm text-accent-soft-foreground">
+				{props.notes}
+			</Text>
+		</View>
 	);
-	const isLoading = exerciseQuery.isLoading;
+}
+
+// The edit form of a logged exercise (`exercise/[id]?edit=1`, a modal): its movement, its working
+// sets and its note. Warm-ups, finishers, sides and targets are kept as they were.
+function ExerciseForm(props: {
+	exercise: LoggedExerciseWithSession;
+	movements: Movement[];
+}) {
+	const router = useRouter();
+	const themeColors = useThemeColors();
+	const saveExercise = useSaveExercise();
+	const initial = formFromExercise(props.exercise);
+	const [formState, setFormState] = useState<FormState>(initial);
+
 	const isSaving = saveExercise.isPending;
-	const [refreshing, setRefreshing] = useState(false);
-	const [isEditable, setIsEditable] = useState(false);
-	const [selectedExerciseType, setSelectedExerciseType] =
-		useState<Movement | null>(null);
-	const [formState, setFormState] = useState<{
-		sets: FormSet[];
-		comment: string;
-	}>({ sets: [], comment: "" });
+	const isDirty = !isSameForm(formState, initial);
+	const guard = useUnsavedChangesGuard(isDirty);
+	const movement =
+		props.movements.find((m) => m.id === formState.movementId) ??
+		props.exercise.movement;
+	const isTimed = movement.measure === "duration";
 
-	const resetForm = (loaded: LoggedExerciseWithSession) => {
-		setFormState(formFromExercise(loaded));
-		setSelectedExerciseType(loaded.movement);
-	};
-
-	// Fill the form when the exercise loads or changes (not while the user is editing it)
-	const [filledFrom, setFilledFrom] = useState<typeof exercise>(null);
-	if (exercise && exercise !== filledFrom && !isEditable) {
-		setFilledFrom(exercise);
-		resetForm(exercise);
-	}
-
-	const onRefresh = async () => {
-		setRefreshing(true);
-		await exerciseQuery.refetch();
-		setRefreshing(false);
-	};
-
-	const handleSetChange = (index: number, field: keyof FormSet, value: string) => {
-		setFormState((prev) => ({
-			...prev,
-			sets: prev.sets.map((set, i) =>
+	const setSet = (index: number, field: keyof FormSet, value: string) =>
+		setFormState({
+			...formState,
+			sets: formState.sets.map((set, i) =>
 				i === index ? { ...set, [field]: value } : set,
 			),
-		}));
-	};
+		});
 
 	// A new set starts at the last set's weight
-	const addSet = () => {
-		setFormState((prev) => ({
-			...prev,
+	const addSet = () =>
+		setFormState({
+			...formState,
 			sets: [
-				...prev.sets,
-				{ count: "", weight: prev.sets[prev.sets.length - 1]?.weight ?? "" },
+				...formState.sets,
+				{ count: "", weight: formState.sets.at(-1)?.weight ?? "" },
 			],
-		}));
-	};
+		});
 
-	const removeSet = (index: number) => {
-		setFormState((prev) => ({
-			...prev,
-			sets: prev.sets.filter((_, i) => i !== index),
-		}));
-	};
+	const removeSet = (index: number) =>
+		setFormState({
+			...formState,
+			sets: formState.sets.filter((_, i) => i !== index),
+		});
 
 	const handleSave = () => {
-		if (!exercise || !selectedExerciseType || isSaving) return;
-
+		if (isSaving) return;
 		const edited = formState.sets.map((set) => ({
 			count: Math.round(parseNumber(set.count)),
 			weight: parseNumber(set.weight),
 		}));
 		// The edit only touches working sets: warm-ups, finishers, sides and targets are kept
 		const sets = applyEditedSets(
-			exercise.logged_sets,
+			props.exercise.logged_sets,
 			edited,
-			selectedExerciseType.measure,
+			movement.measure,
 		).map((set) => ({
 			weight: set.weight,
 			reps: set.reps,
@@ -162,13 +151,13 @@ export default function ExerciseDetail() {
 
 		saveExercise.mutate(
 			{
-				id: exercise.id,
-				movementId: selectedExerciseType.id,
+				id: props.exercise.id,
+				movementId: movement.id,
 				comment: formState.comment,
 				sets,
 			},
 			{
-				onSuccess: () => setIsEditable(false),
+				onSuccess: () => guard.leave(() => router.back()),
 				// The edited values stay in the form so the user can retry
 				onError: (error) =>
 					Alert.alert(
@@ -179,16 +168,137 @@ export default function ExerciseDetail() {
 		);
 	};
 
+	const date = sessionDate(props.exercise);
+
+	return (
+		<FormScreen>
+			<FormHeader
+				canSave={isDirty}
+				isSaving={isSaving}
+				onSave={handleSave}
+				onCancel={() => router.back()}
+			/>
+			<View>
+				<Text className="text-2xl font-bold">{movement.name}</Text>
+				{date && <Text className="text-sm text-muted">Séance du {date}</Text>}
+			</View>
+
+			<View className="gap-2">
+				<Text className="text-sm font-medium">Exercice</Text>
+				<ScrollView
+					horizontal
+					showsHorizontalScrollIndicator={false}
+					keyboardShouldPersistTaps="handled"
+				>
+					<View className="flex-row gap-2">
+						{props.movements.map((m) => (
+							<Chip
+								key={m.id}
+								label={m.name}
+								isSelected={m.id === formState.movementId}
+								onPress={() => setFormState({ ...formState, movementId: m.id })}
+							/>
+						))}
+					</View>
+				</ScrollView>
+			</View>
+
+			{movement.notes && <MovementNotes notes={movement.notes} />}
+
+			<View className="gap-4">
+				<Text className="text-xl font-bold">Séries</Text>
+				{formState.sets.map((set, index) => (
+					<View key={index} className="gap-3 rounded-lg bg-surface p-4">
+						<View className="flex-row items-center justify-between">
+							<Text className="text-sm font-medium">Série {index + 1}</Text>
+							{formState.sets.length > 1 && (
+								<TouchableOpacity
+									onPress={() => removeSet(index)}
+									accessibilityRole="button"
+									accessibilityLabel={`Retirer la série ${index + 1}`}
+									hitSlop={8}
+								>
+									<XIcon size={16} color={themeColors.mutedForeground} />
+								</TouchableOpacity>
+							)}
+						</View>
+						<View className="flex-row gap-3">
+							<View className="flex-1 gap-1">
+								<Text className="text-xs text-muted">
+									{isTimed ? "Secondes" : "Répétitions"}
+								</Text>
+								<Input
+									value={set.count}
+									onChangeText={(value) => setSet(index, "count", value)}
+									placeholder="0"
+									keyboardType="numeric"
+									className="text-center"
+								/>
+							</View>
+							<View className="flex-1 gap-1">
+								<Text className="text-xs text-muted">Charge (kg)</Text>
+								<Input
+									value={set.weight}
+									onChangeText={(value) => setSet(index, "weight", value)}
+									placeholder="0"
+									keyboardType="decimal-pad"
+									className="text-center"
+								/>
+							</View>
+						</View>
+					</View>
+				))}
+				<TouchableOpacity
+					onPress={addSet}
+					accessibilityRole="button"
+					className="rounded-lg border border-dashed border-border p-4"
+				>
+					<Text className="text-center text-muted">+ Ajouter une série</Text>
+				</TouchableOpacity>
+			</View>
+
+			<View className="gap-2">
+				<Text className="text-xl font-bold">Notes</Text>
+				<TextArea
+					value={formState.comment}
+					onChangeText={(comment) => setFormState({ ...formState, comment })}
+					placeholder="Une note sur cet exercice…"
+					numberOfLines={4}
+				/>
+			</View>
+		</FormScreen>
+	);
+}
+
+// A logged exercise of a session: consulted here (a push), edited in a modal (`edit=1`) opened by
+// « Modifier » in the header
+export default function ExerciseDetail() {
+	const params = useLocalSearchParams<{ id: string; edit?: string }>();
+	const router = useRouter();
+	const themeColors = useThemeColors();
+	const exerciseQuery = useLoggedExercise(params.id);
+	const movementsQuery = useMovements();
+	const deleteExercise = useDeleteExercise();
+	const [refreshing, setRefreshing] = useState(false);
+
+	const isEditing = params.edit === "1";
+	const exercise = exerciseQuery.data ?? null;
+
+	const onRefresh = async () => {
+		setRefreshing(true);
+		await exerciseQuery.refetch();
+		setRefreshing(false);
+	};
+
 	const handleDelete = () => {
 		if (!exercise) return;
-
 		Alert.alert(
-			"Delete Exercise",
-			"Are you sure you want to delete this exercise? This action cannot be undone.",
+			"Supprimer l’exercice ?",
+			"Ses séries et sa note sont supprimées de la séance. Action irréversible.",
 			[
-				{ text: "Cancel", style: "cancel" },
+				{ text: "Annuler", style: "cancel" },
 				{
-					text: "Delete",
+					text: "Supprimer",
 					style: "destructive",
 					onPress: () =>
 						deleteExercise.mutate(exercise.id, {
@@ -205,266 +315,103 @@ export default function ExerciseDetail() {
 		);
 	};
 
-	if (isLoading) {
+	const state = {
+		isLoading: exerciseQuery.isLoading,
+		error:
+			!exerciseQuery.isLoading &&
+			!exercise &&
+			errorMessage(exerciseQuery.error, "Exercice introuvable."),
+		onRetry: () => exerciseQuery.refetch(),
+	};
+
+	if (isEditing) {
+		if (!exercise || movementsQuery.isLoading) {
+			return (
+				<>
+					<CloseHeader onClose={() => router.back()} />
+					<Screen state={exercise ? { isLoading: true } : state} />
+				</>
+			);
+		}
+		// The user's movements and the one logged: the library is picked from when doing an exercise
+		const movements = (movementsQuery.data ?? []).filter(
+			(m) => !isLibraryMovement(m) || m.id === exercise.movement_id,
+		);
 		return (
-			<View className="flex-1 items-center justify-center bg-background">
-				<ActivityIndicator />
-			</View>
+			<ExerciseForm
+				key={exercise.id}
+				exercise={exercise}
+				movements={movements}
+			/>
 		);
 	}
 
-	if (!exercise) {
-		return (
-			<View className="flex-1 items-center justify-center bg-background">
-				<Text className="text-foreground">Exercise not found</Text>
-			</View>
-		);
-	}
+	if (!exercise) return <Screen state={state} />;
 
-	const { reps: exerciseReps, weights: exerciseWeights } = setsToArrays(
-		exercise.logged_sets,
-	);
-	const exerciseType = exercise.movement;
+	const { reps, weights } = setsToArrays(exercise.logged_sets);
+	const movement = exercise.movement;
+	const date = sessionDate(exercise);
 
 	return (
-		<ScrollView
-			className="flex-1 bg-background"
+		<Screen
 			refreshControl={
 				<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
 			}
-			contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
+			contentContainerClassName="gap-6"
 		>
-			{/* Header with back button */}
-			<View className="flex-row items-center mb-6">
-				<View className="flex-1">
-					<Text className="text-2xl font-bold text-foreground">
-						{exerciseType.name}
-					</Text>
-					{session && (
-						<Text className="text-sm text-muted">
-							Session: {new Date(session.date_session).toLocaleDateString()}
-						</Text>
-					)}
-				</View>
+			<EditHeader
+				onEdit={() =>
+					router.push({
+						pathname: "/exercise/[id]",
+						params: { id: exercise.id, edit: "1" },
+					})
+				}
+				isDisabled={deleteExercise.isPending}
+			/>
+			<View>
+				<Text className="text-2xl font-bold">{movement.name}</Text>
+				{date && <Text className="text-sm text-muted">Séance du {date}</Text>}
 			</View>
 
-			{/* Exercise Type Selector (when editing) */}
-			{isEditable && (
-				<View className="mb-6">
-					<Text className="text-sm font-medium text-foreground mb-2">
-						Exercise Type
-					</Text>
-					<ScrollView horizontal showsHorizontalScrollIndicator={false}>
-						<View className="flex-row space-x-2">
-							{exerciseTypes.map((type) => (
-								<TouchableOpacity
-									key={type.id}
-									onPress={() => setSelectedExerciseType(type)}
-									className={`px-4 py-2 rounded-lg border ${
-										selectedExerciseType?.id === type.id
-											? "bg-foreground border-foreground"
-											: "bg-default/30 border-default"
-									}`}
-								>
-									<Text
-										className={`text-sm ${
-											selectedExerciseType?.id === type.id
-												? "text-background"
-												: "text-foreground"
-										}`}
-									>
-										{type.name}
-									</Text>
-								</TouchableOpacity>
-							))}
-						</View>
-					</ScrollView>
-				</View>
-			)}
+			{movement.notes && <MovementNotes notes={movement.notes} />}
 
-			{/* Advice */}
-			{exerciseType.notes && (
-				<View className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-4 mb-6 flex-row items-center gap-2">
-					<InfoIcon
-						size={15}
-						color={isDarkColorScheme ? "#60a5fa" : "#1e40af"}
-					/>
-					<Text className="text-sm text-blue-700 dark:text-blue-200">
-						{exerciseType.notes}
-					</Text>
-				</View>
-			)}
-
-			{/* Sets Form */}
-			<View className="mb-6">
-				<Text className="text-xl font-bold text-foreground mb-4">
-					{isEditable ? "Edit Sets" : "Sets Detail"}
-				</Text>
-
-				{isEditable ? (
-					<View className="gap-4">
-						{formState.sets.map((set, index) => (
+			<View className="gap-4">
+				<Text className="text-xl font-bold">Séries</Text>
+				<View className="w-full flex-row flex-wrap gap-2">
+					{reps.map((rep, index) => {
+						// Bodyweight sets have 0 kg: only empty sets are hidden
+						if (rep <= 0 || weights[index] < 0) return null;
+						return (
 							<View
 								key={index}
-								className="bg-foreground/5 rounded-lg p-4 border border-foreground/10"
+								className="min-w-[22%] flex-1 rounded-lg bg-surface px-3 py-2"
 							>
-								<View className="flex-row items-center justify-between mb-3">
-									<Text className="text-sm font-medium text-foreground">
-										Set {index + 1}
-									</Text>
-									{formState.sets.length > 1 && (
-										<TouchableOpacity
-											onPress={() => removeSet(index)}
-											accessibilityRole="button"
-											accessibilityLabel={`Remove set ${index + 1}`}
-											hitSlop={8}
-										>
-											<XIcon size={16} color={themeColors.mutedForeground} />
-										</TouchableOpacity>
-									)}
-								</View>
-								<View className="flex-row gap-3">
-									<View className="flex-1">
-										<Text className="text-xs text-muted mb-1">
-											{selectedExerciseType?.measure === "duration"
-												? "Sec"
-												: "Reps"}
-										</Text>
-										<Input
-											value={set.count}
-											onChangeText={(value) =>
-												handleSetChange(index, "count", value)
-											}
-											placeholder="0"
-											keyboardType="numeric"
-											className="text-center"
-										/>
-									</View>
-									<View className="flex-1">
-										<Text className="text-xs text-muted mb-1">Weight (kg)</Text>
-										<Input
-											value={set.weight}
-											onChangeText={(value) =>
-												handleSetChange(index, "weight", value)
-											}
-											placeholder="0"
-											keyboardType="decimal-pad"
-											className="text-center"
-										/>
-									</View>
-								</View>
+								<Text className="text-xs font-medium">Série {index + 1}</Text>
+								<Text className="text-sm font-bold">
+									{rep} {movement.measure === "duration" ? "s" : "rép."}
+								</Text>
+								<Text className="text-xs text-muted">{weights[index]} kg</Text>
 							</View>
-						))}
-
-						<TouchableOpacity
-							onPress={addSet}
-							className="bg-default/30 rounded-lg p-4 border border-dashed border-default"
-						>
-							<Text className="text-center text-muted">+ Add a set</Text>
-						</TouchableOpacity>
-					</View>
-				) : (
-					<View className="space-y-3">
-						<View className="flex-row flex-wrap gap-2 w-full">
-							{exerciseReps.map((rep, index) => {
-								// Bodyweight sets have 0 kg: only empty sets are hidden
-								if (rep <= 0 || exerciseWeights[index] < 0) return null;
-
-								return (
-									<View
-										key={index}
-										className="bg-foreground/5 flex-1 min-w-[22%] rounded-lg px-3 py-2 border border-foreground/10"
-									>
-										<Text className="text-xs font-medium text-foreground">
-											Set {index + 1}
-										</Text>
-										<Text className="text-sm font-bold text-foreground">
-											{rep}{" "}
-											{selectedExerciseType?.measure === "duration"
-												? "s"
-												: "reps"}
-										</Text>
-										<Text className="text-xs text-muted">
-											{exerciseWeights[index]} kg
-										</Text>
-									</View>
-								);
-							})}
-						</View>
-					</View>
-				)}
+						);
+					})}
+				</View>
 			</View>
 
-			{/* Comment */}
-			<View className="mb-6">
-				<Text className="text-xl font-bold text-foreground mb-4">Notes</Text>
-				{isEditable ? (
-					<TextArea
-						value={formState.comment}
-						onChangeText={(value) =>
-							setFormState((prev) => ({ ...prev, comment: value }))
-						}
-						placeholder="Add notes about this exercise..."
-						className="bg-default/20 rounded-lg p-4"
-						multiline
-						numberOfLines={4}
-					/>
-				) : (
-					<View className="bg-default/20 rounded-lg p-4">
-						<Text className="text-sm text-foreground">
-							{exercise.comment || "No notes added"}
-						</Text>
-					</View>
-				)}
+			<View className="gap-4">
+				<Text className="text-xl font-bold">Notes</Text>
+				<View className="rounded-lg bg-surface p-4">
+					<Text className="text-sm">{exercise.comment || "Aucune note."}</Text>
+				</View>
 			</View>
 
-			{/* Action Buttons */}
-			<View className="flex-row gap-2 mb-6">
-				{/* While editing, only Cancel and Save: three buttons do not fit a phone's width */}
-				{!isEditable && (
-					<Button variant="outline" onPress={handleDelete} className="flex-1">
-						<TrashIcon size={16} color="#ef4444" />
-						<Button.Label>Delete</Button.Label>
-					</Button>
-				)}
-
-				{!isEditable ? (
-					<Button onPress={() => setIsEditable(true)} className="flex-1">
-						<EditIcon size={16} color={themeColors.accentForeground} />
-						<Button.Label>Edit</Button.Label>
-					</Button>
-				) : (
-					<View className="flex-1 flex-row gap-2">
-						<Button
-							variant="outline"
-							onPress={() => {
-								setIsEditable(false);
-								resetForm(exercise);
-							}}
-							isDisabled={isSaving}
-							className="flex-1"
-						>
-							<XIcon size={16} color={themeColors.mutedForeground} />
-							<Button.Label>Cancel</Button.Label>
-						</Button>
-						<Button
-							onPress={handleSave}
-							isDisabled={isSaving}
-							className="flex-1"
-						>
-							{isSaving ? (
-								<ActivityIndicator
-									size="small"
-									color={themeColors.accentForeground}
-								/>
-							) : (
-								<CheckIcon size={16} color={themeColors.accentForeground} />
-							)}
-							<Button.Label>{isSaving ? "Saving..." : "Save"}</Button.Label>
-						</Button>
-					</View>
-				)}
-			</View>
-		</ScrollView>
+			<Button
+				variant="danger-soft"
+				onPress={handleDelete}
+				isDisabled={deleteExercise.isPending}
+			>
+				<Trash2 size={16} color={themeColors.destructive} />
+				<Button.Label>Supprimer l’exercice</Button.Label>
+			</Button>
+		</Screen>
 	);
 }

@@ -9,7 +9,7 @@ import { Chip } from "@/components/chip";
 import { CriterionForm } from "@/components/criterion-form";
 import { FormError } from "@/components/form-error";
 import { useUnsavedChangesGuard } from "@/components/form-guard";
-import { FormHeader } from "@/components/form-header";
+import { CloseHeader, FormHeader } from "@/components/form-header";
 import { FormScreen, useFormScroll } from "@/components/form-screen";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
@@ -292,6 +292,7 @@ function StageForm(props: {
 				canSave={isDirty}
 				isSaving={savePathway.isPending}
 				onSave={save}
+				onCancel={() => router.back()}
 			/>
 			<View className="gap-3">
 				<SectionTitle title="Étape" />
@@ -474,6 +475,7 @@ function StageForm(props: {
 // criteria with their "k of n" groups, and its watch rules
 export default function StageEditScreen() {
 	const params = useLocalSearchParams<{ id: string }>();
+	const router = useRouter();
 	const colors = useThemeColors();
 	const pathways = usePathways();
 	const indicators = useIndicators();
@@ -486,6 +488,7 @@ export default function StageEditScreen() {
 	if (pathways.isLoading || indicators.isLoading || programs.isLoading) {
 		return (
 			<View className="flex-1 items-center justify-center bg-background">
+				<CloseHeader onClose={() => router.back()} />
 				<ActivityIndicator color={colors.mutedForeground} />
 			</View>
 		);
@@ -493,6 +496,7 @@ export default function StageEditScreen() {
 	if (!pathway) {
 		return (
 			<View className="flex-1 items-center justify-center bg-background p-6">
+				<CloseHeader onClose={() => router.back()} />
 				<Text className="text-center text-muted">
 					{pathways.error
 						? errorMessage(pathways.error, "Impossible de charger l’étape.")
