@@ -3,15 +3,10 @@ import { useRouter } from "expo-router";
 import { Button, Input, TextArea } from "heroui-native";
 import { FileSpreadsheet } from "lucide-react-native";
 import { useState } from "react";
-import {
-	ActivityIndicator,
-	KeyboardAvoidingView,
-	Platform,
-	ScrollView,
-	View,
-} from "react-native";
+import { ActivityIndicator, View } from "react-native";
 
 import { Chip } from "@/components/chip";
+import { Screen } from "@/components/screen";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import {
@@ -339,190 +334,176 @@ export default function ImportJournal() {
 	};
 
 	return (
-		<KeyboardAvoidingView
-			className="flex-1 bg-background"
-			behavior={Platform.OS === "ios" ? "padding" : undefined}
-			keyboardVerticalOffset={100}
-		>
-			<ScrollView
-				className="flex-1"
-				contentContainerClassName="gap-4 p-4 pb-32"
-				keyboardShouldPersistTaps="handled"
-				keyboardDismissMode="on-drag"
-			>
-				<Text className="text-muted">
-					Importe l’historique d’un journal tenu ailleurs : un CSV avec une
-					colonne « date » (AAAA-MM-JJ ou JJ/MM/AAAA) et une colonne par
-					indicateur, séparées par des points-virgules ou des virgules. Une case
-					vide n’efface rien.
-				</Text>
+		<Screen keyboard contentContainerClassName="gap-4">
+			<Text className="text-muted">
+				Importe l’historique d’un journal tenu ailleurs : un CSV avec une
+				colonne « date » (AAAA-MM-JJ ou JJ/MM/AAAA) et une colonne par
+				indicateur, séparées par des points-virgules ou des virgules. Une case
+				vide n’efface rien.
+			</Text>
 
-				<View className="gap-3 rounded-xl border border-border bg-surface p-4">
-					<View className="flex-row items-center gap-3">
-						<FileSpreadsheet
-							size={28}
-							strokeWidth={1.3}
-							color={themeColors.foreground}
-						/>
-						<Text className="flex-1 text-lg font-semibold">
-							Choisir un fichier
-						</Text>
-					</View>
-					<Button onPress={pick} isDisabled={busy}>
-						<Button.Label>Choisir un fichier CSV</Button.Label>
-					</Button>
-					<Text className="text-sm text-muted">Ou colle son texte :</Text>
-					<TextArea
-						value={pasted}
-						onChangeText={setPasted}
-						placeholder="date;Indicateur A;Indicateur B"
-						autoCapitalize="none"
-						autoCorrect={false}
-						className="min-h-[120px] font-mono text-xs"
+			<View className="gap-3 rounded-xl border border-border bg-surface p-4">
+				<View className="flex-row items-center gap-3">
+					<FileSpreadsheet
+						size={28}
+						strokeWidth={1.3}
+						color={themeColors.foreground}
 					/>
-					<Button
-						variant="secondary"
-						onPress={() => load(pasted, "le texte collé")}
-						isDisabled={busy || pasted.trim() === ""}
-					>
-						<Button.Label>Lire le texte</Button.Label>
-					</Button>
-				</View>
-
-				{busy && (
-					<View className="flex-row items-center justify-center gap-3">
-						<ActivityIndicator size="small" color={themeColors.foreground} />
-						{progress && <Text className="text-sm text-muted">{progress}</Text>}
-					</View>
-				)}
-
-				{loaded && plan && (
-					<>
-						<Text className="text-sm text-muted">
-							{plural(loaded.table.rows.length, "ligne")} dans {loaded.source},
-							dates dans la colonne « {loaded.table.header[loaded.dateColumn]}{" "}
-							».
-						</Text>
-						{loaded.table.header.map((name, column) =>
-							column === loaded.dateColumn ? null : (
-								<ColumnCard
-									key={column}
-									name={name}
-									{...columnValues(loaded.table, loaded.dateColumn, column)}
-									choice={columns[column] ?? { action: "ignore" }}
-									indicators={loaded.indicators}
-									problem={problemOf(column)}
-									nextPosition={nextPosition}
-									onChange={(choice) =>
-										setColumns(
-											loaded.table.header.map((_, i) =>
-												i === column
-													? choice
-													: (columns[i] ?? { action: "ignore" }),
-											),
-										)
-									}
-								/>
-							),
-						)}
-
-						<View className="gap-2">
-							<Text className="font-semibold">
-								Si une valeur est déjà notée autrement
-							</Text>
-							<View className="flex-row flex-wrap gap-2">
-								{POLICIES.map((option) => (
-									<Chip
-										key={option.value}
-										label={option.label}
-										isSelected={policy === option.value}
-										onPress={() => setPolicy(option.value)}
-									/>
-								))}
-							</View>
-						</View>
-
-						<View className="gap-2 rounded-xl border border-border bg-surface p-4">
-							<Text className="text-lg font-semibold">Avant d’écrire</Text>
-							{plan.created.length > 0 && (
-								<Text className="text-sm">
-									{plural(plan.created.length, "indicateur")} à créer.
-								</Text>
-							)}
-							<Text className="text-sm">
-								{plural(plan.writes.length, "valeur")} à écrire
-								{plan.replaced > 0
-									? `, dont ${plan.replaced} en remplacement`
-									: ""}
-								.
-							</Text>
-							{plan.unchanged > 0 && (
-								<Text className="text-sm text-muted">
-									{plural(plan.unchanged, "valeur")} déjà notée
-									{plan.unchanged > 1 ? "s" : ""} de la même façon.
-								</Text>
-							)}
-							{plan.kept > 0 && (
-								<Text className="text-sm text-muted">
-									{plural(plan.kept, "valeur")} déjà notée
-									{plan.kept > 1 ? "s" : ""} autrement, gardée
-									{plan.kept > 1 ? "s" : ""}.
-								</Text>
-							)}
-							{plan.rejected.length > 0 && (
-								<View className="gap-1">
-									<Text className="text-sm font-medium text-danger">
-										{plural(
-											plan.rejected.length,
-											"valeur refusée",
-											"valeurs refusées",
-										)}{" "}
-										(non écrite{plan.rejected.length > 1 ? "s" : ""}) :
-									</Text>
-									{plan.rejected
-										.slice(0, REJECTED_SHOWN)
-										.map((rejection, i) => (
-											<Text key={i} className="text-xs">
-												Ligne {rejection.line}, {rejection.column} «{" "}
-												{rejection.value} » : {rejection.reason}
-											</Text>
-										))}
-									{plan.rejected.length > REJECTED_SHOWN && (
-										<Text className="text-xs text-muted">
-											Et {plan.rejected.length - REJECTED_SHOWN} autres.
-										</Text>
-									)}
-								</View>
-							)}
-							<Button
-								onPress={run}
-								isDisabled={
-									busy ||
-									hasProblem ||
-									(plan.writes.length === 0 && plan.created.length === 0)
-								}
-							>
-								<Button.Label>Importer</Button.Label>
-							</Button>
-						</View>
-					</>
-				)}
-
-				{failure && (
-					<Text className="text-center text-danger" accessibilityRole="alert">
-						{failure}
+					<Text className="flex-1 text-lg font-semibold">
+						Choisir un fichier
 					</Text>
-				)}
+				</View>
+				<Button onPress={pick} isDisabled={busy}>
+					<Button.Label>Choisir un fichier CSV</Button.Label>
+				</Button>
+				<Text className="text-sm text-muted">Ou colle son texte :</Text>
+				<TextArea
+					value={pasted}
+					onChangeText={setPasted}
+					placeholder="date;Indicateur A;Indicateur B"
+					autoCapitalize="none"
+					autoCorrect={false}
+					className="min-h-[120px] font-mono text-xs"
+				/>
+				<Button
+					variant="secondary"
+					onPress={() => load(pasted, "le texte collé")}
+					isDisabled={busy || pasted.trim() === ""}
+				>
+					<Button.Label>Lire le texte</Button.Label>
+				</Button>
+			</View>
 
-				{done && (
-					<View className="gap-3 rounded-xl border border-border bg-surface p-4">
-						<Text className="font-semibold">Import terminé : {done}</Text>
-						<Button variant="secondary" onPress={() => router.push("/journal")}>
-							<Button.Label>Ouvrir le journal</Button.Label>
+			{busy && (
+				<View className="flex-row items-center justify-center gap-3">
+					<ActivityIndicator size="small" color={themeColors.foreground} />
+					{progress && <Text className="text-sm text-muted">{progress}</Text>}
+				</View>
+			)}
+
+			{loaded && plan && (
+				<>
+					<Text className="text-sm text-muted">
+						{plural(loaded.table.rows.length, "ligne")} dans {loaded.source},
+						dates dans la colonne « {loaded.table.header[loaded.dateColumn]} ».
+					</Text>
+					{loaded.table.header.map((name, column) =>
+						column === loaded.dateColumn ? null : (
+							<ColumnCard
+								key={column}
+								name={name}
+								{...columnValues(loaded.table, loaded.dateColumn, column)}
+								choice={columns[column] ?? { action: "ignore" }}
+								indicators={loaded.indicators}
+								problem={problemOf(column)}
+								nextPosition={nextPosition}
+								onChange={(choice) =>
+									setColumns(
+										loaded.table.header.map((_, i) =>
+											i === column
+												? choice
+												: (columns[i] ?? { action: "ignore" }),
+										),
+									)
+								}
+							/>
+						),
+					)}
+
+					<View className="gap-2">
+						<Text className="font-semibold">
+							Si une valeur est déjà notée autrement
+						</Text>
+						<View className="flex-row flex-wrap gap-2">
+							{POLICIES.map((option) => (
+								<Chip
+									key={option.value}
+									label={option.label}
+									isSelected={policy === option.value}
+									onPress={() => setPolicy(option.value)}
+								/>
+							))}
+						</View>
+					</View>
+
+					<View className="gap-2 rounded-xl border border-border bg-surface p-4">
+						<Text className="text-lg font-semibold">Avant d’écrire</Text>
+						{plan.created.length > 0 && (
+							<Text className="text-sm">
+								{plural(plan.created.length, "indicateur")} à créer.
+							</Text>
+						)}
+						<Text className="text-sm">
+							{plural(plan.writes.length, "valeur")} à écrire
+							{plan.replaced > 0
+								? `, dont ${plan.replaced} en remplacement`
+								: ""}
+							.
+						</Text>
+						{plan.unchanged > 0 && (
+							<Text className="text-sm text-muted">
+								{plural(plan.unchanged, "valeur")} déjà notée
+								{plan.unchanged > 1 ? "s" : ""} de la même façon.
+							</Text>
+						)}
+						{plan.kept > 0 && (
+							<Text className="text-sm text-muted">
+								{plural(plan.kept, "valeur")} déjà notée
+								{plan.kept > 1 ? "s" : ""} autrement, gardée
+								{plan.kept > 1 ? "s" : ""}.
+							</Text>
+						)}
+						{plan.rejected.length > 0 && (
+							<View className="gap-1">
+								<Text className="text-sm font-medium text-danger">
+									{plural(
+										plan.rejected.length,
+										"valeur refusée",
+										"valeurs refusées",
+									)}{" "}
+									(non écrite{plan.rejected.length > 1 ? "s" : ""}) :
+								</Text>
+								{plan.rejected.slice(0, REJECTED_SHOWN).map((rejection, i) => (
+									<Text key={i} className="text-xs">
+										Ligne {rejection.line}, {rejection.column} «{" "}
+										{rejection.value} » : {rejection.reason}
+									</Text>
+								))}
+								{plan.rejected.length > REJECTED_SHOWN && (
+									<Text className="text-xs text-muted">
+										Et {plan.rejected.length - REJECTED_SHOWN} autres.
+									</Text>
+								)}
+							</View>
+						)}
+						<Button
+							onPress={run}
+							isDisabled={
+								busy ||
+								hasProblem ||
+								(plan.writes.length === 0 && plan.created.length === 0)
+							}
+						>
+							<Button.Label>Importer</Button.Label>
 						</Button>
 					</View>
-				)}
-			</ScrollView>
-		</KeyboardAvoidingView>
+				</>
+			)}
+
+			{failure && (
+				<Text className="text-center text-danger" accessibilityRole="alert">
+					{failure}
+				</Text>
+			)}
+
+			{done && (
+				<View className="gap-3 rounded-xl border border-border bg-surface p-4">
+					<Text className="font-semibold">Import terminé : {done}</Text>
+					<Button variant="secondary" onPress={() => router.push("/journal")}>
+						<Button.Label>Ouvrir le journal</Button.Label>
+					</Button>
+				</View>
+			)}
+		</Screen>
 	);
 }

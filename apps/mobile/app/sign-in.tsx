@@ -8,7 +8,7 @@ import { useForm } from "react-hook-form";
 import { ActivityIndicator, Platform, View } from "react-native";
 import * as z from "zod";
 
-import { SafeAreaView } from "@/components/safe-area-view";
+import { Screen } from "@/components/screen";
 import { Button } from "heroui-native";
 import { Form, FormField, FormInput } from "@/components/ui/form";
 import { Text } from "@/components/ui/text";
@@ -102,7 +102,8 @@ export default function SignIn() {
 	}
 
 	return (
-		<SafeAreaView className="flex-1 bg-background p-4" edges={["bottom"]}>
+		// The submit button stays at the bottom, and above the keyboard while it is open
+		<Screen keyboard contentContainerClassName="flex-grow gap-4">
 			<View className="flex-1 gap-4 web:m-4">
 				<H1 className="self-start">Connexion</H1>
 
@@ -215,6 +216,6 @@ export default function SignIn() {
 					<Button.Label>Se connecter</Button.Label>
 				)}
 			</Button>
-		</SafeAreaView>
+		</Screen>
 	);
 }

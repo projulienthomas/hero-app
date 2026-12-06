@@ -1,9 +1,9 @@
 import { Button } from "heroui-native";
 import { FileJson, FileSpreadsheet } from "lucide-react-native";
 import { useState } from "react";
-import { ActivityIndicator, ScrollView, View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
 
-import { SafeAreaView } from "@/components/safe-area-view";
+import { Screen } from "@/components/screen";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import { buildJournalCsv } from "@/lib/journal/csv";
@@ -71,83 +71,78 @@ export default function Export() {
 	};
 
 	return (
-		<SafeAreaView className="flex-1 bg-background" edges={["bottom"]}>
-			<ScrollView
-				className="flex-1"
-				contentContainerClassName="gap-4 p-4 pb-16"
-			>
-				<Text className="text-muted">
-					Tes données t’appartiennent. Le fichier est créé sur ton téléphone,
-					puis tu choisis où l’enregistrer ou à qui l’envoyer.
+		<Screen contentContainerClassName="gap-4">
+			<Text className="text-muted">
+				Tes données t’appartiennent. Le fichier est créé sur ton téléphone, puis
+				tu choisis où l’enregistrer ou à qui l’envoyer.
+			</Text>
+
+			<View className="gap-3 rounded-xl border border-border bg-surface p-4">
+				<View className="flex-row items-center gap-3">
+					<FileJson
+						size={28}
+						strokeWidth={1.3}
+						color={themeColors.foreground}
+					/>
+					<Text className="flex-1 text-lg font-semibold">
+						Toutes mes données (JSON)
+					</Text>
+				</View>
+				<Text className="text-sm text-muted">
+					Indicateurs, journal jour par jour, mouvements, programmes, parcours
+					et séances avec leurs séries, dans un fichier lisible qui explique sa
+					propre structure. Tu peux le donner tel quel à un assistant pour
+					l’analyser, et le réimporter dans l’app.
 				</Text>
-
-				<View className="gap-3 rounded-xl border border-border bg-surface p-4">
-					<View className="flex-row items-center gap-3">
-						<FileJson
-							size={28}
-							strokeWidth={1.3}
-							color={themeColors.foreground}
+				<Button onPress={() => run("json")} isDisabled={busy !== null}>
+					{busy === "json" ? (
+						<ActivityIndicator
+							size="small"
+							color={themeColors.accentForeground}
 						/>
-						<Text className="flex-1 text-lg font-semibold">
-							Toutes mes données (JSON)
-						</Text>
-					</View>
-					<Text className="text-sm text-muted">
-						Indicateurs, journal jour par jour, mouvements, programmes, parcours
-						et séances avec leurs séries, dans un fichier lisible qui explique
-						sa propre structure. Tu peux le donner tel quel à un assistant pour
-						l’analyser, et le réimporter dans l’app.
-					</Text>
-					<Button onPress={() => run("json")} isDisabled={busy !== null}>
-						{busy === "json" ? (
-							<ActivityIndicator
-								size="small"
-								color={themeColors.accentForeground}
-							/>
-						) : (
-							<Button.Label>Exporter en JSON</Button.Label>
-						)}
-					</Button>
-				</View>
+					) : (
+						<Button.Label>Exporter en JSON</Button.Label>
+					)}
+				</Button>
+			</View>
 
-				<View className="gap-3 rounded-xl border border-border bg-surface p-4">
-					<View className="flex-row items-center gap-3">
-						<FileSpreadsheet
-							size={28}
-							strokeWidth={1.3}
-							color={themeColors.foreground}
-						/>
-						<Text className="flex-1 text-lg font-semibold">
-							Mon journal (CSV)
-						</Text>
-					</View>
-					<Text className="text-sm text-muted">
-						Une ligne par jour, une colonne par indicateur, pour un tableur.
+			<View className="gap-3 rounded-xl border border-border bg-surface p-4">
+				<View className="flex-row items-center gap-3">
+					<FileSpreadsheet
+						size={28}
+						strokeWidth={1.3}
+						color={themeColors.foreground}
+					/>
+					<Text className="flex-1 text-lg font-semibold">
+						Mon journal (CSV)
 					</Text>
-					<Button
-						variant="secondary"
-						onPress={() => run("csv")}
-						isDisabled={busy !== null}
-					>
-						{busy === "csv" ? (
-							<ActivityIndicator size="small" color={themeColors.foreground} />
-						) : (
-							<Button.Label>Exporter en CSV</Button.Label>
-						)}
-					</Button>
 				</View>
+				<Text className="text-sm text-muted">
+					Une ligne par jour, une colonne par indicateur, pour un tableur.
+				</Text>
+				<Button
+					variant="secondary"
+					onPress={() => run("csv")}
+					isDisabled={busy !== null}
+				>
+					{busy === "csv" ? (
+						<ActivityIndicator size="small" color={themeColors.foreground} />
+					) : (
+						<Button.Label>Exporter en CSV</Button.Label>
+					)}
+				</Button>
+			</View>
 
-				{failure && (
-					<Text className="text-center text-danger" accessibilityRole="alert">
-						{failure}
-					</Text>
-				)}
-				{done && (
-					<Text className="text-center text-sm text-muted">
-						Fichier prêt : {done}
-					</Text>
-				)}
-			</ScrollView>
-		</SafeAreaView>
+			{failure && (
+				<Text className="text-center text-danger" accessibilityRole="alert">
+					{failure}
+				</Text>
+			)}
+			{done && (
+				<Text className="text-center text-sm text-muted">
+					Fichier prêt : {done}
+				</Text>
+			)}
+		</Screen>
 	);
 }

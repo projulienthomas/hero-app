@@ -1,0 +1,221 @@
+import { useHeaderHeight } from "expo-router/react-navigation";
+import { Button } from "heroui-native";
+import {
+	ActivityIndicator,
+	KeyboardAvoidingView,
+	Platform,
+	ScrollView,
+	View,
+	type ScrollViewProps,
+	type ViewProps,
+} from "react-native";
+import { useSafeAreaInsets, type Edge } from "react-native-safe-area-context";
+
+import type { FormScroll } from "@/components/form-screen";
+import { Text } from "@/components/ui/text";
+import { cn } from "@/lib/utils";
+
+/**
+ * The content column of a screen: the full width on a phone, at most 672 pt and centred on an iPad or
+ * in a wide window. For the content container of a list (SectionList, LegendList) that cannot use
+ * Screen's scroll view.
+ */
+export const SCREEN_CONTENT = "w-full max-w-2xl self-center";
+
+type MessageAction = { label: string; onPress: () => void };
+// The React types React Native is built with
+type Node = ViewProps["children"];
+
+/** A loading indicator, centred in what is left of the screen */
+export function ScreenLoading(props: { className?: string }) {
+	return (
+		<View
+			className={cn(
+				"flex-1 items-center justify-center bg-background p-6",
+				props.className,
+			)}
+		>
+			<ActivityIndicator size="large" />
+		</View>
+	);
+}
+
+/** A sentence centred in what is left of the screen, with an optional button under it */
+export function ScreenMessage(props: {
+	message: string;
+	action?: MessageAction;
+	/** The message reports a failure: read out by VoiceOver as soon as it shows */
+	isAlert?: boolean;
+	className?: string;
+}) {
+	return (
+		<View
+			className={cn(
+				"flex-1 items-center justify-center gap-4 bg-background p-6",
+				props.className,
+			)}
+		>
+			<Text
+				className="text-center text-muted"
+				accessibilityRole={props.isAlert ? "alert" : undefined}
+			>
+				{props.message}
+			</Text>
+			{props.action && (
+				<Button variant="secondary" onPress={props.action.onPress}>
+					<Button.Label>{props.action.label}</Button.Label>
+				</Button>
+			)}
+		</View>
+	);
+}
+
+/**
+ * What a screen shows instead of its content, in this order: a loading indicator, the message of a
+ * failed load (with « Réessayer » when onRetry is given), the message of an empty screen.
+ */
+export type ScreenState = {
+	isLoading?: boolean;
+	/** The sentence of a failed load (errorMessage), or nothing when the load did not fail */
+	error?: string | null | false;
+	onRetry?: () => void;
+	empty?: { message: string; action?: MessageAction } | null | false;
+};
+
+function stateContent(state: ScreenState | undefined) {
+	if (!state) return null;
+	if (state.isLoading) return <ScreenLoading />;
+	if (state.error) {
+		return (
+			<ScreenMessage
+				message={state.error}
+				isAlert
+				action={
+					state.onRetry
+						? { label: "Réessayer", onPress: state.onRetry }
+						: undefined
+				}
+			/>
+		);
+	}
+	if (state.empty) {
+		return (
+			<ScreenMessage
+				message={state.empty.message}
+				action={state.empty.action}
+			/>
+		);
+	}
+	return null;
+}
+
+/**
+ * A screen of the app under its navigation header: the background, a scroll view (or a plain view when
+ * a list brings its own scrolling), the keyboard avoided by the height of the header above it, the
+ * content kept to a readable width, room for the home indicator, and the loading, error and empty
+ * states in place of the content.
+ *
+ * On iOS the scroll view adjusts its insets to the safe area and to a transparent header by itself
+ * (contentInsetAdjustmentBehavior "automatic"), so `edges` only pads a plain view, and the scroll view
+ * on Android. Without a header shown, the header height is 0.
+ */
+export function Screen(props: {
+	children?: Node;
+	/** Default true: a ScrollView. false: a View, for a list that scrolls by itself */
+	scroll?: boolean;
+	/** From useFormScroll, to reveal a field. Implies keyboard */
+	form?: FormScroll;
+	/** Moves the content above the keyboard */
+	keyboard?: boolean;
+	/** Safe area edges to leave room for. Default: the bottom */
+	edges?: Edge[];
+	/** "content" (default): at most max-w-2xl, centred. "full": charts, grids */
+	width?: "content" | "full";
+	refreshControl?: ScrollViewProps["refreshControl"];
+	contentContainerClassName?: string;
+	/** Fixed above the scrolling part, full width (a day navigation bar) */
+	header?: Node;
+	/** Fixed after the scrolling part, inside the keyboard area (a button laid over the content) */
+	footer?: Node;
+	state?: ScreenState;
+}) {
+	const headerHeight = useHeaderHeight();
+	const insets = useSafeAreaInsets();
+
+	const scroll = props.scroll ?? true;
+	const edges = props.edges ?? ["bottom"];
+	const keyboard = props.keyboard || props.form !== undefined;
+	const column = props.width === "full" ? "w-full" : SCREEN_CONTENT;
+	const replaced = stateContent(props.state);
+
+	let body: Node;
+	if (scroll) {
+		// iOS pads the scroll view for the home indicator itself
+		const bottomInset =
+			Platform.OS !== "ios" && edges.includes("bottom") ? insets.bottom : 0;
+		body = (
+			<ScrollView
+				ref={props.form?.scrollRef}
+				innerViewRef={props.form?.contentRef}
+				className="flex-1"
+				contentContainerClassName={
+					replaced
+						? "flex-grow"
+						: cn("p-4", column, props.contentContainerClassName)
+				}
+				contentInsetAdjustmentBehavior="automatic"
+				keyboardShouldPersistTaps="handled"
+				keyboardDismissMode="on-drag"
+				refreshControl={props.refreshControl}
+			>
+				{replaced ?? (
+					<>
+						{props.children}
+						<View style={{ height: bottomInset + 16 }} />
+					</>
+				)}
+			</ScrollView>
+		);
+	} else {
+		body = (
+			<View
+				className="flex-1"
+				style={{
+					paddingTop: edges.includes("top") ? insets.top : 0,
+					paddingBottom: edges.includes("bottom") ? insets.bottom : 0,
+					paddingLeft: edges.includes("left") ? insets.left : 0,
+					paddingRight: edges.includes("right") ? insets.right : 0,
+				}}
+			>
+				{replaced ?? (
+					<View
+						className={cn("flex-1", column, props.contentContainerClassName)}
+					>
+						{props.children}
+					</View>
+				)}
+			</View>
+		);
+	}
+
+	const content = (
+		<>
+			{props.header}
+			{body}
+			{!replaced && props.footer}
+		</>
+	);
+
+	if (!keyboard) {
+		return <View className="flex-1 bg-background">{content}</View>;
+	}
+	return (
+		<KeyboardAvoidingView
+			className="flex-1 bg-background"
+			behavior={Platform.OS === "ios" ? "padding" : undefined}
+			keyboardVerticalOffset={headerHeight}
+		>
+			{content}
+		</KeyboardAvoidingView>
+	);
+}

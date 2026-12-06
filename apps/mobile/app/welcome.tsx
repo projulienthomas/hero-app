@@ -3,7 +3,7 @@ import React from "react";
 import { View } from "react-native";
 
 import { Image } from "@/components/image";
-import { SafeAreaView } from "@/components/safe-area-view";
+import { Screen } from "@/components/screen";
 import { Button } from "heroui-native";
 import { Text } from "@/components/ui/text";
 import { Muted } from "@/components/ui/typography";
@@ -18,7 +18,11 @@ export default function WelcomeScreen() {
 			: require("../assets/icon-dark.png");
 
 	return (
-		<SafeAreaView className="flex flex-1 bg-background p-4">
+		<Screen
+			scroll={false}
+			edges={["top", "bottom", "left", "right"]}
+			contentContainerClassName="p-4"
+		>
 			<View className="flex flex-1 items-center justify-center gap-y-4 web:m-4">
 				<View className="flex flex-row items-center gap-x-2">
 					<Image source={appIcon} className="w-20 h-20 rounded-xl" />
@@ -62,6 +66,6 @@ export default function WelcomeScreen() {
 					<Button.Label>Se connecter</Button.Label>
 				</Button>
 			</View>
-		</SafeAreaView>
+		</Screen>
 	);
 }

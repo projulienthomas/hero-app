@@ -1,15 +1,9 @@
 import { SegmentedControl } from "@expo/ui/community/segmented-control";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale/fr";
-import { Button } from "heroui-native";
 import { Minus, TrendingDown, TrendingUp } from "lucide-react-native";
 import { useState, type ReactNode } from "react";
-import {
-	ActivityIndicator,
-	ScrollView,
-	useWindowDimensions,
-	View,
-} from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import {
 	VictoryAxis,
 	VictoryChart,
@@ -17,7 +11,7 @@ import {
 	VictoryScatter,
 } from "victory-native";
 
-import { SafeAreaView } from "@/components/safe-area-view";
+import { Screen, ScreenLoading, ScreenMessage } from "@/components/screen";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import {
@@ -359,61 +353,55 @@ export default function JournalCharts() {
 	const failed = !indicatorsQuery.data || !entriesQuery.data;
 
 	return (
-		<SafeAreaView className="flex-1 bg-background" edges={["bottom"]}>
-			<ScrollView
-				className="flex-1"
-				contentContainerClassName="gap-4 p-4 pb-16"
-			>
-				<SegmentedControl
-					values={PERIODS.map((option) => PERIOD_LABELS[option])}
-					selectedIndex={PERIODS.indexOf(period)}
-					onChange={(event) => {
-						const option = PERIODS[event.nativeEvent.selectedSegmentIndex];
-						if (option) setPeriod(option);
-					}}
-					// Follows the app's theme, which can differ from the system's
-					appearance={isDarkColorScheme ? "dark" : "light"}
-				/>
+		// Full width: the charts are sized on the window
+		<Screen width="full" contentContainerClassName="gap-4">
+			<SegmentedControl
+				values={PERIODS.map((option) => PERIOD_LABELS[option])}
+				selectedIndex={PERIODS.indexOf(period)}
+				onChange={(event) => {
+					const option = PERIODS[event.nativeEvent.selectedSegmentIndex];
+					if (option) setPeriod(option);
+				}}
+				// Follows the app's theme, which can differ from the system's
+				appearance={isDarkColorScheme ? "dark" : "light"}
+			/>
 
-				{isLoading ? (
-					<View className="items-center py-16">
-						<ActivityIndicator size="large" />
-					</View>
-				) : failed ? (
-					<View className="items-center gap-4 py-16">
-						<Text className="text-center text-muted">
-							{errorMessage(
-								indicatorsQuery.error ?? entriesQuery.error,
-								"Impossible de charger les courbes.",
-							)}
-						</Text>
-						<Button
-							variant="secondary"
-							onPress={() => {
-								indicatorsQuery.refetch();
-								entriesQuery.refetch();
-							}}
-						>
-							<Button.Label>Réessayer</Button.Label>
-						</Button>
-					</View>
-				) : indicators.length === 0 ? (
-					<Text className="py-16 text-center text-muted">
-						Aucun indicateur à afficher. Ajoute-en un depuis le journal.
-					</Text>
-				) : (
-					indicators.map((indicator) => (
-						<IndicatorCard
-							key={indicator.id}
-							indicator={indicator}
-							entries={entries}
-							from={from}
-							today={today}
-							colors={themeColors}
-						/>
-					))
-				)}
-			</ScrollView>
-		</SafeAreaView>
+			{/* Under the period picker, which stays usable while a period loads */}
+			{isLoading ? (
+				<ScreenLoading className="py-16" />
+			) : failed ? (
+				<ScreenMessage
+					className="py-16"
+					message={errorMessage(
+						indicatorsQuery.error ?? entriesQuery.error,
+						"Impossible de charger les courbes.",
+					)}
+					isAlert
+					action={{
+						label: "Réessayer",
+						onPress: () => {
+							indicatorsQuery.refetch();
+							entriesQuery.refetch();
+						},
+					}}
+				/>
+			) : indicators.length === 0 ? (
+				<ScreenMessage
+					className="py-16"
+					message="Aucun indicateur à afficher. Ajoute-en un depuis le journal."
+				/>
+			) : (
+				indicators.map((indicator) => (
+					<IndicatorCard
+						key={indicator.id}
+						indicator={indicator}
+						entries={entries}
+						from={from}
+						today={today}
+						colors={themeColors}
+					/>
+				))
+			)}
+		</Screen>
 	);
 }
