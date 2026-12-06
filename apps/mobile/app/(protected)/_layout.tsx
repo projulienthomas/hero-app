@@ -14,11 +14,13 @@ export default function ProtectedLayout() {
 			<ResumeGuidedSession />
 			<ReminderSync />
 			{/* Every screen pushed here has a header with a back arrow only: a back title would be
-			    wrong when the same screen is reached from several places. */}
+			    wrong when the same screen is reached from several places. The header is opaque: on
+			    iOS 26 a transparent one lets a scroll view lose its top inset after the keyboard. */}
 			<Stack
 				screenOptions={{
 					headerShown: true,
 					headerShadowVisible: true,
+					headerTransparent: false,
 					headerBackButtonDisplayMode: "minimal",
 				}}
 			>
