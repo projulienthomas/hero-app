@@ -46,3 +46,7 @@ The library was described above as "seeded from a public domain source". That wa
 - Two movements were added with drawings from Wikimedia Commons by BruceBlaus, under CC BY-SA 4.0: author and license are shown with the image.
 
 The mapping lives in `scripts/movement-visuals.json`; the names, muscles and instructions still come from free-exercise-db.
+
+## Note (2026-12-06): archived programs
+
+Since migration `20261208090000_program_archive`, a program can be archived (`programs.archived_at`): its days are no longer offered nor expected, its sessions and history stay. `profiles.active_program_id` must point at one of the user's own programs not archived, and archiving the active program moves it to the oldest program not archived. See [ADR-0006](0006-program-archive.md).

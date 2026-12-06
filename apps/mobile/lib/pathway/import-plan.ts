@@ -166,7 +166,13 @@ export type ImportStep =
 	| {
 			kind: "program";
 			label: string;
-			row: { id: string; owner_id: string; name: string };
+			row: {
+				id: string;
+				owner_id: string;
+				name: string;
+				/** A new program archived in the file */
+				archived_at: string | null;
+			};
 	  }
 	| { kind: "day"; label: string; row: DayInsert }
 	| ({ kind: "cadence"; label: string; dayId: string } & DayCadence)
@@ -200,9 +206,19 @@ export type ImportSummary = {
 	transitions: number;
 };
 
+/**
+ * What the end of the import offers to follow, never applied without the user: the programs it
+ * creates not archived (to make one active) and the pathways it creates without a history (to start)
+ */
+export type ImportFollowUp = {
+	programs: { id: string; name: string }[];
+	pathways: { id: string; name: string }[];
+};
+
 export type ImportPlan = {
 	steps: ImportStep[];
 	summary: ImportSummary;
+	followUp: ImportFollowUp;
 	/** What the import leaves as it is, said to the user before they confirm */
 	warnings: string[];
 };
@@ -296,6 +312,7 @@ export function planImport(
 		pathways: { created: [], updated: [], unchanged: [] },
 		transitions: 0,
 	};
+	const followUp: ImportFollowUp = { programs: [], pathways: [] };
 	const fail = (path: string, message: string) => {
 		errors.push({ path, message });
 		return null;
@@ -473,10 +490,18 @@ export function planImport(
 			steps.push({
 				kind: "program",
 				label: `Programme « ${program.name.trim()} »`,
-				row: { id: programId, owner_id: ctx.userId, name: program.name.trim() },
+				row: {
+					id: programId,
+					owner_id: ctx.userId,
+					name: program.name.trim(),
+					archived_at: program.archived ? options.now : null,
+				},
 			});
 			programs.set(key(program.name), { id: programId, days });
 			summary.programs.created.push(program.name.trim());
+			if (!program.archived) {
+				followUp.programs.push({ id: programId, name: program.name.trim() });
+			}
 		} else {
 			summary.programs.existing.push(program.name.trim());
 		}
@@ -768,6 +793,10 @@ export function planImport(
 
 		// The history only goes to a pathway without any transition
 		const history = pathway.history ?? [];
+		// A new pathway not started can be started at the end of the import
+		if (!existing && !pathway.archived && history.length === 0) {
+			followUp.pathways.push({ id: pathwayId, name });
+		}
 		if (history.length === 0) return;
 		if (existing && existing.transitions.length > 0) {
 			warnings.push(
@@ -822,7 +851,7 @@ export function planImport(
 	});
 
 	if (errors.length > 0) return { ok: false, errors };
-	return { ok: true, steps, summary, warnings };
+	return { ok: true, steps, summary, followUp, warnings };
 }
 
 type Resolvers = {

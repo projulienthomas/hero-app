@@ -39,8 +39,12 @@ A user's own copy of a program template, with their choices made and free to edi
 _Avoid_: programme
 
 **Active program**:
-The program whose next day is suggested first when starting a session. A user can keep several programs side by side and start a session from a day of any of them; a session always runs the program of its day.
+The one program, never archived, whose **next day** is suggested on the home screen and first in the new session sheet. It only decides the rotation of its days without a cadence: the days with a **cadence** of every program not archived are expected side by side. A user can keep several programs and start a session from a day of any of them; a session always runs the program of its day. Archiving the active program makes the oldest program not archived active. UI: "Définir comme programme actif", "· actif".
 _Avoid_: current program, main program
+
+**Archived program**:
+A program the user no longer follows: its days are no longer offered in the new session sheet, never expected (home screen, **reminders**, **adherence**) and never the **active program**. Its sessions, its days and its history stay, an old session still opens with its day, and it can be brought back. UI: "Archiver", "Désarchiver", "Programme archivé", "· archivé".
+_Avoid_: deleted, inactive, old program
 
 **Program day**:
 One of a program's training days, with its ordered slots.
@@ -138,6 +142,10 @@ _Avoid_: circuit, tour
 **Rest**:
 The pause after a set before the next one; for a unilateral movement it can be taken after each side.
 _Avoid_: repos, timer
+
+**Timer**:
+A countdown the user starts on their own, from the timer screen or the exercise screen; it is kept on the phone, announced when it ends, and runs on the same engine as the rest.
+_Avoid_: stopwatch, chrono
 
 **Tempo**:
 The prescribed speed of a repetition's phases, such as a two-second hold at the top.

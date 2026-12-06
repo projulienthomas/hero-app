@@ -44,6 +44,7 @@ Its limits are the reason for [ADR-0001](adr/0001-programs-as-data.md): session 
 - **Warm-up ramp** generated from the working weight; warm-up sets do not count in stats.
 - Neutral movement library with images, each credited in the app: photos from free-exercise-db (origin undocumented), CC0 AI-generated illustrations not reviewed by a professional (open-exercise-illustrations), and two CC BY-SA 4.0 drawings from Wikimedia Commons.
 - Migration of existing accounts without losing history.
+- Several programs side by side: the **active program** gives the next day; the days with a **cadence** of every program are expected. A program no longer followed is **archived**: it leaves the new session sheet, "Aujourd'hui", the reminders and adherence, and keeps its history ([ADR-0006](adr/0006-program-archive.md)).
 
 ### Journal and export
 
@@ -61,7 +62,7 @@ Its limits are the reason for [ADR-0001](adr/0001-programs-as-data.md): session 
 - A global view (every stage on a timeline, the day of the pathway, the current stage and its criteria met) and a stage view (each criterion with its value and a sentence, the groups, the watch rules, the history). The home screen shows the current stage of each pathway and the app's proposal; the day-by-day view shows the stage of each day and marks the days a stage changed.
 - Program days linked to stages are only expected while one of those stages is current.
 - The app proposes a **transition** (move on, step back, an alert); the user confirms it with a date and a note, or chooses "Plus tard". The last transition can be undone; a stage can be changed by hand at any time.
-- Pathways need a connection, like the journal. They are in the complete export, and a pathway written by the user (with its indicators, movements, programs and history) can be imported from a JSON file ([IMPORT.md](IMPORT.md)); importing the same file again creates nothing.
+- Pathways need a connection, like the journal. They are in the complete export, and a pathway written by the user (with its indicators, movements, programs and history) can be imported from a JSON file ([IMPORT.md](IMPORT.md)); importing the same file again creates nothing. At the end, the app offers to make a new program active and to start a new pathway; it never does either on its own.
 
 ### Reminders
 

@@ -26,6 +26,8 @@ import {
 	pickTextFile,
 } from "@/lib/pick-text-file";
 import { useImportContext, useRunImport } from "@/lib/queries/import";
+import { useProfile } from "@/lib/queries/profile";
+import { useSetActiveProgram } from "@/lib/queries/programs";
 import { useThemeColors } from "@/lib/theme";
 
 // Errors shown at once: a file written by hand can have many, the first ones are the useful ones
@@ -84,6 +86,71 @@ function summaryLines(summary: ImportSummary): string[] {
 	return lines;
 }
 
+// The end of an import: what it created that can be followed. Nothing is made active or started
+// without a tap.
+function FollowUp(props: { plan: ImportPlan }) {
+	const router = useRouter();
+	const profile = useProfile();
+	const setActiveProgram = useSetActiveProgram();
+	const [failure, setFailure] = useState<string | null>(null);
+	const activeId = profile.data?.active_program_id ?? null;
+	const { programs, pathways } = props.plan.followUp;
+
+	const activate = (programId: string) => {
+		const profileId = profile.data?.id;
+		if (!profileId) return;
+		setFailure(null);
+		setActiveProgram.mutate(
+			{ profileId, programId },
+			{
+				onError: (error) =>
+					setFailure(
+						errorMessage(error, "Impossible de changer de programme actif."),
+					),
+			},
+		);
+	};
+
+	return (
+		<>
+			{programs.map((program) =>
+				program.id === activeId ? (
+					<Text key={program.id} className="text-sm">
+						« {program.name} » est ton programme actif.
+					</Text>
+				) : (
+					<View key={program.id} className="gap-2">
+						<Text className="text-sm">
+							Suivre « {program.name} » maintenant ?
+						</Text>
+						<Button
+							variant="secondary"
+							onPress={() => activate(program.id)}
+							isDisabled={setActiveProgram.isPending || !profile.data}
+						>
+							<Button.Label>Rendre actif</Button.Label>
+						</Button>
+					</View>
+				),
+			)}
+			{pathways.map((pathway) => (
+				<Button
+					key={pathway.id}
+					variant="secondary"
+					onPress={() => router.push(`/pathway/${pathway.id}`)}
+				>
+					<Button.Label>Commencer « {pathway.name} »</Button.Label>
+				</Button>
+			))}
+			{failure && (
+				<Text className="text-sm text-danger" accessibilityRole="alert">
+					{failure}
+				</Text>
+			)}
+		</>
+	);
+}
+
 // Import of a pathway file (docs/IMPORT.md): a JSON chosen in Files or pasted, checked, shown as a
 // plan, then written step by step. The same file imported again writes nothing new.
 export default function Import() {
@@ -100,11 +167,12 @@ export default function Import() {
 		label: string;
 	} | null>(null);
 	const [failure, setFailure] = useState<string | null>(null);
-	const [done, setDone] = useState(false);
+	// The plan written to the end, kept for what it offers to follow
+	const [finished, setFinished] = useState<ImportPlan | null>(null);
 
 	const check = async (text: string, source: string) => {
 		setFailure(null);
-		setDone(false);
+		setFinished(null);
 		setChecked(null);
 		const parsed = parseImport(text);
 		if (!parsed.ok) {
@@ -155,7 +223,7 @@ export default function Import() {
 					setProgress({ done: stepDone, total, label });
 				},
 			});
-			setDone(true);
+			setFinished(checked.plan);
 			setChecked(null);
 			setPasted("");
 		} catch (error) {
@@ -291,9 +359,10 @@ export default function Import() {
 					</Text>
 				)}
 
-				{done && (
+				{finished && (
 					<View className="gap-3 rounded-xl border border-border bg-surface p-4">
 						<Text className="font-semibold">Import terminé.</Text>
+						<FollowUp plan={finished} />
 						<Button
 							variant="secondary"
 							onPress={() => router.push("/(protected)/pathways")}

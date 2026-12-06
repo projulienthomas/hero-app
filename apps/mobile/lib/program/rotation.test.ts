@@ -3,8 +3,11 @@ import { test } from "node:test";
 
 import {
 	activeProgramFirst,
+	activeProgramOf,
+	currentPrograms,
 	lastSessionByDay,
 	nextProgramDay,
+	sessionPrograms,
 } from "./rotation.ts";
 
 const days = [
@@ -125,4 +128,72 @@ test("the active program comes first, the others from the oldest", () => {
 	);
 	// The list given is not reordered in place
 	assert.equal(programs[0].id, "p3");
+});
+
+const listed = [
+	{
+		id: "c",
+		name: "Programme C",
+		created_at: "2026-03-01T00:00:00Z",
+		archived_at: null,
+	},
+	{
+		id: "a",
+		name: "Programme A",
+		created_at: "2026-01-01T00:00:00Z",
+		archived_at: "2026-04-01T00:00:00Z",
+	},
+	{
+		id: "b",
+		name: "Programme B",
+		created_at: "2026-02-01T00:00:00Z",
+		archived_at: null,
+	},
+	{ id: "d", name: "Programme D", created_at: "2026-04-01T00:00:00Z" },
+];
+
+test("archived programs come last, the active one first", () => {
+	assert.deepEqual(
+		activeProgramFirst(listed, "c").map((p) => p.id),
+		["c", "b", "d", "a"],
+	);
+	assert.deepEqual(
+		activeProgramFirst(listed, null).map((p) => p.id),
+		["b", "c", "d", "a"],
+	);
+});
+
+test("current programs: not archived, oldest first (a list without the column is current)", () => {
+	assert.deepEqual(
+		currentPrograms(listed).map((p) => p.id),
+		["b", "c", "d"],
+	);
+});
+
+test("the active program: the profile's, else the oldest current one, else none", () => {
+	assert.equal(activeProgramOf(listed, "c")?.id, "c");
+	// An archived program is never the active one
+	assert.equal(activeProgramOf(listed, "a")?.id, "b");
+	assert.equal(activeProgramOf(listed, null)?.id, "b");
+	assert.equal(activeProgramOf(listed, "unknown")?.id, "b");
+	assert.equal(activeProgramOf([listed[1]], "a"), null);
+	assert.equal(activeProgramOf([], null), null);
+});
+
+test("the new session sheet: the active program, then the other current ones, never an archived one", () => {
+	const withActive = sessionPrograms(listed, "d");
+	assert.equal(withActive.active?.id, "d");
+	assert.deepEqual(
+		withActive.others.map((p) => p.id),
+		["b", "c"],
+	);
+	// No active program (or an archived one): every current program is listed
+	for (const activeId of [null, "a"]) {
+		const without = sessionPrograms(listed, activeId);
+		assert.equal(without.active, null);
+		assert.deepEqual(
+			without.others.map((p) => p.id),
+			["b", "c", "d"],
+		);
+	}
 });

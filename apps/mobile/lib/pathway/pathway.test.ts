@@ -39,6 +39,7 @@ import {
 } from "./explain.ts";
 import {
 	activeDays,
+	criteriaDays,
 	sessionFacts,
 	type ActiveDay,
 	type Criterion,
@@ -762,6 +763,108 @@ test("a program day linked to stages is only expected during them", () => {
 	);
 	// Without pathways, every day is expected
 	assert.equal(activeDays(programs).length, 3);
+});
+
+// Archived programs
+
+const archivePrograms = [
+	{
+		id: "pa",
+		name: "Programme A",
+		archived_at: null,
+		program_days: [
+			{
+				id: "a1",
+				name: "Jour 1",
+				position: 1,
+				cadence: "per_day" as const,
+				cadence_count: 1,
+				min_gap_hours: null,
+			},
+		],
+	},
+	{
+		id: "pb",
+		name: "Programme B",
+		archived_at: "2026-06-20T10:00:00.000Z",
+		program_days: [
+			{
+				id: "b1",
+				name: "Jour 1",
+				position: 1,
+				cadence: "per_day" as const,
+				cadence_count: 2,
+				min_gap_hours: 24,
+			},
+		],
+	},
+];
+
+test("the days of an archived program are never expected, even linked to a current stage", () => {
+	const links = [{ stage_id: "e1", program_day_id: "b1" }];
+	const states: Pick<PathwayState, "status" | "stageId" | "enteredOn">[] = [
+		{ status: "active", stageId: "e1", enteredOn: "2026-06-01" },
+	];
+	assert.deepEqual(
+		activeDays(archivePrograms, links, states).map((item) => item.id),
+		["a1"],
+	);
+	assert.deepEqual(
+		activeDays(archivePrograms).map((item) => item.id),
+		["a1"],
+	);
+	// A list kept on the device by an earlier build has no archived_at: its programs are current
+	const [, archived] = archivePrograms;
+	const { archived_at: _, ...withoutColumn } = archived;
+	assert.equal(activeDays([withoutColumn]).length, 1);
+	// Nothing is due today from it
+	const now = local(2026, 6, 30, 9);
+	assert.deepEqual(
+		dueToday(activeDays(archivePrograms), [], now).map((item) => item.dayId),
+		["a1"],
+	);
+});
+
+test("criteria still name the day of an archived program and count its sessions, adherence expects nothing", () => {
+	const days = criteriaDays(archivePrograms);
+	assert.deepEqual(
+		days.map((item) => [item.id, item.cadence, item.programName]),
+		[
+			["a1", "per_day", "Programme A"],
+			["b1", "free", "Programme B"],
+		],
+	);
+	const sessions = sessionFacts([
+		row("b1", local(2026, 6, 10, 8)),
+		row("b1", local(2026, 6, 12, 23, 30)),
+		row("b1", local(2026, 6, 15, 0, 30)),
+	]);
+	const ctx = context({ enteredOn: "2026-06-01", sessions, days });
+	const count = evaluateCriterion(
+		criterion({
+			id: "s",
+			kind: "sessions",
+			session_measure: "sessions",
+			count_min: 3,
+			program_day_id: "b1",
+		}),
+		ctx,
+	);
+	assert.equal(count.value, 3);
+	assert.equal(count.status, "met");
+	assert.match(count.rule, /« Jour 1 »/);
+	const rate = evaluateCriterion(
+		criterion({
+			id: "s",
+			kind: "sessions",
+			session_measure: "adherence",
+			threshold: 80,
+			program_day_id: "b1",
+		}),
+		ctx,
+	);
+	assert.equal(rate.status, "insufficient_data");
+	assert.equal(rate.possible, 0);
 });
 
 // Criteria

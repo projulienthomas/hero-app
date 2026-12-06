@@ -71,3 +71,39 @@ jobs:
                 raise exception 'program-specific default movements are back';
               end if;
             end \$\$;"
+      # Archiving the active program moves it to another program; an archived one cannot become active
+      - name: Active program stays current
+        run: |
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -Atc "
+            do \$\$
+            declare
+              v_uid uuid;
+              v_active uuid;
+              v_moved uuid;
+            begin
+              select id into v_uid from auth.users where email = 'test@hero.local';
+              select active_program_id into v_active from public.profiles where id = v_uid;
+              if v_active is null then
+                raise exception 'test account has no active program';
+              end if;
+              -- Everything below is rolled back by the last exception
+              begin
+                insert into public.programs (owner_id, name) values (v_uid, 'Programme B');
+                update public.programs set archived_at = now() where id = v_active;
+                select active_program_id into v_moved from public.profiles where id = v_uid;
+                if v_moved is null or v_moved = v_active
+                   or not exists (select 1 from public.programs
+                                  where id = v_moved and owner_id = v_uid and archived_at is null) then
+                  raise exception 'archiving the active program did not move it';
+                end if;
+                begin
+                  update public.profiles set active_program_id = v_active where id = v_uid;
+                  raise exception 'an archived program became the active one';
+                exception when sqlstate '22023' then
+                  null;
+                end;
+                raise exception using errcode = 'HR000', message = 'roll back';
+              exception when sqlstate 'HR000' then
+                null;
+              end;
+            end \$\$;"

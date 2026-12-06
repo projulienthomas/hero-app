@@ -61,9 +61,11 @@ function StartButton(props: {
 	);
 }
 
-// One program day with a cadence: what is done today or this week, and what to do next
+// One program day with a cadence: what is done today or this week, and what to do next. The name of its
+// program is shown when it is not the active one.
 function DueRow(props: {
 	item: DueItem;
+	showProgram: boolean;
 	now: Date;
 	pendingDayId: string | null | undefined;
 	onStart: () => void;
@@ -106,6 +108,11 @@ function DueRow(props: {
 					<Text className="text-base font-medium" numberOfLines={1}>
 						{item.name}
 					</Text>
+					{props.showProgram && (
+						<Text className="text-xs text-muted" numberOfLines={1}>
+							{item.programName}
+						</Text>
+					)}
 					<Text className="text-sm text-muted" numberOfLines={1}>
 						{item.status === "waiting" && item.availableAt !== null
 							? `${progress} · disponible ${availabilityText(item.availableAt, props.now)}`
@@ -143,6 +150,8 @@ export function TodayCard(props: {
 	now: Date;
 	today: string;
 	items: DueItem[];
+	/** The days of the active program: a due day of another program shows its program's name */
+	activeProgramDayIds: string[];
 	ring: { done: number; total: number };
 	nextDay: NextDay | null;
 	/** null: no indicator yet */
@@ -266,6 +275,7 @@ export function TodayCard(props: {
 					<DueRow
 						key={item.dayId}
 						item={item}
+						showProgram={!props.activeProgramDayIds.includes(item.dayId)}
 						now={props.now}
 						pendingDayId={pendingDayId}
 						onStart={() =>

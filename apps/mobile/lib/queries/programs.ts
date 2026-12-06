@@ -79,7 +79,7 @@ export function usePrograms() {
 				await supabase
 					.from("programs")
 					.select(
-						"id, name, created_at, program_days(id, name, position, cadence, cadence_count, min_gap_hours, slots(count))",
+						"id, name, created_at, archived_at, program_days(id, name, position, cadence, cadence_count, min_gap_hours, slots(count))",
 					)
 					.order("created_at", { ascending: true }),
 			);
@@ -138,6 +138,45 @@ export function useSetActiveProgram() {
 			),
 		onSuccess: () =>
 			queryClient.invalidateQueries({ queryKey: queryKeys.profile }),
+	});
+}
+
+// Archives a program: its days are no longer offered nor expected, its sessions and history stay. When it
+// was the active one, the database moves the active program to the oldest program not archived.
+export function useArchiveProgram() {
+	const queryClient = useQueryClient();
+
+	return useMutation({
+		mutationFn: async (id: string) =>
+			unwrap(
+				await supabase
+					.from("programs")
+					.update({ archived_at: new Date().toISOString() })
+					.eq("id", id),
+			),
+		onSettled: () => {
+			queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+			queryClient.invalidateQueries({ queryKey: queryKeys.programs });
+		},
+	});
+}
+
+// Brings an archived program back: its days are offered and expected again
+export function useUnarchiveProgram() {
+	const queryClient = useQueryClient();
+
+	return useMutation({
+		mutationFn: async (id: string) =>
+			unwrap(
+				await supabase
+					.from("programs")
+					.update({ archived_at: null })
+					.eq("id", id),
+			),
+		onSettled: () => {
+			queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+			queryClient.invalidateQueries({ queryKey: queryKeys.programs });
+		},
 	});
 }
 

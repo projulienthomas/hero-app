@@ -25,10 +25,11 @@ import { SafeAreaView } from "@/components/safe-area-view";
 import { Sheet } from "@/components/sheet";
 import { Button, Input } from "heroui-native";
 import { Text } from "@/components/ui/text";
-import { activeProgramFirst } from "@/lib/program/rotation";
+import { activeProgramFirst, currentPrograms } from "@/lib/program/rotation";
 import { useMovements } from "@/lib/queries/movements";
 import { useProfile } from "@/lib/queries/profile";
 import {
+	useArchiveProgram,
 	useCreateProgram,
 	useCreateProgramDay,
 	useDeleteProgram,
@@ -40,6 +41,7 @@ import {
 	useReorderProgramDays,
 	useSaveProgramDay,
 	useSetActiveProgram,
+	useUnarchiveProgram,
 } from "@/lib/queries/programs";
 import {
 	prescriptionLabels,
@@ -67,7 +69,8 @@ interface ExerciseProgram {
 export default function ProgramPage() {
 	const themeColors = useThemeColors();
 
-	// The user's programs, the active one first. The one shown here is edited without becoming active.
+	// The user's programs, the active one first, archived ones last. The one shown here is edited without
+	// becoming active.
 	const profileQuery = useProfile();
 	const programsQuery = usePrograms();
 	const activeProgramId = profileQuery.data?.active_program_id ?? null;
@@ -97,6 +100,8 @@ export default function ProgramPage() {
 	const renameProgram = useRenameProgram();
 	const deleteProgram = useDeleteProgram();
 	const setActiveProgram = useSetActiveProgram();
+	const archiveProgram = useArchiveProgram();
+	const unarchiveProgram = useUnarchiveProgram();
 	// Local draft, edited until saved
 	const [exercises, setExercises] = useState<ExerciseProgram[]>([]);
 	const [targetExercise, setTargetExercise] = useState<number | null>(null);
@@ -237,10 +242,11 @@ export default function ProgramPage() {
 	const confirmDeleteProgram = (target: ProgramListItem) => {
 		const profileId = profileQuery.data?.id;
 		if (!profileId) return;
-		// Deleting the active program makes the next one active
+		// Deleting the active program makes the next one not archived active
 		const nextActiveId =
 			target.id === activeProgramId
-				? (programs.find((p) => p.id !== target.id)?.id ?? null)
+				? (currentPrograms(programs).find((p) => p.id !== target.id)?.id ??
+					null)
 				: null;
 		Alert.alert(
 			`Supprimer « ${target.name} » ?`,
@@ -266,15 +272,59 @@ export default function ProgramPage() {
 		);
 	};
 
+	// Archived: no longer offered nor expected, history kept. When it was the active program, the
+	// database makes the oldest program not archived active.
+	const confirmArchiveProgram = (target: ProgramListItem) => {
+		Alert.alert(
+			`Archiver « ${target.name} » ?`,
+			"Ses jours ne seront plus proposés ni attendus. L’historique est conservé.",
+			[
+				{ text: "Annuler", style: "cancel" },
+				{
+					text: "Archiver",
+					onPress: () =>
+						archiveProgram.mutate(target.id, {
+							onError: showError("Impossible d’archiver le programme."),
+						}),
+				},
+			],
+		);
+	};
+
+	const restoreProgram = (target: ProgramListItem) =>
+		unarchiveProgram.mutate(target.id, {
+			onError: showError("Impossible de désarchiver le programme."),
+		});
+
 	// Tapping the program shown opens its menu
 	const programMenuActions = (target: ProgramListItem): MenuAction[] => [
 		{ id: "rename", title: "Renommer", image: "pencil" },
-		...(target.id !== activeProgramId
+		...(target.id !== activeProgramId && !target.archived_at
 			? [
 					{
 						id: "activate",
 						title: "Définir comme programme actif",
 						image: "checkmark.circle" as const,
+					},
+				]
+			: []),
+		// Archiving needs another program not archived to stay
+		...(!target.archived_at &&
+		currentPrograms(programs).some((p) => p.id !== target.id)
+			? [
+					{
+						id: "archive",
+						title: "Archiver",
+						image: "archivebox" as const,
+					},
+				]
+			: []),
+		...(target.archived_at
+			? [
+					{
+						id: "unarchive",
+						title: "Désarchiver",
+						image: "tray.and.arrow.up" as const,
 					},
 				]
 			: []),
@@ -297,6 +347,10 @@ export default function ProgramPage() {
 			setProgramName({ id: target.id, value: target.name });
 		} else if (action === "activate") {
 			activateProgram(target);
+		} else if (action === "archive") {
+			confirmArchiveProgram(target);
+		} else if (action === "unarchive") {
+			restoreProgram(target);
 		} else if (action === "delete") {
 			confirmDeleteProgram(target);
 		}
@@ -557,6 +611,17 @@ export default function ProgramPage() {
 													· actif
 												</Text>
 											)}
+											{p.archived_at && (
+												<Text
+													className={
+														shown
+															? "text-xs text-background"
+															: "text-xs text-muted"
+													}
+												>
+													· archivé
+												</Text>
+											)}
 											{shown && (
 												<ChevronDown size={14} color={themeColors.background} />
 											)}
@@ -577,7 +642,7 @@ export default function ProgramPage() {
 													accessible
 													accessibilityRole="button"
 													accessibilityState={{ selected: true }}
-													accessibilityHint="Renommer, rendre actif ou supprimer ce programme"
+													accessibilityHint="Renommer, rendre actif, archiver ou supprimer ce programme"
 													className="flex-row items-center gap-1 px-4 py-2 rounded-lg border bg-foreground border-foreground"
 												>
 													{chip}

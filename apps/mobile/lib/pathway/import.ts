@@ -276,6 +276,8 @@ const programSchema = z
 		name: text(200),
 		/** In the export: the active program. Not changed by an import */
 		active: z.boolean().nullish(),
+		/** true: a new program is created archived. An existing program is never changed */
+		archived: z.boolean().nullish(),
 		days: z.array(programDaySchema).min(1),
 	})
 	.strict()

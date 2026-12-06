@@ -47,6 +47,7 @@ flowchart TD
 
 - **Home**: previous session (opens the Séances tab), trophy progress, shortcut to create an exercise type.
 - **Séances** tab: list of sessions, newest first.
+- **Programme** (Settings): one chip per program, the active one first and archived ones last ("· archivé"). The menu of the program shown renames it, makes it active, archives it after a confirmation (its days are no longer offered nor expected; archiving the active program makes the oldest other one active), unarchives it or deletes it. The new session sheet offers the active program's days, then the other programs not archived, then a free session.
 - **Settings** tab, a grouped list: Entraînement (Programme, Mes exercices, Parcours, Statistiques, Trophées, Minuteur), Journal (Indicateurs, Courbes, Rappels), Données (export and both imports), Compte (Profil, Apparence light / dark / auto, Feedback in a form sheet, Crédits, sign out last).
 
 ### Follow a pathway
@@ -111,13 +112,17 @@ flowchart TD
   check --> plan["Names resolved against the account<br/>plan: to create, already there, warnings"]
   plan -- "nothing new" --> upToDate["Rien à importer"]
   plan --> run["Importer: steps written one by one, progress"]
-  run --> pathways[Voir mes parcours]
+  run --> followUp["Import terminé<br/>Suivre « X » maintenant ? · Rendre actif<br/>Commencer « Y »"]
+  followUp -- "Rendre actif" --> active["Active program: its next day on Home"]
+  followUp -- "Commencer « Y »" --> pathway["pathway/[id]: Commencer"]
+  followUp --> pathways[Voir mes parcours]
   source -- CSV --> columns["One card per column:<br/>an indicator, Créer un indicateur, Ignorer"]
   columns --> preview["Values to write, already noted, kept,<br/>refused with line and reason"]
   preview --> write["Importer: batches of 500 upserts"] --> journal[Ouvrir le journal]
 ```
 
 - The JSON import reads the file format of [IMPORT.md](IMPORT.md), or the app's complete export. Names already in the account are reused; importing the same file again writes nothing. A run cut short is completed by importing the same file again.
+- At the end, each program the import created (not archived) is offered with "Rendre actif", and each pathway it created without a history with "Commencer « Y »". Nothing is made active or started without a tap.
 - The CSV import never clears a value; a value noted differently is kept unless "Remplacer" is chosen.
 - Choosing a file needs a build with `expo-document-picker`; pasting the text works in every build.
 

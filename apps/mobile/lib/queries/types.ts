@@ -55,7 +55,7 @@ export type Program = Tables<"programs"> & { program_days: ProgramDay[] };
 // A program as listed to pick one, or one of its days: no slots, only how many each day has
 export type ProgramListItem = Pick<
 	Tables<"programs">,
-	"id" | "name" | "created_at"
+	"id" | "name" | "created_at" | "archived_at"
 > & {
 	program_days: (Pick<
 		ProgramDay,

@@ -5,9 +5,9 @@ import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
 import { Sheet } from "@/components/sheet";
 import {
-	activeProgramFirst,
 	lastSessionByDay,
 	nextProgramDay,
+	sessionPrograms,
 } from "@/lib/program/rotation";
 import { useActiveProgram, usePrograms } from "@/lib/queries/programs";
 import { useProgramDaySessions } from "@/lib/queries/sessions";
@@ -90,21 +90,23 @@ function ProgramDayChoices(props: {
 }
 
 export default function NewSessionButton() {
-	const program = useActiveProgram();
+	const activeProgram = useActiveProgram();
 	const programs = usePrograms();
 	const startSession = useStartSession();
-	const days: DayChoice[] = (program.data?.program_days ?? []).map((day) => ({
+	// The database never lets an archived program be the active one; a copy kept on the device might
+	const program = activeProgram.data?.archived_at ? null : activeProgram.data;
+	const days: DayChoice[] = (program?.program_days ?? []).map((day) => ({
 		id: day.id,
 		name: day.name,
 		position: day.position,
 		slotCount: day.slots.length,
 	}));
-	// The user's other programs: a session can start from one of their days, the active program stays
-	const activeProgramId = program.data?.id ?? null;
-	const otherPrograms = activeProgramFirst(
+	// The user's other current programs: a session can start from one of their days, the active program
+	// stays. Archived programs are never offered.
+	const otherPrograms = sessionPrograms(
 		programs.data ?? [],
-		activeProgramId,
-	).filter((p) => p.id !== activeProgramId);
+		program?.id ?? null,
+	).others;
 	const isLoading = startSession.isPending;
 	const [open, setOpen] = useState(false);
 	const [expandedProgramId, setExpandedProgramId] = useState<string | null>(
@@ -150,10 +152,8 @@ export default function NewSessionButton() {
 							<Text className="text-xl font-bold text-foreground mb-1">
 								Nouvelle séance
 							</Text>
-							{program.data && (
-								<Text className="text-sm text-muted mb-4">
-									{program.data.name}
-								</Text>
+							{program && (
+								<Text className="text-sm text-muted mb-4">{program.name}</Text>
 							)}
 							<View className="gap-2">
 								{days.length > 0 && (
@@ -161,7 +161,7 @@ export default function NewSessionButton() {
 								)}
 								{otherPrograms.length > 0 && (
 									<Text className="mt-2 text-sm text-muted">
-										{program.data ? "Autres programmes" : "Programmes"}
+										{program ? "Autres programmes" : "Programmes"}
 									</Text>
 								)}
 								{otherPrograms.map((other) => {

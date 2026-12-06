@@ -37,7 +37,7 @@ import {
 	journalProgress,
 } from "@/lib/journal/values";
 import { dayRing, dueToday } from "@/lib/pathway/cadence";
-import { activeDays, sessionFacts } from "@/lib/pathway/model";
+import { activeDays, criteriaDays, sessionFacts } from "@/lib/pathway/model";
 import {
 	currentPathways,
 	overviewOf,
@@ -49,7 +49,7 @@ import {
 	streak,
 	weeklyActiveDays,
 } from "@/lib/pathway/streaks";
-import { nextProgramDay } from "@/lib/program/rotation";
+import { activeProgramOf, nextProgramDay } from "@/lib/program/rotation";
 import { useIndicatorEntries, useIndicators } from "@/lib/queries/journal";
 import {
 	PATHWAY_HISTORY_DAYS,
@@ -152,13 +152,12 @@ export default function Home() {
 	const ring = dayRing(items, journal ?? { filled: 0, total: 0 });
 	const pinned = pinnedIndicators(allIndicators);
 
-	// The active program's next day, among its days without a cadence (those are listed above)
-	const activeProgram =
-		programs.data?.find(
-			(program) => program.id === profile.data?.active_program_id,
-		) ??
-		programs.data?.[0] ??
-		null;
+	// The active program's next day, among its days without a cadence (those are listed above). The
+	// profile's active program when it is not archived, else the oldest one not archived.
+	const activeProgram = activeProgramOf(
+		programs.data ?? [],
+		profile.data?.active_program_id ?? null,
+	);
 	const activeIds = new Set(days.map((day) => day.id));
 	const freeDays = (activeProgram?.program_days ?? []).filter(
 		(day) => day.cadence === "free" && activeIds.has(day.id),
@@ -182,7 +181,8 @@ export default function Home() {
 		indicators: allIndicators,
 		entries,
 		sessions: facts,
-		programDays: activeDays(programs.data ?? []),
+		// Archived programs' days too, for the names and the sessions a criterion counts
+		programDays: criteriaDays(programs.data ?? []),
 	};
 	const followed = currentPathways(pathways).map((pathway) => ({
 		pathway,
@@ -297,6 +297,9 @@ export default function Home() {
 				now={now}
 				today={today}
 				items={items}
+				activeProgramDayIds={(activeProgram?.program_days ?? []).map(
+					(day) => day.id,
+				)}
 				ring={ring}
 				nextDay={nextDay}
 				journal={journal}

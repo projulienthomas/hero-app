@@ -19,6 +19,7 @@ type Named = { name: string } | null;
 export type ExportProgram = {
 	id: string;
 	name: string;
+	archived_at: string | null;
 	program_days: {
 		id: string;
 		name: string;
@@ -205,6 +206,7 @@ function exportPrograms(
 		compact({
 			name: program.name,
 			active: program.id === activeProgramId ? true : null,
+			archived: program.archived_at !== null ? true : null,
 			days: inOrder(program.program_days).map((day) => ({
 				name: day.name,
 				// Only a day with an expected frequency or a delay has a cadence
