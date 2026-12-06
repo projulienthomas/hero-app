@@ -13,6 +13,7 @@ import {
 	VictoryChart,
 	VictoryGroup,
 	VictoryLegend,
+	VictoryScatter,
 	VictoryTheme,
 } from "victory-native";
 
@@ -26,13 +27,35 @@ import {
 	useLastLoggedMovementId,
 	useMovementHistory,
 } from "@/lib/queries/exercises";
+import { formatNumber } from "@/lib/journal/values";
 import { isLibraryMovement } from "@/lib/movement-library";
+import { movementStats, type StatsMetric } from "@/lib/movement-stats";
 import { useMovements } from "@/lib/queries/movements";
 import { setsToArrays, type Movement } from "@/lib/queries/types";
 import { useThemeColors } from "@/lib/theme";
 
 // Snap points for the exercise picker (large lists)
 const SNAP_POINTS = ["50%", "90%"];
+
+// One series per set, as many as the chart has colors
+const MAX_SERIES = 4;
+
+const METRIC_TEXT: Record<
+	StatsMetric,
+	{ title: string; axis: string; unit: string }
+> = {
+	load: {
+		title: "Évolution des charges (kg)",
+		axis: "Charge (kg)",
+		unit: "kg",
+	},
+	reps: {
+		title: "Évolution des répétitions",
+		axis: "Répétitions",
+		unit: "reps",
+	},
+	seconds: { title: "Évolution des durées (s)", axis: "Durée (s)", unit: "s" },
+};
 
 export default function Stats() {
 	const themeColors = useThemeColors();
@@ -55,44 +78,60 @@ export default function Stats() {
 
 	const historyQuery = useMovementHistory(selectedMovement?.id ?? null);
 	const isLoading = isLoadingTypes || historyQuery.isLoading;
-	// One entry per recorded exercise, sets as arrays ordered by set_order
-	const exercise = (historyQuery.data ?? [])
-		.filter((item) => item.sessions)
-		.map((item) => ({
-			date: item.sessions?.date_session as string,
-			weight: setsToArrays(item.logged_sets).weights,
-		}));
+	// One point per logged exercise with a set done, in the order of the sessions
+	const stats = movementStats(
+		(historyQuery.data ?? []).flatMap((item) => {
+			if (!item.sessions) return [];
+			const { reps, weights } = setsToArrays(item.logged_sets);
+			return [
+				{
+					sessionId: item.sessions.id,
+					date: item.sessions.date_session,
+					sets: reps.map((count, i) => ({ count, weight: weights[i] })),
+				},
+			];
+		}),
+		selectedMovement?.measure ?? "reps",
+	);
+	const text = METRIC_TEXT[stats.metric];
+	const seriesColors = [
+		themeColors.chart1,
+		themeColors.chart2,
+		themeColors.chart3,
+		themeColors.chart4,
+	];
+	// Each set is its own series, drawn only where the performance had it
+	const series = Array.from(
+		{ length: Math.min(stats.setCount, MAX_SERIES) },
+		(_, i) => ({
+			name: `Série ${i + 1}`,
+			color: seriesColors[i],
+			data: stats.points
+				.filter((point) => point.values[i] !== undefined)
+				.map((point) => ({ x: new Date(point.date), y: point.values[i] })),
+		}),
+	);
 
 	const onMovementChange = (movement: Movement) => {
 		setPickedTypeId(movement.id);
 	};
 
-	const formatXAxis = (tickFormat: string) => {
-		const formattedDate = format(new Date(tickFormat), "dd/MM/yyyy");
-		return formattedDate;
-	};
+	const formatXAxis = (tick: Date) => format(new Date(tick), "dd/MM/yy");
+	// Few days: one tick per day of a session, not the same day repeated
+	const sessionDays = [
+		...new Map(
+			stats.points.map((point) => {
+				const date = new Date(point.date);
+				return [format(date, "yyyy-MM-dd"), date] as const;
+			}),
+		).values(),
+	];
+	const xTicks = sessionDays.length <= 5 ? sessionDays : undefined;
 
-	// A fourth series is drawn when some exercise had four sets
-	const hasSet4 = exercise.some((item) => item.weight.length >= 4);
-
-	// Prepare data for Victory charts
-	const chartData = exercise.map((exerciseItem) => ({
-		x: new Date(exerciseItem.date),
-		y1: exerciseItem.weight[0] || 0,
-		y2: exerciseItem.weight[1] || 0,
-		y3: exerciseItem.weight[2] || 0,
-		y4: exerciseItem.weight[3] || 0,
-	}));
-
-	// Calculate domain for Y axis
-	const allWeights = exercise
-		.flatMap((item) => item.weight)
-		.filter((w) => w > 0);
-	const minWeight = allWeights.length > 0 ? Math.min(...allWeights) : 0;
-	const maxWeight = allWeights.length > 0 ? Math.max(...allWeights) : 100;
+	// The Y axis starts at zero or a round value under the lowest point
 	const yDomain: [number, number] = [
-		Math.floor(minWeight / 10) * 10 - 10,
-		Math.ceil(maxWeight / 10) * 10 + 10,
+		Math.max(0, Math.floor((stats.min ?? 0) / 10) * 10 - 10),
+		Math.ceil((stats.max ?? 10) / 10) * 10 + 10,
 	];
 
 	return (
@@ -160,15 +199,15 @@ export default function Stats() {
 				{isLoading && (
 					<View className="flex-1 items-center justify-center py-20">
 						<LucideLoader2 size={32} color={themeColors.mutedForeground} />
-						<Text className="mt-4 text-sm text-muted">Chargement...</Text>
+						<Text className="mt-4 text-sm text-muted">Chargement…</Text>
 					</View>
 				)}
 
 				{/* Chart */}
-				{!isLoading && exercise.length > 0 && (
+				{!isLoading && stats.points.length > 0 && (
 					<View className="bg-surface rounded-2xl p-4 mb-5">
 						<Text className="text-lg font-semibold text-center mb-4 text-foreground">
-							Évolution des charges (kg)
+							{text.title}
 						</Text>
 
 						<VictoryChart
@@ -179,6 +218,7 @@ export default function Stats() {
 							padding={{ top: 40, bottom: 60, left: 60, right: 40 }}
 						>
 							<VictoryAxis
+								tickValues={xTicks}
 								tickFormat={(t) => formatXAxis(t)}
 								style={{
 									axis: { stroke: themeColors.border },
@@ -194,7 +234,8 @@ export default function Stats() {
 							<VictoryAxis
 								dependentAxis
 								domain={yDomain}
-								label="Charge (kg)"
+								label={text.axis}
+								tickFormat={(t: number) => formatNumber(t)}
 								style={{
 									axis: { stroke: themeColors.border },
 									grid: { stroke: themeColors.border },
@@ -212,92 +253,50 @@ export default function Stats() {
 							/>
 
 							<VictoryGroup>
-								<VictoryArea
-									data={chartData}
-									x="x"
-									y="y1"
-									style={{
-										data: {
-											fill: themeColors.chart1,
-											fillOpacity: 0.3,
-											stroke: themeColors.chart1,
-											strokeWidth: 2,
-										},
-									}}
-								/>
-								<VictoryArea
-									data={chartData}
-									x="x"
-									y="y2"
-									style={{
-										data: {
-											fill: themeColors.chart2,
-											fillOpacity: 0.3,
-											stroke: themeColors.chart2,
-											strokeWidth: 2,
-										},
-									}}
-								/>
-								<VictoryArea
-									data={chartData}
-									x="x"
-									y="y3"
-									style={{
-										data: {
-											fill: themeColors.chart3,
-											fillOpacity: 0.3,
-											stroke: themeColors.chart3,
-											strokeWidth: 2,
-										},
-									}}
-								/>
-								{hasSet4 && (
+								{series.map((serie) => (
 									<VictoryArea
-										data={chartData}
-										x="x"
-										y="y4"
+										key={`area-${serie.name}`}
+										data={serie.data}
 										style={{
 											data: {
-												fill: themeColors.chart4,
+												fill: serie.color,
 												fillOpacity: 0.3,
-												stroke: themeColors.chart4,
+												stroke: serie.color,
 												strokeWidth: 2,
 											},
 										}}
 									/>
-								)}
+								))}
+								{/* A point per session, so a single session still shows */}
+								{series.map((serie) => (
+									<VictoryScatter
+										key={`points-${serie.name}`}
+										data={serie.data}
+										size={3}
+										style={{ data: { fill: serie.color } }}
+									/>
+								))}
 							</VictoryGroup>
 
 							<VictoryLegend
-								x={width - 200}
-								y={50}
-								orientation="vertical"
-								gutter={20}
+								x={60}
+								y={0}
+								orientation="horizontal"
+								gutter={16}
 								style={{
-									border: { stroke: themeColors.border },
-									title: { fontSize: 20 },
-									labels: { fill: themeColors.foreground },
+									labels: { fill: themeColors.foreground, fontSize: 11 },
 								}}
-								data={[
-									{ name: "Série 1", symbol: { fill: themeColors.chart1 } },
-									{ name: "Série 2", symbol: { fill: themeColors.chart2 } },
-									{ name: "Série 3", symbol: { fill: themeColors.chart3 } },
-									...(hasSet4
-										? [
-												{
-													name: "Série 4",
-													symbol: { fill: themeColors.chart4 },
-												},
-											]
-										: []),
-								]}
+								data={series.map((serie) => ({
+									name: serie.name,
+									symbol: { fill: serie.color },
+								}))}
 							/>
 						</VictoryChart>
 					</View>
 				)}
 
 				{/* No Data State */}
-				{exercise.length === 0 && !isLoading && !historyQuery.error && (
+				{stats.points.length === 0 && !isLoading && !historyQuery.error && (
 					<View className=" text-center">
 						<Text className="text-muted">
 							Aucun historique disponible sur cet exercice.
@@ -306,7 +305,7 @@ export default function Stats() {
 				)}
 
 				{/* Stats Summary */}
-				{!isLoading && exercise.length > 0 && (
+				{!isLoading && stats.points.length > 0 && (
 					<View className="bg-surface rounded-2xl p-4">
 						<Text className="text-lg font-semibold mb-4 text-foreground">
 							Résumé
@@ -315,23 +314,25 @@ export default function Stats() {
 						<View className="flex-row justify-between">
 							<View className="items-center">
 								<Text className="text-2xl font-bold text-foreground">
-									{exercise.length}
+									{stats.sessions}
 								</Text>
-								<Text className="text-sm text-muted">Séances</Text>
+								<Text className="text-sm text-muted">
+									{stats.sessions > 1 ? "Séances" : "Séance"}
+								</Text>
 							</View>
 
 							<View className="items-center">
 								<Text className="text-2xl font-bold text-foreground">
-									{maxWeight}
+									{stats.max !== null ? formatNumber(stats.max) : "–"}
 								</Text>
-								<Text className="text-sm text-muted">Max (kg)</Text>
+								<Text className="text-sm text-muted">Max ({text.unit})</Text>
 							</View>
 
 							<View className="items-center">
 								<Text className="text-2xl font-bold text-foreground">
-									{minWeight}
+									{stats.min !== null ? formatNumber(stats.min) : "–"}
 								</Text>
-								<Text className="text-sm text-muted">Min (kg)</Text>
+								<Text className="text-sm text-muted">Min ({text.unit})</Text>
 							</View>
 						</View>
 					</View>
