@@ -344,7 +344,9 @@ export default function SessionDetail() {
 					title={session.program_day?.name ?? session.label ?? "Séance libre"}
 					date={session.date_session}
 					isDone={session.is_done}
-					onOpenDay={() => setIsDaySheetOpen(true)}
+					onOpenDay={
+						session.program_day_id ? () => setIsDaySheetOpen(true) : null
+					}
 				/>
 
 				{isPreview ? (
