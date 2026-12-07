@@ -29,7 +29,7 @@ import {
 } from "@/lib/queries/exercises";
 import { formatNumber } from "@/lib/journal/values";
 import { isLibraryMovement } from "@/lib/movement-library";
-import { movementStats, type StatsMetric } from "@/lib/movement-stats";
+import { movementStats, yDomain, type StatsMetric } from "@/lib/movement-stats";
 import { useMovements } from "@/lib/queries/movements";
 import { setsToArrays, type Movement } from "@/lib/queries/types";
 import { useThemeColors } from "@/lib/theme";
@@ -129,10 +129,7 @@ export default function Stats() {
 	const xTicks = sessionDays.length <= 5 ? sessionDays : undefined;
 
 	// The Y axis starts at zero or a round value under the lowest point
-	const yDomain: [number, number] = [
-		Math.max(0, Math.floor((stats.min ?? 0) / 10) * 10 - 10),
-		Math.ceil((stats.max ?? 10) / 10) * 10 + 10,
-	];
+	const yAxisDomain = yDomain(stats);
 
 	return (
 		<>
@@ -233,7 +230,7 @@ export default function Stats() {
 							/>
 							<VictoryAxis
 								dependentAxis
-								domain={yDomain}
+								domain={yAxisDomain}
 								label={text.axis}
 								tickFormat={(t: number) => formatNumber(t)}
 								style={{

@@ -32,7 +32,8 @@ export function movementStats(
 	const done = history
 		.map((item) => ({ ...item, sets: item.sets.filter((s) => s.count > 0) }))
 		.filter((item) => item.sets.length > 0)
-		.sort((a, b) => a.date.localeCompare(b.date));
+		// By time, not by text: timestamps can differ in offset or in fractional seconds
+		.sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
 	const loaded = done.some((item) => item.sets.some((s) => s.weight > 0));
 	const metric: StatsMetric = loaded
 		? "load"
@@ -55,4 +56,17 @@ export function movementStats(
 		max: values.length > 0 ? Math.max(...values) : null,
 		min: values.length > 0 ? Math.min(...values) : null,
 	};
+}
+
+/**
+ * The chart's Y axis: from a round value under the lowest point (0 when a point is at 0, such as a body
+ * weight set of a weighted movement, left out of `min`) to a round value above the highest
+ */
+export function yDomain(stats: MovementStats): [number, number] {
+	const plotsZero = stats.points.some((p) => p.values.some((v) => v <= 0));
+	const low = plotsZero ? 0 : (stats.min ?? 0);
+	return [
+		Math.max(0, Math.floor(low / 10) * 10 - 10),
+		Math.ceil((stats.max ?? 10) / 10) * 10 + 10,
+	];
 }
