@@ -663,30 +663,24 @@ describe("finishing from the session screen", () => {
 	});
 
 	test("the end time is now for a session being done, none for one typed in later", () => {
-		const now = new Date("2026-12-07T19:30:00Z");
+		// Local times: the session's day is the device's day, in every time zone the tests run in
+		const at = (day: number, hours: number, minutes = 0) =>
+			new Date(2026, 11, day, hours, minutes).toISOString();
+		const now = new Date(at(7, 19, 30));
 		assert.equal(
-			sessionEndTime(
-				{ date_session: "2026-12-07T18:00:00Z", started_at: null },
-				now,
-			),
+			sessionEndTime({ date_session: at(7, 18), started_at: null }, now),
 			now.toISOString(),
 		);
 		// The guided start counts when there is one
 		assert.equal(
 			sessionEndTime(
-				{
-					date_session: "2026-12-06T08:00:00Z",
-					started_at: "2026-12-07T18:30:00Z",
-				},
+				{ date_session: at(7, 8), started_at: at(7, 18, 30) },
 				now,
 			),
 			now.toISOString(),
 		);
 		assert.equal(
-			sessionEndTime(
-				{ date_session: "2026-12-05T18:00:00Z", started_at: null },
-				now,
-			),
+			sessionEndTime({ date_session: at(5, 18), started_at: null }, now),
 			null,
 		);
 		const limit = new Date(now.getTime() - LIVE_SESSION_MAX_MS).toISOString();
@@ -695,12 +689,31 @@ describe("finishing from the session screen", () => {
 			now.toISOString(),
 		);
 		assert.equal(
+			sessionEndTime({ date_session: at(7, 20), started_at: null }, now),
+			null,
+			"dated after now",
+		);
+	});
+
+	test("a session moved to another day gets no end time, even started a moment ago", () => {
+		const at = (day: number, hours: number, minutes = 0) =>
+			new Date(2026, 11, day, hours, minutes).toISOString();
+		const now = new Date(at(7, 19, 30));
+		// Guided today, then dated yesterday in the form before « Terminer »
+		assert.equal(
 			sessionEndTime(
-				{ date_session: "2026-12-07T20:00:00Z", started_at: null },
+				{ date_session: at(6, 18, 30), started_at: at(7, 18, 30) },
 				now,
 			),
 			null,
-			"dated after now",
+		);
+		// Typed in yesterday evening, finished after midnight
+		assert.equal(
+			sessionEndTime(
+				{ date_session: at(6, 23, 30), started_at: null },
+				new Date(at(7, 0, 30)),
+			),
+			null,
 		);
 	});
 });

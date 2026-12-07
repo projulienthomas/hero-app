@@ -104,12 +104,21 @@ export function useFinishSession() {
 		return result.new_trophies;
 	};
 
-	/** Marks the session done at its end time (sessionEndTime), with the given fields */
+	/**
+	 * Marks the session done at its end time (sessionEndTime), with the given fields: from the date
+	 * saved with it when there is one, so a session moved to another day gets no end time today
+	 */
 	const markDone = async (
 		session: Pick<Session, "id" | "date_session" | "started_at">,
 		changes: Parameters<typeof updateSession.mutateAsync>[0]["changes"] = {},
 	) => {
-		const endedAt = sessionEndTime(session, new Date());
+		const endedAt = sessionEndTime(
+			{
+				date_session: changes.date_session ?? session.date_session,
+				started_at: session.started_at,
+			},
+			new Date(),
+		);
 		await updateSession.mutateAsync({
 			id: session.id,
 			changes: {
