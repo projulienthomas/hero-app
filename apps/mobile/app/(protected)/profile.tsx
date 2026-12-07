@@ -71,13 +71,16 @@ function formIssues(form: FormState, initial: FormState): FieldIssue<Field>[] {
 
 // The last block of the profile: deleting the account. An alert says what goes, then the word typed
 // in a field arms the button; nothing is deleted before both (docs/adr/0009-account-deletion.md).
-function DeleteAccount() {
+function DeleteAccount(props: {
+	isDeleting: boolean;
+	setIsDeleting: (value: boolean) => void;
+}) {
 	const { deleteAccount, session } = useAuth();
 	const colors = useThemeColors();
 
 	const [isConfirming, setIsConfirming] = useState(false);
 	const [typed, setTyped] = useState("");
-	const [isDeleting, setIsDeleting] = useState(false);
+	const isDeleting = props.isDeleting;
 
 	// The app cannot revoke a Sign in with Apple authorization itself (ADR-0009): the user can, in iOS
 	const withApple = (session?.user.app_metadata.providers ?? []).includes(
@@ -108,11 +111,11 @@ function DeleteAccount() {
 
 	const remove = async () => {
 		if (!confirmsDeletion(typed) || isDeleting) return;
-		setIsDeleting(true);
+		props.setIsDeleting(true);
 		const { error } = await deleteAccount();
 		// On success the signed-in screens are gone: the welcome screen is shown
 		if (error) {
-			setIsDeleting(false);
+			props.setIsDeleting(false);
 			Alert.alert("Compte non supprimé", error);
 		}
 	};
@@ -180,6 +183,8 @@ export default function Profile() {
 	const [initialForm, setInitialForm] = useState<FormState>(EMPTY_FORM);
 	// Problems are shown once a save was tried, and follow the edits from then on
 	const [submitted, setSubmitted] = useState(false);
+	// While the account is being deleted, the header neither closes nor saves
+	const [isDeleting, setIsDeleting] = useState(false);
 	const scroll = useFormScroll();
 
 	const isSaving = updateProfile.isPending;
@@ -206,7 +211,7 @@ export default function Profile() {
 		setFormState({ ...formState, [field]: value });
 
 	const handleSave = () => {
-		if (!profile.data || isSaving) return;
+		if (!profile.data || isSaving || isDeleting) return;
 		const found = formIssues(formState, initialForm);
 		if (found.length > 0) {
 			setSubmitted(true);
@@ -265,8 +270,9 @@ export default function Profile() {
 	return (
 		<FormScreen scroll={scroll}>
 			<FormHeader
-				canSave={isDirty}
+				canSave={isDirty && !isDeleting}
 				isSaving={isSaving}
+				isDisabled={isDeleting}
 				onSave={handleSave}
 				onCancel={() => router.back()}
 			/>
@@ -324,7 +330,7 @@ export default function Profile() {
 				</View>
 			)}
 
-			<DeleteAccount />
+			<DeleteAccount isDeleting={isDeleting} setIsDeleting={setIsDeleting} />
 		</FormScreen>
 	);
 }

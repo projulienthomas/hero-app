@@ -50,6 +50,8 @@ export function FormHeader(props: {
 	isSaving: boolean;
 	onSave: () => void;
 	onCancel?: () => void;
+	/** Both actions off while something else runs (the account being deleted) */
+	isDisabled?: boolean;
 }) {
 	const colors = useThemeColors();
 	const onCancel = props.onCancel;
@@ -65,7 +67,7 @@ export function FormHeader(props: {
 						<HeaderTextButton
 							label="Enregistrer"
 							onPress={props.onSave}
-							isDisabled={!props.canSave}
+							isDisabled={!props.canSave || props.isDisabled}
 							isPrimary
 						/>
 					),
@@ -75,7 +77,7 @@ export function FormHeader(props: {
 								<HeaderTextButton
 									label="Annuler"
 									onPress={onCancel}
-									isDisabled={props.isSaving}
+									isDisabled={props.isSaving || props.isDisabled}
 								/>
 							),
 						}

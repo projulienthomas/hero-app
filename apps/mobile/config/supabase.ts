@@ -120,6 +120,11 @@ export async function loadStoredSession(): Promise<Session | null> {
 	}
 }
 
+/** Removes the session kept on the device (its ciphertext and its key), whatever supabase-js holds */
+export async function forgetStoredSession(): Promise<void> {
+	await authStorage.removeItem(authStorageKey);
+}
+
 AppState.addEventListener("change", (state) => {
 	if (state === "active") {
 		supabase.auth.startAutoRefresh();
