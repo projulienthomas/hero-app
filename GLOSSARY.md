@@ -55,7 +55,7 @@ The program day suggested for the next session: the one after the day of the mos
 _Avoid_: next workout, rotation
 
 **Cadence**:
-How often a program day is meant to be done: free (it comes in the program's order, as the **next day**), n times a day, or n times a week (Monday to Sunday), with an optional minimum delay in hours between two of its sessions. A day with a cadence is listed under "Aujourd'hui" on the home screen. An **indicator** also has a cadence (daily or weekly): how often it is noted. UI: "Cadence", "2 fois par jour", "3 fois par semaine, 48 h entre deux".
+How often a program day is meant to be done: free (it comes in the program's order, as the **next day**), n times a day, or n times a week (Monday to Sunday), with an optional minimum delay in hours between two of its sessions. On the home screen a day done n times a day is a row of "Aujourd'hui", counted in its "1 sur 2"; a day done n times a week is a row of "Cette semaine" with one dot per session expected, never counted in the day. An **indicator** also has a cadence (daily or weekly): how often it is noted. UI: "Cadence", "2 fois par jour", "3 fois par semaine, 48 h entre deux".
 _Avoid_: frequency, schedule, routine (for the setting itself)
 
 **Slot**:
@@ -216,7 +216,7 @@ Something a user chooses to note regularly, defined by them: a name, a kind (a b
 _Avoid_: metric, question, symptom, tracker
 
 **Pinned indicator**:
-An indicator shown on the home screen, entered there directly and compared to its beginning; two at most. UI: "Afficher sur l'accueil".
+An indicator shown first on the Progression screen, with its latest value and compared to its beginning; two at most. UI: "Épingler", "Indicateurs épinglés".
 _Avoid_: favorite, key metric
 
 **Entry**:

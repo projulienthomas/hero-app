@@ -47,7 +47,13 @@ flowchart TD
 
 ### Around the sessions
 
-- **Home**: previous session (opens the Séances tab), trophy progress, shortcut to create an exercise type.
+- **Home** (`(tabs)/(home)/index`), four short sections, each a small label over one card, read from `lib/pathway/home.ts`:
+  - **Aujourd’hui · 1 sur 2**: only what is due every day, one row each: the program days done n times a day ("Tous les jours", "2 fois par jour · 1 faite · disponible à 16 h", Démarrer or Reprendre) and "Journal du jour" (Remplir opens the journal). A done row is checked; "tout est fait" once they all are.
+  - **Cette semaine**: the days done n times a week, one dot per session expected this week, "2 fois par semaine · quand tu veux". Never counted in today's rows.
+  - **Programme**: "Séance suivante", the active program's next day among its days without a cadence.
+  - **Mon parcours**: the main pathway's current stage ("Jour 2 sur environ 21 · 1 critère sur 3 rempli", a bar of the criteria met, Voir opens the stage), the proposal of each pathway under it, one line per track.
+  - **Ma progression**: the seven days of the week and one sentence (the streak, or the active days of the week); "Tout voir" opens **Progression** (`progress`): the pinned indicators with their latest value and the comparison with the start, the regularity and the active days per week, the counts of sessions, trophies (opens `trophies`) and body weight, and the links to Statistiques and Jour par jour.
+  - Each section is hidden when it has nothing; a new account without exercises, sessions, indicators or pathways sees "Pour commencer" (write the program, start a journal). The timer is in Réglages, and its pill shows while a countdown runs.
 - **Séances** tab: list of sessions, newest first.
 - **Programme** (Settings): one chip per program, the active one first and archived ones last ("· archivé"). The menu of the program shown renames it, makes it active, archives it after a confirmation (its days are no longer offered nor expected; archiving the active program makes the oldest other one active), unarchives it or deletes it. The new session sheet offers the active program's days, then the other programs not archived, then a free session.
 - **Settings** tab, a grouped list: Entraînement (Programme, Mes exercices, Parcours, Statistiques, Trophées, Minuteur), Journal (Indicateurs, Courbes, Rappels), Données (export and both imports), Compte (Profil, where the account is also deleted, Apparence light / dark / auto, Feedback in a form sheet, Crédits, sign out last).
@@ -57,7 +63,6 @@ flowchart TD
 ```mermaid
 flowchart TD
   settings["Settings: Parcours"] --> list["pathways<br/>main pathway · tracks · archived"]
-  homeEmpty["Home: Suis un parcours en étapes"] --> create
   list --> create["pathway-edit/new<br/>name · note · baseline period · stages"]
   create --> stageEdit["stage-edit/[id]<br/>indicative length · program days · criteria · groups k of n · watch rules"]
   stageEdit --> global
@@ -77,7 +82,7 @@ flowchart TD
 
 - The app evaluates the current stage's criteria from the journal and the sessions since the stage was entered, and shows each one in the user's words with its value ("11 jours sur 14 à 6 ou plus", "6 valeurs sur 10 nécessaires"). A manual criterion is only checked by the user.
 - A proposal is never applied: moving on, stepping back and an alert all wait for the user. While a watch rule holds, nothing moves on.
-- The home screen shows the proposal of each pathway followed, then the main pathway's current stage with its criteria met, and its tracks. Program days linked to a stage leave "Aujourd'hui" when the stage is left.
+- The home screen's "Mon parcours" shows the main pathway's current stage with its criteria met, its tracks, and the proposal of each pathway under it. Program days linked to a stage leave "Aujourd'hui" and "Cette semaine" when the stage is left.
 - The day-by-day view gives the stage of each pathway on the chosen day and marks the days a stage changed.
 - Deleting the current stage is refused: change stage first.
 
