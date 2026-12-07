@@ -1,8 +1,8 @@
 import { Button, Input } from "heroui-native";
 import { MenuView } from "@expo/ui/community/menu";
 import { ChevronsUpDown } from "lucide-react-native";
-import { useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, useWindowDimensions, View } from "react-native";
 
 import { DayField } from "@/components/day-field";
 import { Sheet } from "@/components/sheet";
@@ -35,6 +35,8 @@ export type SheetResult = {
 };
 
 const NOTE_MAX = 500;
+// The sheet's side padding, around the form
+const SHEET_PADDING = 20;
 // The menu's id of the end of the pathway (a stage id is a uuid)
 const FINISH = "finish";
 
@@ -55,8 +57,16 @@ function SheetForm(props: {
 	const [targetId, setTargetId] = useState<string | null | undefined>(
 		request.choices ? request.targetId : (request.targetId ?? null),
 	);
-	// Width of the stage row, measured: the menu around it sizes itself to its content
-	const [rowWidth, setRowWidth] = useState(0);
+	// Width of the stage row, measured: the menu around it sizes itself to its content. Until measured,
+	// the width of a sheet as wide as the window, so the row never shows narrow for a frame.
+	const window = useWindowDimensions();
+	const [rowWidth, setRowWidth] = useState(window.width - 2 * SHEET_PADDING);
+	// A second tap before the button shows it is pending would confirm twice: one confirmation at a time,
+	// a new one once the last has failed
+	const isConfirming = useRef(false);
+	useEffect(() => {
+		if (!props.isPending) isConfirming.current = false;
+	}, [props.isPending]);
 	const picked = request.choices?.find((choice) => choice.id === targetId);
 	const confirmLabel =
 		picked && request.choiceLabel
@@ -110,10 +120,10 @@ function SheetForm(props: {
 							accessibilityRole="button"
 							accessibilityLabel={`Aller à : ${picked?.name ?? "choisir une étape"}`}
 							// The menu's trigger takes the size of its content: the row spans the sheet
-							style={rowWidth > 0 ? { width: rowWidth } : undefined}
-							className="flex-row items-center justify-between rounded-xl border border-accent bg-accent-soft px-3 py-3"
+							style={{ width: rowWidth }}
+							className="flex-row items-center justify-between gap-2 rounded-xl border border-accent bg-accent-soft px-3 py-3"
 						>
-							<Text className="text-base">
+							<Text className="flex-1 text-base">
 								{picked?.name ?? "Choisir une étape"}
 							</Text>
 							<ChevronsUpDown size={18} color={colors.brand} />
@@ -132,14 +142,15 @@ function SheetForm(props: {
 			)}
 
 			<Button
-				onPress={() =>
-					targetId !== undefined &&
+				onPress={() => {
+					if (targetId === undefined || isConfirming.current) return;
+					isConfirming.current = true;
 					props.onConfirm({
 						targetId,
 						day,
 						note: note.trim() === "" ? null : note.trim(),
-					})
-				}
+					});
+				}}
 				isDisabled={props.isPending || targetId === undefined}
 			>
 				{props.isPending && (
@@ -165,7 +176,7 @@ export function TransitionSheet(props: {
 		<Sheet
 			isOpen={props.request !== null}
 			onClose={props.onClose}
-			contentContainerStyle={{ padding: 20, paddingBottom: 32 }}
+			contentContainerStyle={{ padding: SHEET_PADDING, paddingBottom: 32 }}
 		>
 			{props.request && (
 				<SheetForm
