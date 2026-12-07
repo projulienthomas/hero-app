@@ -145,7 +145,11 @@ export function NewSessionSheet(props: {
 	return (
 		<Sheet
 			isOpen={props.isOpen}
-			onClose={props.onClose}
+			onClose={() => {
+				// Reopened, the sheet starts with every other program folded
+				setExpandedProgramId(null);
+				props.onClose();
+			}}
 			contentContainerStyle={{ padding: 16, flexGrow: 1 }}
 		>
 			{/* While the session is created the list stays, dimmed and inert: swapping it for a spinner
