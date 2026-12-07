@@ -133,7 +133,7 @@ Short sets of the same movement separated by about ten seconds, counted as one s
 _Avoid_: méga série, rest-pause, cluster
 
 **Superset**:
-Two or more slots done alternately, round by round, with a short transition between the movements and the full rest after each round.
+Two or more slots done alternately, round by round, with a short transition between the movements and the full rest after each round. A slot whose partners are all removed is no longer in a superset.
 
 **Round**:
 In a superset, one set of each of its slots, done back to back (A1 then B1).
@@ -196,6 +196,10 @@ The lifter's weight, measured in the morning; it scales trophies and body-weight
 **Trophy**:
 A level reached on a key lift movement, defined as repetitions at a multiple of body weight.
 _Avoid_: achievement, badge
+
+**Trophy tier**:
+The rank of a trophy, from the first to the last: argent, or, platine, diamant, maître, grand maître, challenger (`trophy_type` silver … challenger). UI: « Trophée d’or », « le trophée de platine », always through `lib/trophies.ts`.
+_Avoid_: the English names on screen, niveau (the level is the tier's number)
 
 ## Journal
 
