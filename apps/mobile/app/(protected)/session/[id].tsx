@@ -24,8 +24,7 @@ import {
 	useUpdateSession,
 } from "@/lib/queries/sessions";
 import type { Session } from "@/lib/queries/types";
-import { clearDraft, loadActiveDraft } from "@/lib/session/draft-storage";
-import { scheduleRestNotification } from "@/lib/session/rest-notification";
+import { dropDraft, useFinishSession } from "@/lib/session/use-finish-session";
 import { useThemeColors } from "@/lib/theme";
 import {
 	ArrowLeftIcon,
@@ -76,14 +75,6 @@ function mergeLoaded(
 	};
 }
 
-// A deleted session's guided draft can never be sent: drop it, and the rest it may still be counting
-// (its end notification and Live Activity would otherwise come for a session that no longer exists)
-async function dropGuidedDraft(sessionId: string) {
-	const active = await loadActiveDraft();
-	if (active?.sessionId === sessionId) scheduleRestNotification(null, null);
-	await clearDraft(sessionId);
-}
-
 // A weight as typed, with a comma or a dot; NaN when it is not a number
 function parseWeight(value: string) {
 	return value.trim() === "" ? 0 : Number(value.trim().replace(",", "."));
@@ -102,6 +93,7 @@ export default function SessionDetail() {
 	);
 	const updateSession = useUpdateSession();
 	const deleteSession = useDeleteSession();
+	const finishing = useFinishSession();
 
 	const session = sessionQuery.data ?? null;
 	const isPreview = sessionQuery.isPlaceholderData;
@@ -246,7 +238,79 @@ export default function SessionDetail() {
 		await saveFields({ comment: formState.comment });
 	};
 
-	const handleCompleteSession = async () => {
+	// Sends what a guided session left on the phone, then marks the session done with its end time
+	// (use-finish-session.ts). Nothing is marked done while sets are left unsent, unless the user
+	// chooses to finish without them.
+	const completeSession = async (withoutUnsent = false) => {
+		if (!session) return;
+		const weight = parseWeight(formState.body_weight);
+		setIsCompleting(true);
+		try {
+			const result = await finishing.finish({
+				session,
+				slots: day?.slots ?? null,
+				withoutUnsent,
+				changes: {
+					// A weight that is not one stays the saved one (see handleBodyWeightDone)
+					...(Number.isFinite(weight) && weight >= 0
+						? { body_weight: weight }
+						: {}),
+					comment: formState.comment,
+					date_session: formState.date_session || session.date_session,
+				},
+			});
+			if (!result.ok) {
+				const count = `${result.unsent} exercice${result.unsent > 1 ? "s" : ""}`;
+				Alert.alert(
+					"Séries pas encore envoyées",
+					`${count} de la séance guidée ${result.unsent > 1 ? "sont" : "est"} encore sur le téléphone. ${result.reason} La séance n’est pas terminée.`,
+					[
+						{ text: "Annuler", style: "cancel" },
+						{
+							text: "Terminer sans ces séries",
+							style: "destructive",
+							onPress: () =>
+								Alert.alert(
+									"Terminer sans ces séries ?",
+									"Les séries qui n’ont pas été envoyées seront perdues.",
+									[
+										{ text: "Annuler", style: "cancel" },
+										{
+											text: "Terminer et les perdre",
+											style: "destructive",
+											onPress: () => completeSession(true),
+										},
+									],
+								),
+						},
+						{ text: "Réessayer", onPress: () => completeSession() },
+					],
+				);
+				return;
+			}
+			setOriginalFormState(formState);
+			if (result.newTrophies.length > 0) {
+				Alert.alert(
+					"Nouveau trophée ! 🏆",
+					result.newTrophies
+						.map((trophy) => `${trophy.trophy_type} (${trophy.description})`)
+						.join("\n"),
+					[{ text: "OK", onPress: leave }],
+				);
+			} else {
+				leave();
+			}
+		} catch (error) {
+			Alert.alert(
+				"Erreur",
+				errorMessage(error, "Impossible d’enregistrer la séance. Réessaie."),
+			);
+		} finally {
+			setIsCompleting(false);
+		}
+	};
+
+	const handleCompleteSession = () => {
 		if (!session) return;
 
 		Alert.alert("Terminer la séance", "Marquer cette séance comme terminée ?", [
@@ -254,12 +318,7 @@ export default function SessionDetail() {
 			{
 				text: "Terminer",
 				style: "default",
-				onPress: async () => {
-					setIsCompleting(true);
-					const saved = await saveFields({ ...formState, is_done: true });
-					setIsCompleting(false);
-					if (saved) leave();
-				},
+				onPress: () => completeSession(),
 			},
 		]);
 	};
@@ -278,7 +337,9 @@ export default function SessionDetail() {
 					onPress: () =>
 						deleteSession.mutate(session.id, {
 							onSuccess: () => {
-								dropGuidedDraft(session.id).catch((error) =>
+								// A deleted session's guided draft can never be sent: drop it, and the rest it may
+								// still be counting (its notification and Live Activity)
+								dropDraft(session.id).catch((error) =>
 									console.warn("Guided session draft:", error),
 								);
 								leave();
