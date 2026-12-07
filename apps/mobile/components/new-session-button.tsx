@@ -138,13 +138,15 @@ export function NewSessionSheet(props: {
 	const iconColor = themeColors.mutedForeground;
 
 	// day null: a free session outside the program. The native sheet stays presented over the next
-	// screen unless it is closed first.
+	// screen unless it is closed first. While the session is created the sheet cannot be dismissed: the
+	// session is created anyway, and it opens once created.
 	const handleCreateSession = (day: { id: string; name: string } | null) =>
 		startSession.start(day, { onStarted: props.onClose });
 
 	return (
 		<Sheet
 			isOpen={props.isOpen}
+			isDismissible={!isLoading}
 			onClose={() => {
 				// Reopened, the sheet starts with every other program folded
 				setExpandedProgramId(null);
@@ -159,13 +161,18 @@ export function NewSessionSheet(props: {
 					<Text className="flex-1 text-xl font-bold text-foreground">
 						Nouvelle séance
 					</Text>
-					{isLoading && <ActivityIndicator />}
+					{isLoading && (
+						<ActivityIndicator accessibilityLabel="Création de la séance" />
+					)}
 				</View>
 				{program && (
 					<Text className="text-sm text-muted mb-4">{program.name}</Text>
 				)}
 				<View
 					pointerEvents={isLoading ? "none" : "auto"}
+					// Inert for VoiceOver and TalkBack too
+					accessibilityElementsHidden={isLoading}
+					importantForAccessibility={isLoading ? "no-hide-descendants" : "auto"}
 					className={cn("gap-2", isLoading && "opacity-50")}
 				>
 					{days.length > 0 && (

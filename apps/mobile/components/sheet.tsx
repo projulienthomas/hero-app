@@ -39,6 +39,8 @@ export type SheetProps = {
 	snapPoints?: (string | number)[];
 	/** The snap point the sheet opens at (default 0) */
 	openAt?: number;
+	/** False keeps the user from dismissing the sheet (swipe down, backdrop, back button); default true */
+	isDismissible?: boolean;
 	title?: string;
 	contentContainerStyle?: StyleProp<ViewStyle>;
 	/** Typed from @expo/ui: it resolves another copy of @types/react than the app */
@@ -103,7 +105,7 @@ export function Sheet(props: SheetProps) {
 			index={-1}
 			snapPoints={snapPoints}
 			enableDynamicSizing={!snapPoints}
-			enablePanDownToClose
+			enablePanDownToClose={props.isDismissible ?? true}
 			onClose={handleClose}
 			backgroundStyle={sheetBackgroundStyle(colors)}
 		>
