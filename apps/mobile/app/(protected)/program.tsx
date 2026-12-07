@@ -8,7 +8,7 @@ import {
 	SlidersHorizontal,
 	XIcon,
 } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
 	ActivityIndicator,
 	Alert,
@@ -639,15 +639,6 @@ export default function ProgramPage() {
 		);
 	};
 
-	// An archived program is listed last: once the one shown is archived (or an archived one is
-	// picked), its chip is brought into view
-	const shownArchived = !!programs.find((p) => p.id === programId)?.archived_at;
-	useEffect(() => {
-		if (shownArchived) {
-			programChipsRef.current?.scrollToEnd({ animated: true });
-		}
-	}, [shownArchived, programId]);
-
 	return (
 		<View className="flex-1 bg-background">
 			<FormHeader canSave={isDirty} isSaving={isSaving} onSave={saveProgram} />
@@ -708,9 +699,12 @@ export default function ProgramPage() {
 									return (
 										<View
 											key={p.id}
+											// A new program's chip, and an archived one's (listed last), is brought into
+											// view once laid out, when it is created, picked or archived
 											onLayout={(event) => {
-												if (newProgramId.current !== p.id) return;
-												newProgramId.current = null;
+												const isNew = newProgramId.current === p.id;
+												if (!isNew && !p.archived_at) return;
+												if (isNew) newProgramId.current = null;
 												programChipsRef.current?.scrollTo({
 													x: Math.max(0, event.nativeEvent.layout.x - 16),
 													animated: true,
