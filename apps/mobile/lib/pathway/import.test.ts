@@ -261,7 +261,7 @@ test("an empty text says the file is empty", () => {
 
 test("shape errors carry their path, in French", () => {
 	const doc = JSON.parse(EXAMPLE);
-	doc.version = 2;
+	doc.version = 3;
 	doc.pathways[0].stages[0].criteria[0].window_days = 0;
 	doc.pathways[0].stages[1].criteria[0].min_met = 4;
 	doc.pathways[0].stages[2].criteria[0].kind = "autre";
@@ -289,7 +289,7 @@ test("shape errors carry their path, in French", () => {
 		"pathways[1].history[1].effective_on : les passages sont dans l’ordre où ils ont eu lieu : ce jour précède le passage d’avant",
 		"pathways[1].stages[1].name : L’étape « étape 1 » apparaît deux fois",
 		"programs[0].days[0].cadence.count : « count » va de 1 à 12 séances par jour",
-		"version : doit valoir 1",
+		"version : doit valoir 1 ou 2",
 	]);
 });
 
@@ -394,6 +394,17 @@ test("an empty account gets everything, in order, with the names resolved", () =
 			unchanged: [],
 		},
 		transitions: 2,
+		// A file written for the import has no journal, settings or sessions
+		movementSettings: { created: 0, existing: 0 },
+		journal: {
+			written: 0,
+			replaced: 0,
+			unchanged: 0,
+			kept: 0,
+			conflicts: 0,
+			rejected: [],
+		},
+		sessions: { created: 0, completed: 0, existing: 0, exercises: 0 },
 	});
 	assert.deepEqual(plan.warnings, []);
 

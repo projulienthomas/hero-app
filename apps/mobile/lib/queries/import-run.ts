@@ -1,20 +1,27 @@
 // Running an import, from a client passed in (the app's, or a script's against a local database):
 // reading what the account holds for the plan (lib/pathway/import-plan.ts), then writing its steps one
 // by one with the writes the editors use (inserts under row level security, save_program_day,
-// save_slot, save_pathway). Not atomic: a step that fails stops the import, and importing the same
-// file again plans only what is missing. The journal's CSV is written in batches of upserts.
+// save_slot, save_pathway, upserts of journal values, save_exercise for a session's exercises). Not
+// atomic: a step that fails stops the import, and importing the same file again plans only what is
+// missing. The journal's CSV is written in batches of upserts.
+import type {
+	ExistingMovementSetting,
+	ExistingSession,
+	SessionWrite,
+} from "../import/records-plan.ts";
 import type { Indicator } from "../journal/indicators.ts";
 import type { Entry } from "../journal/values.ts";
-import type {
-	ExistingMovement,
-	ImportContext,
-	ImportStep,
-	SlotPlan,
+import {
+	ENTRY_BATCH,
+	type ExistingMovement,
+	type ImportContext,
+	type ImportStep,
+	type SlotPlan,
 } from "../pathway/import-plan.ts";
 
 import { fetchPathways } from "./pathway-rows.ts";
 import { fetchAllPages, unwrap, type Client } from "./results.ts";
-import type { IndicatorRow, ProgramListItem } from "./types";
+import type { IndicatorEntry, IndicatorRow, ProgramListItem } from "./types";
 import type { Json } from "@/types/database";
 
 /** Progress of a run: steps done out of all, and what is being written */
@@ -33,7 +40,15 @@ export async function readImportContext(
 	const { data } = await client.auth.getSession();
 	const userId = data.session?.user.id;
 	if (!userId) throw new Error("Not signed in");
-	const [indicators, movements, programs, pathways] = await Promise.all([
+	const [
+		indicators,
+		movements,
+		programs,
+		pathways,
+		entries,
+		movementSettings,
+		sessions,
+	] = await Promise.all([
 		fetchAllPages<IndicatorRow>(
 			(from, to) =>
 				client
@@ -68,8 +83,72 @@ export async function readImportContext(
 			pages,
 		),
 		fetchPathways(client),
+		// What a complete export is compared with: the journal, the settings, the sessions
+		fetchAllPages<IndicatorEntry>(
+			(from, to) =>
+				client
+					.from("indicator_entries")
+					.select("indicator_id, entry_date, value_number, value_text")
+					.order("entry_date", { ascending: true })
+					.order("indicator_id", { ascending: true })
+					.range(from, to),
+			pages,
+		),
+		fetchAllPages<ExistingMovementSetting>(
+			(from, to) =>
+				client
+					.from("movement_settings")
+					.select("movement_id, unilateral, increment_kg, load_type")
+					.order("movement_id", { ascending: true })
+					.range(from, to),
+			pages,
+		),
+		fetchAllPages<ExistingSession>(
+			(from, to) =>
+				client
+					.from("sessions")
+					.select(
+						"id, date_session, label, program_day_id, logged_exercises(movement_id, created_at)",
+					)
+					.order("date_session", { ascending: true })
+					.order("id", { ascending: true })
+					.range(from, to),
+			pages,
+		),
 	]);
-	return { userId, indicators, movements, programs, pathways };
+	return {
+		userId,
+		indicators,
+		movements,
+		programs,
+		pathways,
+		entries,
+		movementSettings,
+		sessions,
+	};
+}
+
+// A few sessions: the new ones in one insert, then each exercise with its sets, in the file's order
+// (save_exercise, with the id the plan chose: a call repeated after a lost answer writes it once)
+async function writeSessions(client: Client, sessions: SessionWrite[]) {
+	const rows = sessions.flatMap((session) =>
+		session.row ? [session.row] : [],
+	);
+	if (rows.length > 0) unwrap(await client.from("sessions").insert(rows));
+	for (const session of sessions) {
+		for (const exercise of session.exercises) {
+			unwrap(
+				await client.rpc("save_exercise", {
+					p_id: exercise.id,
+					p_session_id: exercise.session_id,
+					p_movement_id: exercise.movement_id,
+					p_comment: exercise.comment ?? undefined,
+					// A transport document: its shape is checked by the function
+					p_sets: exercise.sets as unknown as Json,
+				}),
+			);
+		}
+	}
 }
 
 // A day's exercises: the slots in order (save_program_day gives each the default 3 × 8-12), then each
@@ -186,6 +265,19 @@ async function runStep(client: Client, step: ImportStep) {
 				unwrap(await client.from("pathway_transitions").insert(transition));
 			}
 			return;
+		case "movement_settings":
+			unwrap(await client.from("movement_settings").insert(step.rows));
+			return;
+		case "entries":
+			unwrap(
+				await client
+					.from("indicator_entries")
+					.upsert(step.rows, { onConflict: "indicator_id,entry_date" }),
+			);
+			return;
+		case "sessions":
+			await writeSessions(client, step.sessions);
+			return;
 	}
 }
 
@@ -201,8 +293,6 @@ export async function runImportSteps(
 	}
 	onProgress?.(steps.length, steps.length, "");
 }
-
-const ENTRY_BATCH = 500;
 
 /**
  * Writes a journal import: the new indicators, then the values in batches, each an upsert on

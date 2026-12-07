@@ -370,7 +370,6 @@ export function planCsvImport(input: {
 			indicator,
 		]),
 	);
-	const existing = indexEntries(input.entries);
 	const planned = new Map<string, { entry: Entry; line: number }>();
 	const plan: CsvImportPlan = {
 		created,
@@ -439,25 +438,56 @@ export function planCsvImport(input: {
 		});
 	}
 
-	for (const { entry } of planned.values()) {
+	const merged = mergeEntries(
+		[...planned.values()].map((value) => value.entry),
+		input.entries,
+		input.policy,
+	);
+	return { ...plan, ...merged };
+}
+
+export type EntryMerge = {
+	/** Values to write (upsert on indicator and day), oldest first */
+	writes: Entry[];
+	/** Values already noted the same way */
+	unchanged: number;
+	/** Values already noted differently and kept ("Garder ce qui est déjà noté") */
+	kept: number;
+	/** Of the writes, values that replace another one ("Remplacer") */
+	replaced: number;
+};
+
+/**
+ * The values read from a file against those already noted, the rule of both imports (this CSV and
+ * the JSON export): a new value is written, a value noted the same way skipped, a value noted
+ * differently kept or replaced as the user chose. Never a deletion.
+ */
+export function mergeEntries(
+	planned: Entry[],
+	entries: Entry[],
+	policy: ConflictPolicy,
+): EntryMerge {
+	const existing = indexEntries(entries);
+	const merge: EntryMerge = { writes: [], unchanged: 0, kept: 0, replaced: 0 };
+	for (const entry of planned) {
 		const noted = existing.get(entry.indicator_id, entry.entry_date);
 		if (!noted) {
-			plan.writes.push(entry);
+			merge.writes.push(entry);
 		} else if (sameValue(noted, entry)) {
-			plan.unchanged += 1;
-		} else if (input.policy === "keep") {
-			plan.kept += 1;
+			merge.unchanged += 1;
+		} else if (policy === "keep") {
+			merge.kept += 1;
 		} else {
-			plan.writes.push(entry);
-			plan.replaced += 1;
+			merge.writes.push(entry);
+			merge.replaced += 1;
 		}
 	}
-	plan.writes.sort(
+	merge.writes.sort(
 		(a, b) =>
 			a.entry_date.localeCompare(b.entry_date) ||
 			a.indicator_id.localeCompare(b.indicator_id),
 	);
-	return plan;
+	return merge;
 }
 
 /** "Indicateur A" for a column matched or created; null when ignored */

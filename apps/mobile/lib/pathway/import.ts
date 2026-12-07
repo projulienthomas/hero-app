@@ -19,7 +19,14 @@ import { LABEL_MAX, NAME_MAX, NOTE_MAX } from "./document.ts";
 /** The `format` of a file written for the import, and of the complete export */
 export const PATHWAY_FORMAT = "hero-app.pathway";
 export const EXPORT_FORMAT = "hero-app.export";
-export const FORMAT_VERSION = 1;
+/**
+ * The version the export writes. 2 added what makes the export read back whole: the sessions' exact
+ * time, a set's `completed_at`, `movement_settings` and `stage_deleted` in a history. A file of
+ * version 1 (an older export, or a file written by hand) still reads: what it lacks is not restored,
+ * or found another way (a session of version 1 is matched by its day).
+ */
+export const FORMAT_VERSION = 2;
+const VERSIONS = [1, 2] as const;
 
 /** A problem of the file, at a path such as "pathways[0].stages[1]" ("" for the whole file) */
 export type ImportError = { path: string; message: string };
@@ -404,6 +411,8 @@ const transitionSchema = z
 	.object({
 		kind: z.enum(["start", "advance", "retreat", "jump", "finish"]),
 		stage: text(NAME_MAX).nullish(),
+		/** In the export: the stage was deleted since, `stage` is the name it had */
+		stage_deleted: z.boolean().nullish(),
 		effective_on: day,
 		proposed: z.boolean().nullish(),
 		reason: optionalText(2000),
@@ -465,21 +474,116 @@ const pathwaySchema = z
 
 export type ImportPathway = z.infer<typeof pathwaySchema>;
 
+// Journal, movement settings and sessions (the export) ---------------------------------------------
+
+const journalDaySchema = z
+	.object({
+		date: day,
+		/** The indicator's name → its value: a number, true / false, or the text of a choice */
+		values: z.record(z.union([z.number(), z.boolean(), z.string()])),
+	})
+	.strict();
+
+export type ImportJournalDay = z.infer<typeof journalDaySchema>;
+
+const movementSettingSchema = z
+	.object({
+		movement: text(200),
+		unilateral: z.boolean().nullish(),
+		increment_kg: z.number().positive().max(50).nullish(),
+		load_type: z
+			.enum(["external", "bodyweight_plus", "assisted", "none"])
+			.nullish(),
+	})
+	.strict();
+
+export type ImportMovementSetting = z.infer<typeof movementSettingSchema>;
+
+const instant = z.string().refine((value) => !Number.isNaN(Date.parse(value)), {
+	message: "date et heure attendues (ISO 8601)",
+});
+
+const loggedSetSchema = z
+	.object({
+		type: z
+			.enum(["warmup", "working", "drop", "cheat", "switch", "mini"])
+			.nullish(),
+		side: z.enum(["left", "right"]).nullish(),
+		load_kg: z.number().min(0),
+		reps: integer(0, 10000).nullish(),
+		duration_seconds: integer(0, 86400).nullish(),
+		completed_at: instant.nullish(),
+		target: z
+			.object({
+				load_kg: z.number().min(0).nullish(),
+				rep_min: integer(0, 10000).nullish(),
+				rep_max: integer(0, 10000).nullish(),
+				reason: z
+					.enum(["increase", "repeat", "derived", "calibration"])
+					.nullish(),
+			})
+			.strict()
+			.nullish(),
+	})
+	.strict();
+
+const loggedExerciseSchema = z
+	.object({
+		movement: text(200),
+		comment: optionalText(200),
+		sets: z.array(loggedSetSchema).nullish(),
+	})
+	.strict();
+
+const sessionSchema = z
+	.object({
+		/** The local day of the session */
+		date: day,
+		/** The session's exact time (version 2): what tells two sessions of the same day apart */
+		date_time: instant.nullish(),
+		started_at: instant.nullish(),
+		ended_at: instant.nullish(),
+		label: optionalText(200),
+		program: text(200).nullish(),
+		program_day: text(200).nullish(),
+		body_weight_kg: z.number().min(0).nullish(),
+		comment: optionalText(2000),
+		done: z.boolean().nullish(),
+		exercises: z.array(loggedExerciseSchema).nullish(),
+	})
+	.strict()
+	.superRefine((value, ctx) => {
+		if (Boolean(value.program) !== Boolean(value.program_day)) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				path: [value.program ? "program_day" : "program"],
+				message:
+					"« program » et « program_day » vont ensemble : le jour d’un programme",
+			});
+		}
+	});
+
+export type ImportSession = z.infer<typeof sessionSchema>;
+
 // The file ---------------------------------------------------------------------------------------
 
 const documentSchema = z
 	.object({
 		format: z.enum([PATHWAY_FORMAT, EXPORT_FORMAT]),
-		version: z.literal(FORMAT_VERSION),
+		version: z
+			.number()
+			.refine((value) => (VERSIONS as readonly number[]).includes(value), {
+				message: `doit valoir ${VERSIONS.join(" ou ")}`,
+			}),
 		description: z.string().nullish(),
 		exported_at: z.string().nullish(),
 		indicators: z.array(indicatorSchema).nullish(),
 		movements: z.array(movementSchema).nullish(),
 		programs: z.array(programSchema).nullish(),
 		pathways: z.array(pathwaySchema).nullish(),
-		// Parts of the export the import leaves out (the journal is imported as a CSV)
-		journal: z.unknown().optional(),
-		sessions: z.unknown().optional(),
+		journal: z.array(journalDaySchema).nullish(),
+		movement_settings: z.array(movementSettingSchema).nullish(),
+		sessions: z.array(sessionSchema).nullish(),
 	})
 	.strict()
 	.superRefine((value, ctx) => {

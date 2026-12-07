@@ -11,13 +11,21 @@ import {
 } from "react-native";
 
 import { useFormScroll } from "@/components/form-screen";
+import { Chip } from "@/components/chip";
 import { Screen } from "@/components/screen";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
+import type { ConflictPolicy } from "@/lib/journal/csv-import";
 import { dayKeyOf } from "@/lib/journal/dates";
-import { errorText, parseImport, type ImportError } from "@/lib/pathway/import";
+import {
+	errorText,
+	parseImport,
+	type ImportDocument,
+	type ImportError,
+} from "@/lib/pathway/import";
 import {
 	planImport,
+	type ImportContext,
 	type ImportPlan,
 	type ImportSummary,
 } from "@/lib/pathway/import-plan";
@@ -33,10 +41,24 @@ import { useThemeColors } from "@/lib/theme";
 
 // Errors shown at once: a file written by hand can have many, the first ones are the useful ones
 const ERRORS_SHOWN = 30;
+// Refused journal values shown at once
+const REJECTED_SHOWN = 20;
+
+// The wording of the journal CSV import, for the same rule
+const POLICIES: { value: ConflictPolicy; label: string }[] = [
+	{ value: "keep", label: "Garder ce qui est déjà noté" },
+	{ value: "replace", label: "Remplacer" },
+];
 
 type Checked =
 	| { source: string; errors: ImportError[] }
-	| { source: string; plan: ImportPlan };
+	| {
+			source: string;
+			plan: ImportPlan;
+			// Kept to plan again when the choice for values noted differently changes
+			document: ImportDocument;
+			context: ImportContext;
+	  };
 
 const count = (n: number, singular: string, plural = `${singular}s`) =>
 	`${n} ${n > 1 ? plural : singular}`;
@@ -44,18 +66,37 @@ const count = (n: number, singular: string, plural = `${singular}s`) =>
 const names = (list: string[]) =>
 	list.length > 0 ? ` (${list.map((name) => `« ${name} »`).join(", ")})` : "";
 
-// The plan in a few lines: what is created, what exists already
+// The plan in a few lines, per kind: what is written, what is already there and left out
 function summaryLines(summary: ImportSummary): string[] {
 	const lines: string[] = [];
-	const { indicators, movements, programs, days, pathways } = summary;
+	const {
+		indicators,
+		movements,
+		programs,
+		days,
+		pathways,
+		journal,
+		movementSettings,
+		sessions,
+	} = summary;
 	if (indicators.created.length + indicators.existing.length > 0) {
 		lines.push(
 			`Indicateurs : ${indicators.created.length} à créer${names(indicators.created)}, ${indicators.existing.length} déjà présent${indicators.existing.length > 1 ? "s" : ""}.`,
 		);
 	}
+	if (journal.written + journal.unchanged + journal.kept > 0) {
+		lines.push(
+			`Journal : ${count(journal.written, "valeur")} à écrire${journal.replaced > 0 ? `, dont ${journal.replaced} en remplacement` : ""}, ${count(journal.unchanged, "valeur")} déjà notée${journal.unchanged > 1 ? "s" : ""} de la même façon${journal.kept > 0 ? `, ${count(journal.kept, "valeur")} déjà notée${journal.kept > 1 ? "s" : ""} autrement, gardée${journal.kept > 1 ? "s" : ""}` : ""}.`,
+		);
+	}
 	if (movements.created.length + movements.reused > 0) {
 		lines.push(
 			`Mouvements : ${movements.created.length} à créer${names(movements.created)}, ${movements.reused} déjà présent${movements.reused > 1 ? "s" : ""}.`,
+		);
+	}
+	if (movementSettings.created + movementSettings.existing > 0) {
+		lines.push(
+			`Réglages de mouvements de la bibliothèque : ${movementSettings.created} à écrire, ${movementSettings.existing} déjà présent${movementSettings.existing > 1 ? "s" : ""}.`,
 		);
 	}
 	if (programs.created.length + programs.existing.length > 0) {
@@ -82,6 +123,11 @@ function summaryLines(summary: ImportSummary): string[] {
 	if (summary.transitions > 0) {
 		lines.push(
 			`Historique : ${count(summary.transitions, "passage")} à enregistrer.`,
+		);
+	}
+	if (sessions.created + sessions.completed + sessions.existing > 0) {
+		lines.push(
+			`Séances : ${sessions.created} à créer${sessions.completed > 0 ? `, ${sessions.completed} à compléter` : ""} (${count(sessions.exercises, "exercice")} avec leurs séries), ${sessions.existing} déjà présente${sessions.existing > 1 ? "s" : ""}.`,
 		);
 	}
 	return lines;
@@ -162,6 +208,7 @@ export default function Import() {
 	const formScroll = useFormScroll();
 	const [pasted, setPasted] = useState("");
 	const [checked, setChecked] = useState<Checked | null>(null);
+	const [policy, setPolicy] = useState<ConflictPolicy>("keep");
 	const [busy, setBusy] = useState(false);
 	const [progress, setProgress] = useState<{
 		done: number;
@@ -193,6 +240,26 @@ export default function Import() {
 		});
 	};
 
+	const planWith = (
+		document: ImportDocument,
+		context: ImportContext,
+		choice: ConflictPolicy,
+	) =>
+		planImport(document, context, {
+			today: dayKeyOf(new Date()),
+			now: new Date().toISOString(),
+			newId: randomUUID,
+			policy: choice,
+		});
+
+	// Values noted differently: kept or replaced, and the plan follows
+	const choosePolicy = (choice: ConflictPolicy) => {
+		setPolicy(choice);
+		if (!checked || !("plan" in checked)) return;
+		const plan = planWith(checked.document, checked.context, choice);
+		if (plan.ok) setChecked({ ...checked, plan });
+	};
+
 	const check = async (text: string, source: string) => {
 		setFailure(null);
 		setFinished(null);
@@ -205,12 +272,13 @@ export default function Import() {
 		setBusy(true);
 		try {
 			const context = await importContext.mutateAsync();
-			const plan = planImport(parsed.document, context, {
-				today: dayKeyOf(new Date()),
-				now: new Date().toISOString(),
-				newId: randomUUID,
-			});
-			setChecked(plan.ok ? { source, plan } : { source, errors: plan.errors });
+			setPolicy("keep");
+			const plan = planWith(parsed.document, context, "keep");
+			setChecked(
+				plan.ok
+					? { source, plan, document: parsed.document, context }
+					: { source, errors: plan.errors },
+			);
 		} catch (error) {
 			setFailure(errorMessage(error, "Impossible de lire ton compte."));
 		} finally {
@@ -222,6 +290,12 @@ export default function Import() {
 		setFailure(null);
 		try {
 			const file = await pickTextFile(JSON_TYPES);
+			if (file && /\.csv$/i.test(file.name)) {
+				setFailure(
+					`« ${file.name} » est un CSV : importe-le depuis Réglages, Importer un journal.`,
+				);
+				return;
+			}
 			if (file) await check(file.text, `le fichier « ${file.name} »`);
 		} catch (error) {
 			setFailure(
@@ -275,9 +349,10 @@ export default function Import() {
 		<Screen form={formScroll} contentContainerClassName="gap-4">
 			<Text className="text-muted">
 				Importe un fichier JSON qui décrit tes indicateurs, tes mouvements, tes
-				programmes et tes parcours, ou un export complet de l’app. Les noms déjà
-				présents dans ton compte sont repris tels quels : importer deux fois le
-				même fichier ne crée rien de plus.
+				programmes et tes parcours, ou un export complet de l’app, qui ramène
+				aussi ton journal et tes séances. Ce qui est déjà dans ton compte est
+				gardé tel quel : importer deux fois le même fichier ne crée rien de
+				plus.
 			</Text>
 
 			<View className="gap-3 rounded-xl border border-border bg-surface p-4">
@@ -362,6 +437,51 @@ export default function Import() {
 							{warning}
 						</Text>
 					))}
+					{plan.summary.journal.rejected.length > 0 && (
+						<View className="gap-1">
+							<Text className="text-sm font-medium text-danger">
+								Journal :{" "}
+								{count(
+									plan.summary.journal.rejected.length,
+									"valeur refusée",
+									"valeurs refusées",
+								)}{" "}
+								(non écrite
+								{plan.summary.journal.rejected.length > 1 ? "s" : ""}) :
+							</Text>
+							{plan.summary.journal.rejected
+								.slice(0, REJECTED_SHOWN)
+								.map((rejection, i) => (
+									<Text key={i} className="text-xs">
+										{rejection.date}, {rejection.indicator} « {rejection.value}{" "}
+										» : {rejection.reason}
+									</Text>
+								))}
+							{plan.summary.journal.rejected.length > REJECTED_SHOWN && (
+								<Text className="text-xs text-muted">
+									Et {plan.summary.journal.rejected.length - REJECTED_SHOWN}{" "}
+									autres.
+								</Text>
+							)}
+						</View>
+					)}
+					{plan.summary.journal.conflicts > 0 && (
+						<View className="gap-2">
+							<Text className="font-semibold">
+								Si une valeur est déjà notée autrement
+							</Text>
+							<View className="flex-row flex-wrap gap-2">
+								{POLICIES.map((option) => (
+									<Chip
+										key={option.value}
+										label={option.label}
+										isSelected={policy === option.value}
+										onPress={() => choosePolicy(option.value)}
+									/>
+								))}
+							</View>
+						</View>
+					)}
 					{plan.steps.length === 0 ? (
 						<Text className="font-medium">
 							Rien à importer : tout est déjà dans ton compte.

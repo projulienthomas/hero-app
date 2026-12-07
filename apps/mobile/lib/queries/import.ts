@@ -25,8 +25,13 @@ function invalidateImported(queryClient: ReturnType<typeof useQueryClient>) {
 		queryKeys.indicators,
 		queryKeys.indicatorEntries,
 		queryKeys.movements,
+		queryKeys.movementSettings,
 		queryKeys.programs,
 		queryKeys.pathways,
+		// A complete export also brings sessions, their exercises and the trophies they earn
+		queryKeys.sessions,
+		queryKeys.exercises,
+		queryKeys.trophies,
 	]) {
 		queryClient.invalidateQueries({ queryKey: key });
 	}

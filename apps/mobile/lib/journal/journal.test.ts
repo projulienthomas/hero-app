@@ -817,6 +817,8 @@ test("the export describes itself and carries no internal id", () => {
 			{
 				// 03:00 UTC: the same calendar day in UTC, Paris and Auckland
 				date_session: "2026-03-10T03:00:00Z",
+				started_at: "2026-03-10T02:55:00Z",
+				ended_at: "2026-03-10T03:40:00Z",
 				label: "Jour 1",
 				body_weight: 80,
 				comment: null,
@@ -835,6 +837,7 @@ test("the export describes itself and carries no internal id", () => {
 								weight: 60,
 								reps: 8,
 								duration_seconds: null,
+								completed_at: "2026-03-10T03:12:00Z",
 								target_weight: 60,
 								target_rep_min: 6,
 								target_rep_max: 8,
@@ -847,6 +850,7 @@ test("the export describes itself and carries no internal id", () => {
 								weight: 0,
 								reps: 0,
 								duration_seconds: 30,
+								completed_at: null,
 								target_weight: null,
 								target_rep_min: null,
 								target_rep_max: null,
@@ -858,6 +862,8 @@ test("the export describes itself and carries no internal id", () => {
 			},
 			{
 				date_session: "2026-03-03T03:00:00Z",
+				started_at: null,
+				ended_at: null,
 				label: null,
 				body_weight: 0,
 				comment: null,
@@ -867,12 +873,30 @@ test("the export describes itself and carries no internal id", () => {
 			},
 		],
 		movements: [],
+		movementSettings: [
+			{
+				unilateral: true,
+				increment_kg: null,
+				load_type: null,
+				movement: { name: "Mouvement 2" },
+			},
+			// Nothing set: not written
+			{
+				unilateral: null,
+				increment_kg: null,
+				load_type: null,
+				movement: { name: "Mouvement 3" },
+			},
+		],
 		pathways: [],
 	});
 
 	assert.equal(Object.keys(data)[0], "description");
 	assert.equal(data.format, "hero-app.export");
-	assert.equal(data.version, 1);
+	assert.equal(data.version, 2);
+	assert.deepEqual(data.movement_settings, [
+		{ movement: "Mouvement 2", unilateral: true },
+	]);
 	assert.deepEqual(data.movements, []);
 	assert.deepEqual(data.pathways, []);
 	assert.equal(typeof data.description, "string");
@@ -945,9 +969,16 @@ test("the export describes itself and carries no internal id", () => {
 	]);
 	// Oldest session first; sets in order; a timed set has seconds and no reps
 	assert.deepEqual(data.sessions, [
-		{ date: "2026-03-03", done: false },
+		{
+			date: "2026-03-03",
+			date_time: "2026-03-03T03:00:00.000Z",
+			done: false,
+		},
 		{
 			date: "2026-03-10",
+			date_time: "2026-03-10T03:00:00.000Z",
+			started_at: "2026-03-10T02:55:00.000Z",
+			ended_at: "2026-03-10T03:40:00.000Z",
 			label: "Jour 1",
 			program: "Programme A",
 			program_day: "Jour 1",
@@ -963,6 +994,7 @@ test("the export describes itself and carries no internal id", () => {
 							type: "working",
 							load_kg: 60,
 							reps: 8,
+							completed_at: "2026-03-10T03:12:00.000Z",
 							target: {
 								load_kg: 60,
 								rep_min: 6,

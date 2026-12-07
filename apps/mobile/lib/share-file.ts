@@ -1,4 +1,4 @@
-import { File, Paths } from "expo-file-system";
+import { Directory, File, Paths } from "expo-file-system";
 
 // The share sheet needs a native module that only a build made after expo-sharing was added contains
 export class SharingUnavailableError extends Error {
@@ -37,4 +37,21 @@ export async function shareTextFile(input: {
 		UTI: input.uti,
 		dialogTitle: input.title,
 	});
+}
+
+// The files the export writes (lib/journal/export.ts exportFileName)
+const EXPORT_FILE = /^hero-app-(donnees|journal)-.*\.(json|csv)$/;
+
+/**
+ * Deletes the export files left in the cache: they hold the whole account. To call when the user
+ * signs out or deletes their account. Never throws.
+ */
+export function clearExportFiles() {
+	try {
+		for (const entry of new Directory(Paths.cache).list()) {
+			if (entry instanceof File && EXPORT_FILE.test(entry.name)) entry.delete();
+		}
+	} catch (error) {
+		console.warn("Export files:", error);
+	}
 }

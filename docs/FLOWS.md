@@ -48,7 +48,7 @@ flowchart TD
 - **Home**: previous session (opens the Séances tab), trophy progress, shortcut to create an exercise type.
 - **Séances** tab: list of sessions, newest first.
 - **Programme** (Settings): one chip per program, the active one first and archived ones last ("· archivé"). The menu of the program shown renames it, makes it active, archives it after a confirmation (its days are no longer offered nor expected; archiving the active program makes the oldest other one active), unarchives it or deletes it. The new session sheet offers the active program's days, then the other programs not archived, then a free session.
-- **Settings** tab, a grouped list: Entraînement (Programme, Mes exercices, Parcours, Statistiques, Trophées, Minuteur), Journal (Indicateurs, Courbes, Rappels), Données (export and both imports), Compte (Profil, Apparence light / dark / auto, Feedback in a form sheet, Crédits, sign out last).
+- **Settings** tab, a grouped list: Entraînement (Programme, Mes exercices, Parcours, Statistiques, Trophées, Minuteur), Journal (Indicateurs, Courbes, Rappels), Données (export and both imports), Compte (Profil, where the account is also deleted, Apparence light / dark / auto, Feedback in a form sheet, Crédits, sign out last).
 
 ### Follow a pathway
 
@@ -109,9 +109,9 @@ flowchart TD
   importJson --> source{"File picker or pasted text"}
   importCsv --> source
   source -- JSON --> check["Shape checked<br/>errors with their path"]
-  check --> plan["Names resolved against the account<br/>plan: to create, already there, warnings"]
+  check --> plan["Names resolved against the account<br/>plan per kind: to write, already there, warnings<br/>journal values noted differently: keep or replace"]
   plan -- "nothing new" --> upToDate["Rien à importer"]
-  plan --> run["Importer: steps written one by one, progress"]
+  plan --> run["Importer: steps written one by one, progress<br/>journal in batches of 500, sessions 10 at a time"]
   run --> followUp["Import terminé<br/>Suivre « X » maintenant ? · Rendre actif<br/>Commencer « Y »"]
   followUp -- "Rendre actif" --> active["Active program: its next day on Home"]
   followUp -- "Commencer « Y »" --> pathway["pathway/[id]: Commencer"]
@@ -121,10 +121,29 @@ flowchart TD
   preview --> write["Importer: batches of 500 upserts"] --> journal[Ouvrir le journal]
 ```
 
-- The JSON import reads the file format of [IMPORT.md](IMPORT.md), or the app's complete export. Names already in the account are reused; importing the same file again writes nothing. A run cut short is completed by importing the same file again.
+- The JSON import reads the file format of [IMPORT.md](IMPORT.md), or the app's complete export, which also brings back the journal, the settings of library movements and the sessions with their sets (trophies follow from the sets). What is already in the account is reused or left as it is, and the plan says so per kind; importing the same file again, or into the account it came from, writes nothing. A journal value noted differently is kept unless "Remplacer" is chosen. A transition to a stage deleted since is left out with a warning. A run cut short is completed by importing the same file again.
 - At the end, each program the import created (not archived) is offered with "Rendre actif", and each pathway it created without a history with "Commencer « Y »". Nothing is made active or started without a tap.
 - The CSV import never clears a value; a value noted differently is kept unless "Remplacer" is chosen.
 - Choosing a file needs a build with `expo-document-picker`; pasting the text works in every build.
+
+### Delete the account
+
+```mermaid
+flowchart TD
+  settings["Settings: Profil"] --> button["Supprimer mon compte"]
+  button --> alert{"Alert: everything is deleted for good<br/>export first"}
+  alert -- Annuler --> settings
+  alert -- Continuer --> word["Pour confirmer, tape SUPPRIMER"]
+  word -- Annuler --> settings
+  word -- "word typed" --> rpc["delete_account RPC<br/>one transaction"]
+  rpc -- "no connection or server error" --> error["Compte non supprimé: nothing deleted<br/>still signed in, try again"]
+  rpc -- done --> clear["Sign out: query cache, drafts, timer and rest,<br/>reminders, export files cleared"]
+  clear --> welcome[welcome]
+```
+
+- Everything the account owns is deleted: programs, sessions and sets, its movements and settings, trophies, journal, pathways, feedbacks, and its rows from the Mongo era. Library movements and other accounts are untouched ([ADR-0009](adr/0009-account-deletion.md)).
+- The same email can sign up again and starts with a new, empty account; the old credentials no longer sign in.
+- An account created with Apple: the alert says where to remove the app's access to the Apple ID in the iPhone's settings; the app cannot revoke it itself.
 
 ## v1 target
 
