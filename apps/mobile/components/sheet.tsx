@@ -8,7 +8,10 @@ import {
 	type StyleProp,
 	type ViewStyle,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+	initialWindowMetrics,
+	useSafeAreaInsets,
+} from "react-native-safe-area-context";
 
 import { Text } from "@/components/ui/text";
 import { sheetBackgroundStyle, useThemeColors } from "@/lib/theme";
@@ -18,9 +21,14 @@ const DEFAULT_CONTENT_STYLE: StyleProp<ViewStyle> = {
 	flexGrow: 1,
 };
 
-// What a sheet that fits its content leaves above it: the drag indicator's padding that @expo/ui adds
-// on top of the content, and the gap iOS keeps between the tallest sheet and the status bar.
-const FITTED_SHEET_TOP_SPACE = 16 + 24;
+// What a sheet that fits its content leaves around it besides the safe area: the drag indicator's
+// padding that @expo/ui adds on top of the content, and the gap iOS keeps above the tallest sheet.
+const FITTED_SHEET_SPACE = 16 + 24;
+// A sheet past the room it has opens full height instead
+const TALL_SNAP_POINTS = ["100%"];
+// The content keeps its own height in a full height sheet: stretched to the sheet, it would keep it there
+// once it gets shorter again
+const CONTENT_SIZED: ViewStyle = { flexGrow: 0 };
 
 export type SheetProps = {
 	/** Presented while true. Every dismissal (swipe down, backdrop, back button) goes through onClose. */
@@ -44,8 +52,21 @@ export function Sheet(props: SheetProps) {
 	const colors = useThemeColors();
 	const sheetRef = useRef<BottomSheet>(null);
 	const window = useWindowDimensions();
-	const insets = useSafeAreaInsets();
-	const fitsContent = !props.snapPoints;
+	// The window's insets, not the ones of the screen the sheet is declared in (none at the top of a
+	// screen presented as a modal)
+	const screenInsets = useSafeAreaInsets();
+	const insets = initialWindowMetrics?.insets ?? screenInsets;
+	// Content height, as the scroll view reports it
+	const [contentHeight, setContentHeight] = useState(0);
+	// A sheet that fits its content takes the height of its content, and past the room it has it is cut:
+	// nothing would scroll. Such content goes in a full height sheet instead, whose scroll view the
+	// sheet bounds itself, whatever the device (an iPad presents a card shorter than the window). The
+	// room is estimated on the low side: content just under it goes full height too, nothing is cut.
+	const isTall =
+		!props.snapPoints &&
+		contentHeight >
+			window.height - insets.top - insets.bottom - FITTED_SHEET_SPACE;
+	const snapPoints = isTall ? TALL_SNAP_POINTS : props.snapPoints;
 	// The content as it was while open: a screen often empties the sheet as it closes it (its selection
 	// back to null), and the sheet would slide down empty, shrunk to its drag indicator. Closing, the sheet
 	// keeps showing what it showed until it is gone.
@@ -62,26 +83,20 @@ export function Sheet(props: SheetProps) {
 		<BottomSheet
 			ref={sheetRef}
 			index={-1}
-			snapPoints={props.snapPoints}
-			enableDynamicSizing={fitsContent}
+			snapPoints={snapPoints}
+			enableDynamicSizing={!snapPoints}
 			enablePanDownToClose
 			onClose={props.onClose}
 			backgroundStyle={sheetBackgroundStyle(colors)}
 		>
-			{/* A sheet that fits its content takes the height of the scroll view, which is as tall as its
-			    content: past the screen, the sheet is cut and nothing scrolls. Capping the scroll view at
-			    the room the sheet has keeps the sheet on screen and lets the rest scroll. */}
 			<BottomSheetScrollView
-				style={
-					fitsContent && {
-						maxHeight: window.height - insets.top - FITTED_SHEET_TOP_SPACE,
-					}
-				}
+				onContentSizeChange={(_, height) => setContentHeight(height)}
 				keyboardShouldPersistTaps="handled"
 				automaticallyAdjustKeyboardInsets
-				contentContainerStyle={
-					props.contentContainerStyle ?? DEFAULT_CONTENT_STYLE
-				}
+				contentContainerStyle={[
+					props.contentContainerStyle ?? DEFAULT_CONTENT_STYLE,
+					!props.snapPoints && CONTENT_SIZED,
+				]}
 			>
 				{props.title && (
 					<Text className="mb-4 text-xl font-bold">{props.title}</Text>
