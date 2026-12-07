@@ -158,6 +158,10 @@ test("rows left without reps are counted out, an unreadable value is an error", 
 	]);
 	const noLoad = readTypedSets([{ count: "30", weight: "oops" }], true);
 	assert.deepEqual(noLoad.sets, [{ count: 30, weight: 0 }]);
+	// A load left in the form from another movement is not saved on a movement without one
+	assert.deepEqual(readTypedSets([{ count: "8", weight: "60" }], true).sets, [
+		{ count: 8, weight: 0 },
+	]);
 	const invalid = readTypedSets([
 		{ count: "8", weight: "60" },
 		{ count: "8", weight: "-60" },

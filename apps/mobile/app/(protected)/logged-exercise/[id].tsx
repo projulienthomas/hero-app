@@ -30,6 +30,7 @@ import {
 } from "@/lib/queries/exercises";
 import { useMovements } from "@/lib/queries/movements";
 import {
+	hasNoLoad,
 	setsToArrays,
 	type LoggedExerciseWithSession,
 	type Movement,
@@ -94,8 +95,10 @@ function ExerciseForm(props: {
 		props.movements.find((m) => m.id === formState.movementId) ??
 		props.exercise.movement;
 	const isTimed = movement.measure === "duration";
+	// Done without a load (also once the movement is switched to one): no load field, sets saved at 0 kg
+	const noLoad = hasNoLoad(movement);
 	// Saving needs one set with its reps (or seconds): to remove the exercise, delete it
-	const hasASet = readTypedSets(formState.sets).performed > 0;
+	const hasASet = readTypedSets(formState.sets, noLoad).performed > 0;
 
 	const setSet = (index: number, field: keyof FormSet, value: string) =>
 		setFormState({
@@ -123,7 +126,7 @@ function ExerciseForm(props: {
 
 	const handleSave = () => {
 		if (isSaving) return;
-		const typed = readTypedSets(formState.sets);
+		const typed = readTypedSets(formState.sets, noLoad);
 		if (typed.error !== null) {
 			Alert.alert("Valeur invalide", typed.error);
 			return;
@@ -257,16 +260,18 @@ function ExerciseForm(props: {
 									className="text-center"
 								/>
 							</View>
-							<View className="flex-1 gap-1">
-								<Text className="text-xs text-muted">Charge (kg)</Text>
-								<Input
-									value={set.weight}
-									onChangeText={(value) => setSet(index, "weight", value)}
-									placeholder="0"
-									keyboardType="decimal-pad"
-									className="text-center"
-								/>
-							</View>
+							{!noLoad && (
+								<View className="flex-1 gap-1">
+									<Text className="text-xs text-muted">Charge (kg)</Text>
+									<Input
+										value={set.weight}
+										onChangeText={(value) => setSet(index, "weight", value)}
+										placeholder="0"
+										keyboardType="decimal-pad"
+										className="text-center"
+									/>
+								</View>
+							)}
 						</View>
 					</View>
 				))}
