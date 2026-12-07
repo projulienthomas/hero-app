@@ -267,7 +267,11 @@ export default function PathwayScreen() {
 				<View className="gap-4 rounded-2xl bg-surface p-4">
 					<View className="gap-0.5">
 						<Text className="text-xs font-semibold uppercase tracking-wide text-muted">
-							{isMain ? "Parcours principal" : "Piste"}
+							{pathway.archived_at
+								? "Archivé"
+								: isMain
+									? "Parcours principal"
+									: "Piste"}
 						</Text>
 						<Text className="text-3xl font-bold tracking-tight">
 							{headline}
