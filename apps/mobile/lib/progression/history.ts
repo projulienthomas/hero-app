@@ -24,6 +24,15 @@ export function newestFirst<T extends PerformanceRow>(rows: T[]): T[] {
 	);
 }
 
+/** The `limit` newest of two lists read apart (performances in a session, and without one) */
+export function newestOf<T extends PerformanceRow>(
+	first: T[],
+	second: T[],
+	limit: number,
+): T[] {
+	return newestFirst([...first, ...second]).slice(0, limit);
+}
+
 /**
  * The working sets of each performance, newest first, in set order; a unilateral set counts once (its
  * left side) and a timed set counts its seconds as reps, as the targets do.

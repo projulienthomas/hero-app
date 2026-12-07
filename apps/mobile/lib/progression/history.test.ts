@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { LoggedSet } from "../queries/types.ts";
-import { newestFirst, performanceHistory } from "./history.ts";
+import { newestFirst, newestOf, performanceHistory } from "./history.ts";
 
 const working = (
 	set_order: number,
@@ -67,6 +67,23 @@ test("an exercise without a session is placed by when it was recorded", () => {
 	assert.deepEqual(
 		newestFirst([before, after, loose]).map((r) => r.id),
 		["after", "loose", "before"],
+	);
+});
+
+test("an exercise without a session newer than three sessions is kept among the newest", () => {
+	// Read apart: the three newest in a session, and the newest without one
+	const dated = [
+		row("s3", "2026-11-28T18:00:00Z", "2026-11-28T19:00:00Z"),
+		row("s2", "2026-11-26T18:00:00Z", "2026-11-26T19:00:00Z"),
+		row("s1", "2026-11-24T18:00:00Z", "2026-11-24T19:00:00Z"),
+	];
+	const undated = [
+		row("loose", null, "2026-12-01T12:00:00Z"),
+		row("old", null, "2026-11-01T12:00:00Z"),
+	];
+	assert.deepEqual(
+		newestOf(dated, undated, 3).map((r) => r.id),
+		["loose", "s3", "s2"],
 	);
 });
 

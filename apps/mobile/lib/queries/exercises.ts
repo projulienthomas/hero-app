@@ -8,7 +8,7 @@ import {
 import { supabase } from "@/config/supabase";
 
 import { queryKeys, unwrap, unwrapMaybe } from "./client";
-import { newestFirst } from "@/lib/progression/history";
+import { newestOf } from "@/lib/progression/history";
 import type { StoredTargetReason } from "@/lib/progression/engine";
 
 import type { LoggedExerciseWithSession, SetKind, Trophy } from "./types";
@@ -86,16 +86,30 @@ function performancesQuery(movementId: string) {
 		.or(PERFORMED_SET, { referencedTable: "working" });
 }
 
+// The newest performances of a movement, `beforeSessionId`'s own left out. An exercise logged without a
+// session (the Mongo era's) has no session date to order by: the newest of each kind are read apart,
+// then merged by the device's rule, so neither kind hides the other.
 async function readPerformances(
-	query: ReturnType<typeof performancesQuery>,
+	movementId: string,
+	beforeSessionId?: string,
 ): Promise<LoggedExerciseWithSession[]> {
-	const rows: LoggedExerciseWithSession[] = unwrap(
-		await query
-			.order("sessions(date_session)", { ascending: false, nullsFirst: false })
+	const inSessions = performancesQuery(movementId);
+	const [dated, undated]: LoggedExerciseWithSession[][] = await Promise.all([
+		(beforeSessionId
+			? inSessions.neq("session_id", beforeSessionId)
+			: inSessions.not("session_id", "is", null)
+		)
+			.order("sessions(date_session)", { ascending: false })
 			.order("created_at", { ascending: false })
-			.limit(PERFORMANCES_READ),
-	);
-	return newestFirst(rows);
+			.limit(PERFORMANCES_READ)
+			.then(unwrap),
+		performancesQuery(movementId)
+			.is("session_id", null)
+			.order("created_at", { ascending: false })
+			.limit(PERFORMANCES_READ)
+			.then(unwrap),
+	]);
+	return newestOf(dated, undated, PERFORMANCES_READ);
 }
 
 // The last performances on a movement, newest first: the first is the base of the next targets
@@ -103,7 +117,7 @@ export function useRecentPerformances(movementId: string | null) {
 	return useQuery({
 		queryKey: [...queryKeys.exercises, "last", movementId, PERFORMANCES_READ],
 		enabled: Boolean(movementId),
-		queryFn: () => readPerformances(performancesQuery(movementId as string)),
+		queryFn: () => readPerformances(movementId as string),
 	});
 }
 
@@ -123,12 +137,7 @@ export function useLastPerformances(
 				beforeSessionId,
 				PERFORMANCES_READ,
 			],
-			queryFn: () =>
-				readPerformances(
-					performancesQuery(movementId).or(
-						`session_id.is.null,session_id.neq.${beforeSessionId}`,
-					),
-				),
+			queryFn: () => readPerformances(movementId, beforeSessionId),
 		})),
 		combine: (results) => ({
 			// undefined: not loaded yet (or not cached offline); empty: never performed
