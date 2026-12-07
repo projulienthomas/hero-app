@@ -12,6 +12,7 @@ import { ScrollView, View } from "react-native";
 
 import { Text } from "@/components/ui/text";
 import { useAuth } from "@/context/supabase-provider";
+import { errorMessage } from "@/lib/errors";
 import { useSendFeedback } from "@/lib/queries/feedback";
 
 // Tags that start a line of the message, so a feedback says what it is about
@@ -57,7 +58,10 @@ export default function FeedbackScreen() {
 					});
 				},
 				// The draft is kept so the user can retry
-				onError: (mutationError) => setError(mutationError.message),
+				onError: (mutationError) =>
+					setError(
+						errorMessage(mutationError, "Impossible d’envoyer le feedback."),
+					),
 			},
 		);
 	};
