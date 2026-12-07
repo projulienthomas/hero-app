@@ -327,7 +327,11 @@ export default function StageScreen() {
 								evaluation.total,
 							)}
 						>
-							<Text className="text-base font-semibold">
+							{/* The ring keeps its size: its figures grow only a little */}
+							<Text
+								className="text-base font-semibold"
+								maxFontSizeMultiplier={1.2}
+							>
 								{evaluation.met}/{evaluation.total}
 							</Text>
 						</ProgressRing>

@@ -257,7 +257,12 @@ export default function PathwayScreen() {
 							accessibilityRole="button"
 							hitSlop={8}
 						>
-							<Text className="text-base text-accent">Modifier</Text>
+							<Text
+								className="text-base text-accent"
+								maxFontSizeMultiplier={1.3}
+							>
+								Modifier
+							</Text>
 						</Pressable>
 					),
 				}}
@@ -300,7 +305,11 @@ export default function PathwayScreen() {
 									size={44}
 									strokeWidth={5}
 								>
-									<Text className="text-xs font-semibold">
+									{/* The ring keeps its size: its figures grow only a little */}
+									<Text
+										className="text-xs font-semibold"
+										maxFontSizeMultiplier={1.2}
+									>
 										{overview.evaluation.met}/{overview.evaluation.total}
 									</Text>
 								</ProgressRing>
