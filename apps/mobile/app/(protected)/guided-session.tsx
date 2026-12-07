@@ -39,6 +39,7 @@ import { restPhase } from "@/lib/session/rest";
 import { partLabel, type QueueStep } from "@/lib/session/set-queue";
 import { useGuidedSession } from "@/lib/session/use-guided-session";
 import { useThemeColors } from "@/lib/theme";
+import { trophyTitle } from "@/lib/trophies";
 import { cn } from "@/lib/utils";
 
 // "12,5" and "12.5" are both accepted, like every set form; empty or unreadable input is null
@@ -197,7 +198,10 @@ export default function GuidedSession() {
 					Alert.alert(
 						"Nouveaux trophées 🏆",
 						guided.newTrophies
-							.map((t) => `${t.name} : ${t.trophy_type} (${t.description})`)
+							.map(
+								(t) =>
+									`${t.name} : ${trophyTitle(t.trophy_type)} (${t.description})`,
+							)
 							.join("\n"),
 						[{ text: "OK", onPress: goToSession }],
 					);

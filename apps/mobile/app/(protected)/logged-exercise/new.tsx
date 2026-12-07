@@ -46,6 +46,7 @@ import { useSession } from "@/lib/queries/sessions";
 import { hasNoLoad, prescriptionLabels, type Slot } from "@/lib/queries/types";
 import { targetsFor } from "@/lib/progression/slot-targets";
 import { useThemeColors } from "@/lib/theme";
+import { trophyTitle } from "@/lib/trophies";
 import { cn } from "@/lib/utils";
 
 // Fixed height: the picker can list more movements than fit on screen
@@ -252,7 +253,10 @@ export default function NewLoggedExercise() {
 						);
 					if (result.new_trophies.length > 0) {
 						const names = result.new_trophies
-							.map((trophy) => `${trophy.trophy_type} (${trophy.description})`)
+							.map(
+								(trophy) =>
+									`${trophyTitle(trophy.trophy_type)} (${trophy.description})`,
+							)
 							.join("\n");
 						Alert.alert("Nouveau trophée ! 🏆", names, [
 							{ text: "OK", onPress: goToSession },
