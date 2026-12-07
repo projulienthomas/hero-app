@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import {
 	applyEditedSets,
+	lastPerformedSets,
 	parseSetNumber,
 	readTypedSets,
 	type StoredSet,
@@ -163,4 +164,19 @@ test("rows left without reps are counted out, an unreadable value is an error", 
 	]);
 	assert.equal(invalid.sets, null);
 	assert.match(invalid.error ?? "", /^Série 2/);
+});
+
+test("the sets to beat leave out warm-ups, right sides and rows saved without reps", () => {
+	const sets = [
+		set(1, "warmup", 20, 8),
+		set(2, "working", 0, 0),
+		set(3, "working", 60, 8, { side: "left" }),
+		set(4, "working", 60, 8, { side: "right" }),
+		set(5, "working", 0, 0, { duration_seconds: 30 }),
+	] as Parameters<typeof lastPerformedSets>[0];
+	assert.deepEqual(lastPerformedSets(sets), [
+		{ weight: 60, count: 8 },
+		{ weight: 0, count: 30 },
+	]);
+	assert.deepEqual(lastPerformedSets([set(1, "working", 0, 0)] as never), []);
 });

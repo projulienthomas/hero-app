@@ -12,6 +12,7 @@ import {
 import { DEFAULT_SET_COUNT, targetsFor } from "@/lib/progression/slot-targets";
 import { queryClient } from "@/lib/queries/client";
 import { useLastPerformances, useSaveExercise } from "@/lib/queries/exercises";
+import { lastPerformedSets } from "@/lib/logged-sets";
 import { slotWithMovementSettings } from "@/lib/movement-settings";
 import { useMovementSettings } from "@/lib/queries/movements";
 import { useProgram } from "@/lib/queries/programs";
@@ -170,6 +171,8 @@ export function useGuidedSession(sessionId: string) {
 	const [waitedTooLong, setWaitedTooLong] = useState(false);
 	const draftRef = useRef<SessionDraft | null>(null);
 	const sendingRef = useRef(false);
+	// False once the screen is gone: a request still running must not write the draft back
+	const mountedRef = useRef(true);
 
 	const swaps = draft?.swaps ?? {};
 	// Every movement the session may do: the slots', their alternatives' (to swap) and switch finishers'
@@ -202,11 +205,12 @@ export function useGuidedSession(sessionId: string) {
 		if (!slot) return null;
 		const last = lastPerformances.byMovement.get(movementFor(slot, swaps).id);
 		if (!last) return null;
-		const { reps, weights } = setsToArrays(last.logged_sets);
-		if (reps.length === 0) return null;
+		// Sets saved without reps by an older build are not sets to beat
+		const sets = lastPerformedSets(last.logged_sets);
+		if (sets.length === 0) return null;
 		return {
 			date: last.sessions?.date_session ?? last.created_at,
-			sets: reps.map((count, i) => ({ weight: weights[i], count })),
+			sets,
 			setIndex: step.setIndex,
 		};
 	};
@@ -314,6 +318,9 @@ export function useGuidedSession(sessionId: string) {
 						sets: payload.sets,
 					}),
 				);
+				// The screen left, or the draft dropped (session finished, discarded or deleted) while the
+				// request ran: nothing to record, and the draft must not be written back
+				if (!mountedRef.current || !draftRef.current) return;
 				if (result.new_trophies.length > 0) {
 					setNewTrophies((prev) => [...prev, ...result.new_trophies]);
 				}
@@ -321,10 +328,11 @@ export function useGuidedSession(sessionId: string) {
 			}
 			setSendError(null);
 		} catch (error) {
+			if (!mountedRef.current) return;
 			setSendError(error instanceof Error ? error.message : "Envoi impossible");
 		} finally {
 			sendingRef.current = false;
-			setIsSending(false);
+			if (mountedRef.current) setIsSending(false);
 		}
 	};
 
@@ -415,6 +423,13 @@ export function useGuidedSession(sessionId: string) {
 		const timer = setTimeout(() => setWaitedTooLong(true), LOAD_TIMEOUT_MS);
 		return () => clearTimeout(timer);
 	}, [sessionId]);
+
+	useEffect(() => {
+		mountedRef.current = true;
+		return () => {
+			mountedRef.current = false;
+		};
+	}, []);
 
 	// Load the draft of this session, or start one
 	useEffect(() => {

@@ -3,6 +3,8 @@
 // set: it is never saved, so it can never become the last performance the next targets start from. The
 // edit is applied to the stored sets so that warm-ups, finisher parts, sides, targets and times survive
 // the save. Pure, unit-tested with `npm test`.
+import { performedSets } from "./progression/engine.ts";
+import { setsToArrays, type LoggedSet } from "./queries/types.ts";
 
 export type StoredSet = {
 	set_order: number;
@@ -108,4 +110,16 @@ export function readTypedSets(
 		};
 	}
 	return { sets, performed, error: null };
+}
+
+/**
+ * The working sets of a performance that were done, in order (the left side standing for a unilateral
+ * pair): the sets to beat. A set saved without reps or seconds by an older build is left out, as the
+ * targets leave it out, so the n-th set shown is the one the n-th target starts from.
+ */
+export function lastPerformedSets(sets: LoggedSet[]): EditedSet[] {
+	const { reps, weights } = setsToArrays(sets);
+	return performedSets(
+		reps.map((count, i) => ({ reps: count, weight: weights[i] })),
+	).map((set) => ({ weight: set.weight, count: set.reps }));
 }
