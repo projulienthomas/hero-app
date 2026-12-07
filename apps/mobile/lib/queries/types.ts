@@ -102,14 +102,21 @@ export function hasNoLoad(movement: Pick<Movement, "load_type">) {
 }
 
 // Working sets as parallel arrays, ordered by set_order (shape the screens and charts use). A
-// unilateral set is logged once per side: the left side stands for the set.
+// unilateral set is logged once per side: the left side stands for the set, unless nothing was
+// performed on it (only the right side done), when the right side does.
 export function setsToArrays(sets: LoggedSet[]) {
-	const ordered = sets
-		.filter((set) => set.kind === "working" && set.side !== "right")
-		.sort((a, b) => a.set_order - b.set_order);
+	const working = sets.filter((set) => set.kind === "working");
 	// A timed set counts its seconds where a set counts its reps (the engine treats both the same way)
+	const count = (set: LoggedSet) => set.duration_seconds ?? set.reps;
+	const left = working.filter((set) => set.side !== "right");
+	const right = working.filter((set) => set.side === "right");
+	const side =
+		!left.some((set) => count(set) > 0) && right.some((set) => count(set) > 0)
+			? right
+			: left;
+	const ordered = [...side].sort((a, b) => a.set_order - b.set_order);
 	return {
-		reps: ordered.map((set) => set.duration_seconds ?? set.reps),
+		reps: ordered.map(count),
 		weights: ordered.map((set) => set.weight),
 	};
 }

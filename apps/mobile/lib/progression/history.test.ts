@@ -112,3 +112,23 @@ test("history: working sets in order, a unilateral pair once, timed sets as seco
 		[{ weight: 0, reps: 40 }],
 	]);
 });
+
+test("history: a unilateral exercise done on the right side only reads that side", () => {
+	const rightOnly = row(
+		"right",
+		"2026-12-02T18:00:00Z",
+		"2026-12-02T19:00:00Z",
+		[
+			working(1, 20, 0, { side: "left" }),
+			working(2, 20, 8, { side: "right" }),
+			working(3, 20, 0, { side: "left" }),
+			working(4, 20, 7, { side: "right" }),
+		],
+	);
+	assert.deepEqual(performanceHistory([rightOnly]), [
+		[
+			{ weight: 20, reps: 8 },
+			{ weight: 20, reps: 7 },
+		],
+	]);
+});
