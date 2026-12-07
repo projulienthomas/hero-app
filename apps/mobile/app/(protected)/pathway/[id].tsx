@@ -48,6 +48,10 @@ import type { PathwayDetail, TransitionRow } from "@/lib/queries/types";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
+// The ring of the current stage's criteria
+const RING_SIZE = 44;
+const RING_STROKE = 5;
+
 // The dot of a stage on the vertical rail
 function RailDot(props: { state: TimelineSegment["state"] }) {
 	const colors = useThemeColors();
@@ -302,13 +306,19 @@ export default function PathwayScreen() {
 								<ProgressRing
 									value={overview.evaluation.met}
 									segments={overview.evaluation.total}
-									size={44}
-									strokeWidth={5}
+									size={RING_SIZE}
+									strokeWidth={RING_STROKE}
 								>
-									{/* The ring keeps its size: its figures grow only a little */}
+									{/* The ring keeps its size: its figures grow only a little, and shrink to stay
+									    inside it ("10/12"). VoiceOver reads the criteria met in words, below. */}
 									<Text
 										className="text-xs font-semibold"
 										maxFontSizeMultiplier={1.2}
+										numberOfLines={1}
+										adjustsFontSizeToFit
+										style={{ maxWidth: RING_SIZE - 2 * RING_STROKE - 8 }}
+										accessibilityElementsHidden
+										importantForAccessibility="no-hide-descendants"
 									>
 										{overview.evaluation.met}/{overview.evaluation.total}
 									</Text>
