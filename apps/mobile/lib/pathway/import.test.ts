@@ -14,9 +14,11 @@ import {
 import {
 	planImport,
 	type ExistingPathway,
+	type ExistingSlot,
 	type ImportContext,
 	type ImportStep,
 	type PlanResult,
+	type SlotPlan,
 } from "./import-plan.ts";
 import type { Criterion } from "./model.ts";
 import { exportPathways, type PathwayForExport } from "./transfer.ts";
@@ -125,6 +127,7 @@ function apply(ctx: ImportContext, steps: ImportStep[]): ImportContext {
 				break;
 			case "pathway": {
 				const saved = savedPathway(step.id, step.document, next.pathways);
+				if (step.archived) saved.archived_at = NOW;
 				const confirmed = new Map(
 					step.confirmations.map((c) => [c.criterionId, c.confirmedOn]),
 				);
@@ -186,7 +189,7 @@ function savedPathway(
 		name: document.name,
 		note: document.note,
 		position: before?.position ?? pathways.length,
-		archived_at: null,
+		archived_at: before?.archived_at ?? null,
 		baseline_from: document.baseline_from,
 		baseline_to: document.baseline_to,
 		stages: document.stages.map((stage, i) => ({
@@ -261,7 +264,7 @@ test("an empty text says the file is empty", () => {
 
 test("shape errors carry their path, in French", () => {
 	const doc = JSON.parse(EXAMPLE);
-	doc.version = 2;
+	doc.version = 3;
 	doc.pathways[0].stages[0].criteria[0].window_days = 0;
 	doc.pathways[0].stages[1].criteria[0].min_met = 4;
 	doc.pathways[0].stages[2].criteria[0].kind = "autre";
@@ -289,7 +292,7 @@ test("shape errors carry their path, in French", () => {
 		"pathways[1].history[1].effective_on : les passages sont dans l’ordre où ils ont eu lieu : ce jour précède le passage d’avant",
 		"pathways[1].stages[1].name : L’étape « étape 1 » apparaît deux fois",
 		"programs[0].days[0].cadence.count : « count » va de 1 à 12 séances par jour",
-		"version : doit valoir 1",
+		"version : doit valoir 1 ou 2",
 	]);
 });
 
@@ -306,7 +309,50 @@ test("an indicator is checked as the form checks it", () => {
 	if (!result.ok) {
 		assert.deepEqual(result.errors.map(errorText), [
 			"indicators[0] : Une note couvre au plus 21 valeurs. Pour une plage plus large, choisis « Nombre ».",
-			"indicators[1] : Propose au moins deux choix.",
+			"indicators[1].choices : Propose au moins deux choix.",
+		]);
+	}
+});
+
+test("an indicator's choices are trimmed and the empty ones dropped; a duplicate is refused", () => {
+	const doc = {
+		format: "hero-app.pathway",
+		version: 1,
+		indicators: [
+			{
+				name: "Indicateur A",
+				type: "choice",
+				choices: [" Un ", "", "  ", "Deux"],
+			},
+		],
+	};
+	const result = checkImport(doc);
+	assert.equal(result.ok, true);
+	if (result.ok) {
+		assert.deepEqual(result.document.indicators?.[0].choices, ["Un", "Deux"]);
+	}
+	const blankOnly = checkImport({
+		...doc,
+		indicators: [
+			{ name: "Indicateur A", type: "choice", choices: ["Un", " "] },
+		],
+	});
+	assert.equal(blankOnly.ok, false);
+	if (!blankOnly.ok) {
+		assert.deepEqual(blankOnly.errors.map(errorText), [
+			"indicators[0].choices : Propose au moins deux choix.",
+		]);
+	}
+	const twice = checkImport({
+		...doc,
+		indicators: [
+			{ name: "Indicateur A", type: "choice", choices: ["Un", "un ", "Deux"] },
+		],
+	});
+	assert.equal(twice.ok, false);
+	if (!twice.ok) {
+		assert.deepEqual(twice.errors.map(errorText), [
+			"indicators[0].choices : Deux choix portent le même nom.",
 		]);
 	}
 });
@@ -394,6 +440,17 @@ test("an empty account gets everything, in order, with the names resolved", () =
 			unchanged: [],
 		},
 		transitions: 2,
+		// A file written for the import has no journal, settings or sessions
+		movementSettings: { created: 0, existing: 0 },
+		journal: {
+			written: 0,
+			replaced: 0,
+			unchanged: 0,
+			kept: 0,
+			conflicts: 0,
+			rejected: [],
+		},
+		sessions: { created: 0, completed: 0, existing: 0, exercises: 0 },
 	});
 	assert.deepEqual(plan.warnings, []);
 
@@ -560,11 +617,8 @@ test("planning the same file again plans nothing", () => {
 		unchanged: ["Parcours exemple", "Piste exemple"],
 	});
 	assert.equal(second.summary.movements.reused, 3);
-	assert.deepEqual(second.warnings, [
-		"Les exercices de « Routine A · Jour 1 » ne sont pas modifiés : ce jour existe déjà.",
-		"Les exercices de « Routine A · Jour 2 » ne sont pas modifiés : ce jour existe déjà.",
-		"L’historique du fichier n’est pas appliqué à « Parcours exemple » : ce parcours a déjà des passages.",
-	]);
+	// The days and the history are those of the file: nothing to warn about
+	assert.deepEqual(second.warnings, []);
 });
 
 test("an import cut short is completed by the same file", () => {
@@ -586,6 +640,226 @@ test("an import cut short is completed by the same file", () => {
 	assert.deepEqual(
 		planned(planImport(doc, done, { today: TODAY, now: NOW, newId: ids() }))
 			.steps,
+		[],
+	);
+});
+
+// A slot as the account holds it: as save_program_day leaves it, or configured as a plan says
+function storedSlot(
+	dayId: string,
+	plan: SlotPlan,
+	i: number,
+	configured: boolean,
+): ExistingSlot {
+	const sets = configured
+		? plan.sets
+		: [1, 2, 3].map((n) => ({
+				rep_min: 8,
+				rep_max: 12,
+				load_rule: n === 1 ? ("none" as const) : ("same" as const),
+				load_value: null,
+				rest_seconds: null,
+				label: null,
+			}));
+	return {
+		id: `slot-${i + 1}`,
+		program_day_id: dayId,
+		position: i + 1,
+		movement_id: plan.movement_id,
+		superset_group: configured ? plan.superset_group : null,
+		...(configured
+			? plan.settings
+			: {
+					progression_rule: "all_sets",
+					rest_seconds: null,
+					rest_per_side: false,
+					is_key_lift: false,
+					finisher_kind: null,
+					finisher_count: null,
+					finisher_load_step: null,
+					finisher_rest_seconds: null,
+					finisher_movement_id: null,
+				}),
+		tempo: configured ? plan.settings.tempo || null : null,
+		note: configured ? plan.settings.note || null : null,
+		set_prescriptions: sets.map((set, n) => ({ ...set, position: n + 1 })),
+		slot_alternatives: plan.alternatives.map((a, n) => ({
+			movement_id: a.movement_id,
+			position: n + 1,
+			reason: configured ? a.reason : null,
+		})),
+	};
+}
+
+test("a day an import left unconfigured gets the file's settings; a day configured otherwise is kept, with a warning", () => {
+	const doc = parsed(
+		JSON.stringify({
+			format: "hero-app.pathway",
+			version: 1,
+			programs: [
+				{
+					name: "Programme A",
+					days: [
+						{
+							name: "Jour 1",
+							slots: [
+								{
+									movement: "Mouvement de bibliothèque",
+									key_lift: true,
+									superset_group: 1,
+									sets: [
+										{ rep_min: 5, rep_max: 5 },
+										{ rep_min: 6, rep_max: 8 },
+									],
+								},
+								{
+									movement: "Autre mouvement",
+									superset_group: 1,
+									alternatives: [{ movement: "Alias 1", reason: "equipment" }],
+								},
+							],
+						},
+					],
+				},
+			],
+		}),
+	);
+	const first = planned(
+		planImport(doc, emptyContext(), { today: TODAY, now: NOW, newId: ids() }),
+	);
+	const slotsStep = first.steps.find((step) => step.kind === "slots");
+	if (slotsStep?.kind !== "slots") return assert.fail("no slots step");
+	const after = apply(emptyContext(), first.steps);
+	const withSlots = (configured: boolean, edit?: Partial<ExistingSlot>) => ({
+		...after,
+		slots: slotsStep.slots.map((plan, i) => ({
+			...storedSlot(slotsStep.dayId, plan, i, configured),
+			...(i === 0 ? edit : {}),
+		})),
+	});
+	const again = (ctx: ImportContext) =>
+		planned(planImport(doc, ctx, { today: TODAY, now: NOW, newId: ids() }));
+
+	// Cut between save_program_day and save_slot: the slots get their settings, nothing is recreated
+	const resumed = again(withSlots(false));
+	assert.deepEqual(
+		resumed.steps.map((step) => step.kind),
+		["slot_settings"],
+	);
+	const step = resumed.steps[0];
+	if (step.kind !== "slot_settings") return assert.fail("no slot settings");
+	assert.deepEqual(step.slotIds, ["slot-1", "slot-2"]);
+	assert.deepEqual(step.slots, slotsStep.slots);
+	assert.deepEqual(resumed.warnings, []);
+
+	// Configured as the file says: nothing to do, nothing to say
+	const done = again(withSlots(true));
+	assert.deepEqual(done.steps, []);
+	assert.deepEqual(done.warnings, []);
+
+	// Configured otherwise since (the user's own change): kept, and said
+	for (const ctx of [
+		withSlots(true, { rest_seconds: 90 }),
+		withSlots(false, { rest_seconds: 90 }),
+	]) {
+		const kept = again(ctx);
+		assert.deepEqual(kept.steps, []);
+		assert.deepEqual(kept.warnings, [
+			"Les exercices de « Programme A · Jour 1 » ne sont pas modifiés : ce jour existe déjà.",
+		]);
+	}
+});
+
+test("a slot imported without sets gets the default of its movement: 30-45 seconds when timed", () => {
+	const ctx = emptyContext();
+	ctx.movements[2].measure = "duration";
+	const plan = planned(
+		planImport(
+			parsed(
+				JSON.stringify({
+					format: "hero-app.pathway",
+					version: 1,
+					movements: [{ name: "Exercice 1", measure: "duration" }],
+					programs: [
+						{
+							name: "Programme A",
+							days: [
+								{
+									name: "Jour 1",
+									slots: [
+										{ movement: "Exercice 1" },
+										{ movement: "Autre mouvement" },
+										{ movement: "Mouvement de bibliothèque" },
+									],
+								},
+							],
+						},
+					],
+				}),
+			),
+			ctx,
+			{ today: TODAY, now: NOW, newId: ids() },
+		),
+	);
+	const step = plan.steps.find((s) => s.kind === "slots");
+	if (step?.kind !== "slots") return assert.fail("no slots step");
+	assert.deepEqual(
+		step.slots.map((slot) =>
+			slot.sets.map((set) => `${set.rep_min}-${set.rep_max}`).join(" "),
+		),
+		["30-45 30-45 30-45", "30-45 30-45 30-45", "8-12 8-12 8-12"],
+	);
+});
+
+test("a pathway created by an import cut before its archive and confirmations says so when imported again", () => {
+	const doc = parsed(
+		JSON.stringify({
+			format: "hero-app.pathway",
+			version: 1,
+			pathways: [
+				{
+					name: "Parcours A",
+					archived: true,
+					stages: [
+						{
+							name: "Étape 1",
+							criteria: [
+								{
+									kind: "manual",
+									label: "Phrase à confirmer.",
+									confirmed_on: "2026-12-01",
+								},
+							],
+						},
+					],
+				},
+			],
+		}),
+	);
+	const first = planned(
+		planImport(doc, emptyContext(), { today: TODAY, now: NOW, newId: ids() }),
+	);
+	const step = first.steps[0];
+	if (step.kind !== "pathway") return assert.fail("no pathway step");
+	assert.equal(step.archived, true);
+	assert.equal(step.confirmations.length, 1);
+	// save_pathway ran, the writes after it did not
+	const cut = apply(emptyContext(), [
+		{ ...step, archived: false, confirmations: [] },
+	]);
+	const again = planned(
+		planImport(doc, cut, { today: TODAY, now: NOW, newId: ids() }),
+	);
+	assert.deepEqual(again.steps, []);
+	assert.deepEqual(again.warnings, [
+		"« Parcours A » est archivé dans le fichier, pas dans ton compte : il est gardé tel quel.",
+		"Un critère confirmé dans le fichier ne l’est pas dans « Parcours A » : il est gardé tel quel.",
+	]);
+	// The whole import: nothing to say
+	const whole = apply(emptyContext(), first.steps);
+	assert.deepEqual(
+		planned(planImport(doc, whole, { today: TODAY, now: NOW, newId: ids() }))
+			.warnings,
 		[],
 	);
 });
@@ -1038,4 +1312,34 @@ test("the export of a pathway reads back into an empty account as the same pathw
 		"2026-10-20",
 	);
 	assert.equal(copy.pathways[0].transitions.length, 2);
+});
+
+test("a logged set's target is refused when its rep_max is under its rep_min", () => {
+	const result = checkImport({
+		format: "hero-app.pathway",
+		version: 2,
+		sessions: [
+			{
+				date: "2026-11-30",
+				exercises: [
+					{
+						movement: "Exercice 1",
+						sets: [
+							{
+								load_kg: 20,
+								reps: 8,
+								target: { load_kg: 20, rep_min: 8, rep_max: 6 },
+							},
+						],
+					},
+				],
+			},
+		],
+	});
+	assert.equal(result.ok, false);
+	if (!result.ok) {
+		assert.deepEqual(result.errors.map(errorText), [
+			"sessions[0].exercises[0].sets[0].target.rep_max : « rep_max » ne peut pas être inférieur à « rep_min »",
+		]);
+	}
 });

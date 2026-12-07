@@ -4,18 +4,21 @@ import {
 	computeTargets,
 	DEFAULT_INCREMENT,
 	performedSets,
+	type PerformedSet,
 	type SetTarget,
 } from "./engine";
 
 export const DEFAULT_SET_COUNT = 3;
 
-// Targets of the slot from the last performance; without a slot (or a slot without set prescriptions),
-// the last loads are repeated
+// Targets of the slot from the movement's performances, newest first (lib/progression/history.ts): the
+// last one is the base, the ones before it tell a stagnation. Without a slot (or a slot without set
+// prescriptions), the last loads are repeated.
 export function targetsFor(
 	slot: Slot | null,
 	movement: Movement,
-	lastSets: { weight: number; reps: number }[],
+	history: PerformedSet[][],
 ): SetTarget[] {
+	const [lastSets = [], ...earlierSets] = history;
 	if (slot && slot.set_prescriptions.length > 0) {
 		return computeTargets({
 			prescriptions: slot.set_prescriptions.map((p) => ({
@@ -27,8 +30,11 @@ export function targetsFor(
 			})),
 			progressionRule: slot.progression_rule,
 			lastSets,
+			earlierSets,
 			increment: movement.increment_kg ?? DEFAULT_INCREMENT,
 			noLoad: hasNoLoad(movement),
+			timed: movement.measure === "duration",
+			assisted: movement.load_type === "assisted",
 		});
 	}
 	const performed = performedSets(lastSets);

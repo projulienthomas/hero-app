@@ -60,8 +60,8 @@ const DATA: Link[] = [
 		href: "/export",
 	},
 	{
-		label: "Importer un parcours",
-		description: "Fichier JSON : parcours, programmes, indicateurs",
+		label: "Importer des données",
+		description: "Fichier JSON : un parcours ou un export complet",
 		icon: FileJson,
 		href: "/import",
 	},

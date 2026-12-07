@@ -1389,6 +1389,7 @@ export type Database = {
 				Args: { p_day_name: string; p_name: string };
 				Returns: string;
 			};
+			delete_account: { Args: Record<PropertyKey, never>; Returns: undefined };
 			ensure_profile: {
 				Args: Record<PropertyKey, never>;
 				Returns: {

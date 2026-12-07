@@ -11,8 +11,14 @@ import {
 
 import { Session } from "@supabase/supabase-js";
 
-import { loadStoredSession, supabase } from "@/config/supabase";
+import {
+	forgetStoredSession,
+	loadStoredSession,
+	supabase,
+} from "@/config/supabase";
+import { leaveDevice } from "@/lib/account/leave-device";
 import { AUTH_CANCELED, oauthFailure } from "@/lib/auth-errors";
+import { errorMessage } from "@/lib/errors";
 import { queryClient } from "@/lib/queries/client";
 import { clearPersistedQueries } from "@/lib/queries/persist";
 import { clearAllDrafts } from "@/lib/session/draft-storage";
@@ -20,6 +26,7 @@ import { clearSnoozes } from "@/lib/pathway/snooze-storage";
 import { cancelReminders } from "@/lib/reminders/schedule";
 import { clearReminderSettings } from "@/lib/reminders/storage";
 import { clearTimer } from "@/lib/timer/storage";
+import { clearExportFiles } from "@/lib/share-file";
 import { scheduleRestNotification } from "@/lib/session/rest-notification";
 
 import * as AppleAuthentication from "expo-apple-authentication";
@@ -43,6 +50,29 @@ function thrownMessage(error: unknown): string {
 	return error instanceof Error ? error.message : "Unknown error occurred";
 }
 
+// The deletion runs in one transaction: when it fails, nothing was deleted
+const DELETE_ACCOUNT_FAILED =
+	"Impossible de supprimer ton compte\u00a0: rien n’a été supprimé. Réessaie.";
+
+// What a signed-out user leaves on the device: the queries in memory and their device copy, guided
+// session drafts, pathway snoozes, the rest notification, reminders and their settings, the timer and
+// the export files. Run on SIGNED_OUT and after an account deletion; running it twice is harmless.
+function clearDeviceData() {
+	queryClient.clear();
+	clearPersistedQueries().catch((error) => console.warn("Query cache:", error));
+	clearAllDrafts().catch((error) =>
+		console.warn("Guided session drafts:", error),
+	);
+	clearSnoozes().catch((error) => console.warn("Pathway snoozes:", error));
+	scheduleRestNotification(null, null);
+	cancelReminders();
+	clearReminderSettings().catch((error) =>
+		console.warn("Reminder settings:", error),
+	);
+	clearTimer().catch((error) => console.warn("Timer:", error));
+	clearExportFiles();
+}
+
 // Configure WebBrowser for OAuth
 WebBrowser.maybeCompleteAuthSession();
 
@@ -64,6 +94,9 @@ type AuthState = {
 	signInWithGoogle: () => Promise<{ error: string | null }>;
 	signInWithApple: () => Promise<{ error: string | null }>;
 	signOut: () => Promise<{ error: string | null }>;
+	// Deletes the account and everything in it on the server, then signs out of this device.
+	// The error is a French sentence; on an error the user is still signed in.
+	deleteAccount: () => Promise<{ error: string | null }>;
 };
 
 export const AuthContext = createContext<AuthState>({
@@ -76,6 +109,7 @@ export const AuthContext = createContext<AuthState>({
 	signInWithGoogle: async () => ({ error: null }),
 	signInWithApple: async () => ({ error: null }),
 	signOut: async () => ({ error: null }),
+	deleteAccount: async () => ({ error: null }),
 });
 
 export const useAuth = () => useContext(AuthContext);
@@ -304,6 +338,43 @@ export function AuthProvider({ children }: PropsWithChildren) {
 		}
 	};
 
+	const deleteAccount = async () => {
+		// One transaction on the server: on a failure, nothing was deleted and the user stays signed in.
+		// Called again after a lost answer, it finds nothing left and succeeds.
+		try {
+			const { error } = await supabase.rpc("delete_account");
+			if (error) {
+				console.error("Error deleting the account:", error);
+				return {
+					error: errorMessage(error, DELETE_ACCOUNT_FAILED),
+				};
+			}
+		} catch (error) {
+			console.error("Error deleting the account:", error);
+			return {
+				error: errorMessage(error, DELETE_ACCOUNT_FAILED),
+			};
+		}
+
+		// The account is gone, its sessions with it: sign this device out (supabase-js ignores the server's
+		// 404 for the session that no longer exists), then remove the stored session and clear the device
+		// whatever the sign-out did, without waiting for its SIGNED_OUT
+		await leaveDevice(
+			{
+				signOut: async () => {
+					const { error } = await supabase.auth.signOut({ scope: "local" });
+					if (error) throw error;
+				},
+				forgetSession: forgetStoredSession,
+				clearDevice: clearDeviceData,
+			},
+			(message, error) => console.warn(message, error),
+		);
+		setSession(null);
+		setAuthenticated(false);
+		return { error: null };
+	};
+
 	useEffect(() => {
 		let reported = false;
 		// Launch on the stored session without waiting for supabase-js: offline, refreshing an expired
@@ -341,22 +412,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
 				setAuthenticated(true);
 			} else {
 				// not logged in: drop the previous user's data, in memory and on the device
-				queryClient.clear();
-				clearPersistedQueries().catch((error) =>
-					console.warn("Query cache:", error),
-				);
-				clearAllDrafts().catch((error) =>
-					console.warn("Guided session drafts:", error),
-				);
-				clearSnoozes().catch((error) =>
-					console.warn("Pathway snoozes:", error),
-				);
-				scheduleRestNotification(null, null);
-				cancelReminders();
-				clearReminderSettings().catch((error) =>
-					console.warn("Reminder settings:", error),
-				);
-				clearTimer().catch((error) => console.warn("Timer:", error));
+				clearDeviceData();
 				setSession(null);
 				setAuthenticated(false);
 			}
@@ -388,6 +444,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
 			signInWithGoogle,
 			signInWithApple,
 			signOut,
+			deleteAccount,
 		}),
 		[session, authenticated, isLoading, isReady],
 	);

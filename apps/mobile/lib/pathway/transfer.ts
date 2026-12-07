@@ -194,20 +194,26 @@ export function exportPathways(
 						a.effective_on.localeCompare(b.effective_on) ||
 						a.created_at.localeCompare(b.created_at),
 				)
-				.map((transition) =>
-					compact({
+				.map((transition) => {
+					const current =
+						transition.to_stage_id !== null
+							? stageName.get(transition.to_stage_id)
+							: undefined;
+					return compact({
 						kind: transition.kind,
 						// The stage's name today, or the one it had when it was deleted
-						stage:
-							(transition.to_stage_id &&
-								stageName.get(transition.to_stage_id)) ||
-							transition.to_stage_name,
+						stage: current ?? transition.to_stage_name,
+						// Said in the file: the import leaves such a transition out instead of refusing it
+						stage_deleted:
+							transition.kind !== "finish" && current === undefined
+								? true
+								: null,
 						effective_on: transition.effective_on,
 						proposed: transition.proposed ? true : null,
 						reason: transition.reason,
 						note: transition.note,
-					}),
-				),
+					});
+				}),
 		});
 	});
 }

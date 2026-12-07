@@ -4,12 +4,13 @@ import { useKeepAwake } from "expo-keep-awake";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Button, Input } from "heroui-native";
 import {
+	ArrowDownIcon,
 	ArrowUpIcon,
 	CheckIcon,
 	CloudOffIcon,
 	SkipForwardIcon,
 } from "lucide-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
 	ActivityIndicator,
 	Alert,
@@ -31,14 +32,24 @@ import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import { formatNumber } from "@/lib/journal/values";
 import { setLabel, targetLabel } from "@/lib/load-format";
-import { parseSetNumber } from "@/lib/logged-sets";
+import {
+	COUNT_MAX_LENGTH,
+	countProblem,
+	LOAD_MAX_LENGTH,
+	loadProblem,
+	parseSetNumber,
+} from "@/lib/logged-sets";
+import { FormError } from "@/components/form-error";
 import { hasNoLoad } from "@/lib/queries/types";
 import type { SetTarget } from "@/lib/progression/engine";
+import { stagnationSentence } from "@/lib/progression/reason-text";
 import { currentIndex } from "@/lib/session/draft";
 import { restPhase } from "@/lib/session/rest";
 import { partLabel, type QueueStep } from "@/lib/session/set-queue";
 import { useGuidedSession } from "@/lib/session/use-guided-session";
+import { createTapGuard } from "@/lib/tap-guard";
 import { useThemeColors } from "@/lib/theme";
+import { trophyTitle } from "@/lib/trophies";
 import { cn } from "@/lib/utils";
 
 // "12,5" and "12.5" are both accepted, like every set form; empty or unreadable input is null
@@ -48,16 +59,24 @@ function parseNumber(value: string): number | null {
 	return Number.isNaN(parsed) ? null : parsed;
 }
 
-// Why this target: the rule behind it, in a sentence
+// Why this target: the rule behind it, in a sentence. `alternative`: the slot's alternative for a
+// stagnation, offered on a key lift that stagnates while it can still be swapped
 function reasonLabel(
 	step: QueueStep,
 	target: SetTarget | null,
 	noLoad: boolean,
 	allSets: boolean,
+	alternative: string | null,
 ) {
 	if (!target) return null;
 	const more =
 		step.measure === "duration" ? "tiens plus longtemps" : "vise plus de reps";
+	const swap = alternative ? ` Tu peux aussi passer à « ${alternative} ».` : "";
+	const stagnation =
+		step.kind === "working"
+			? stagnationSentence(target.reason, step.measure)
+			: null;
+	if (stagnation) return `${stagnation}${swap}`;
 	// Without a load, the progression is on the reps or the seconds only
 	if (noLoad)
 		return step.kind === "working"
@@ -101,6 +120,14 @@ export default function GuidedSession() {
 	const [filledFor, setFilledFor] = useState<string | null>(null);
 	const [isFinishing, setIsFinishing] = useState(false);
 	const [showFrames, setShowFrames] = useState(false);
+	// The value refused by « Série faite », shown under the fields until it is edited
+	const [entryProblem, setEntryProblem] = useState<{
+		field: "weight" | "reps";
+		message: string;
+	} | null>(null);
+
+	// Held from the tap on « Terminer la séance » until it is cancelled or done (tap-guard.ts)
+	const finishGuard = useRef(createTapGuard()).current;
 
 	const draft = guided.draft;
 	const index = draft ? currentIndex(draft, guided.queue) : 0;
@@ -135,6 +162,7 @@ export default function GuidedSession() {
 		const fallback = previous ? draft.sets[previous.key].weight : null;
 		const load = logged ? logged.weight : (target?.weight ?? fallback);
 		setFilledFor(fillKey);
+		setEntryProblem(null);
 		setWeight(load === null ? "" : formatNumber(load));
 		// Warm-up reps are fixed: prefilled so the set is one tap
 		setReps(
@@ -159,27 +187,35 @@ export default function GuidedSession() {
 		const r =
 			parseNumber(reps) ??
 			(step.kind === "warmup" ? (target?.repMax ?? null) : null);
-		if (w === null || w < 0 || r === null || r < 0 || !Number.isInteger(r)) {
-			const count =
-				step.measure === "duration"
-					? "la durée en secondes (entier)"
-					: "un nombre entier de reps";
-			Alert.alert(
-				"Série",
-				noLoad ? `Indique ${count}.` : `Indique la charge et ${count}.`,
+		const sentence = (text: string) =>
+			text.replace(/^./, (c) => c.toUpperCase());
+		const countIssue =
+			r === null
+				? step.measure === "duration"
+					? "Indique la durée en secondes."
+					: "Indique le nombre de reps."
+				: countProblem(r, step.measure, true);
+		const loadIssue = w === null ? "Indique la charge." : loadProblem(w);
+		if (loadIssue || countIssue) {
+			setEntryProblem(
+				loadIssue
+					? { field: "weight", message: sentence(loadIssue) }
+					: { field: "reps", message: sentence(countIssue ?? "") },
 			);
 			return;
 		}
 		Keyboard.dismiss();
-		guided.complete(index, { weight: w, reps: r });
+		guided.complete(index, { weight: w ?? 0, reps: r ?? 0 });
 	};
 
 	const handleFinish = () => {
+		// A second tap stacks no alert and finishes nothing twice
+		if (!finishGuard.take()) return;
 		const run = async () => {
 			setIsFinishing(true);
 			try {
-				const closed = await guided.finish();
-				if (!closed) {
+				const result = await guided.finish();
+				if (!result.closed) {
 					Alert.alert(
 						"Pas encore envoyé",
 						"Des séries n'ont pas pu être envoyées. Elles restent sur le téléphone : réessaie quand tu as du réseau.",
@@ -193,11 +229,14 @@ export default function GuidedSession() {
 						pathname: "/(protected)/session/[id]",
 						params: { id: params.sessionId },
 					});
-				if (guided.newTrophies.length > 0) {
+				if (result.trophies.length > 0) {
 					Alert.alert(
 						"Nouveaux trophées 🏆",
-						guided.newTrophies
-							.map((t) => `${t.name} : ${t.trophy_type} (${t.description})`)
+						result.trophies
+							.map(
+								(t) =>
+									`${t.name} : ${trophyTitle(t.trophy_type)} (${t.description})`,
+							)
 							.join("\n"),
 						[{ text: "OK", onPress: goToSession }],
 					);
@@ -211,6 +250,7 @@ export default function GuidedSession() {
 				);
 			} finally {
 				setIsFinishing(false);
+				finishGuard.release();
 			}
 		};
 		if (guided.isFinished) {
@@ -221,9 +261,14 @@ export default function GuidedSession() {
 			"Terminer la séance ?",
 			"Les séries restantes ne seront pas enregistrées.",
 			[
-				{ text: "Continuer", style: "cancel" },
+				{
+					text: "Continuer",
+					style: "cancel",
+					onPress: () => finishGuard.release(),
+				},
 				{ text: "Terminer", style: "destructive", onPress: run },
 			],
+			{ onDismiss: () => finishGuard.release() },
 		);
 	};
 
@@ -297,6 +342,16 @@ export default function GuidedSession() {
 		step.kind !== "switch" &&
 		alternatives.length > 1 &&
 		!guided.queue.some((s) => s.slotId === step.slotId && draft?.sets[s.key]);
+	// A key lift that stagnates suggests its alternative for a stagnation (docs/FLOWS.md, "Swap a
+	// movement"), while the slot can still be swapped and the original movement is the one done
+	const stagnationAlternative =
+		canSwap &&
+		slot?.is_key_lift &&
+		movement?.id === slot.movement_id &&
+		(target?.reason === "deload" || target?.reason === "stalled")
+			? (slot.alternatives.find((a) => a.reason === "stagnation")?.movement
+					.name ?? null)
+			: null;
 	const supersetMembers = slot?.superset_group
 		? guided.day.slots.filter((s) => s.superset_group === slot.superset_group)
 		: [];
@@ -424,10 +479,25 @@ export default function GuidedSession() {
 									{target?.reason === "increase" && (
 										<ArrowUpIcon size={16} color={themeColors.brand} />
 									)}
+									{target?.reason === "deload" && (
+										<ArrowDownIcon size={16} color={themeColors.brand} />
+									)}
 								</View>
-								{reasonLabel(step, target, noLoad, allSets) && (
+								{reasonLabel(
+									step,
+									target,
+									noLoad,
+									allSets,
+									stagnationAlternative,
+								) && (
 									<Text className="text-sm text-muted">
-										{reasonLabel(step, target, noLoad, allSets)}
+										{reasonLabel(
+											step,
+											target,
+											noLoad,
+											allSets,
+											stagnationAlternative,
+										)}
 									</Text>
 								)}
 							</View>
@@ -469,7 +539,12 @@ export default function GuidedSession() {
 								<Input
 									variant="secondary"
 									value={weight}
-									onChangeText={setWeight}
+									onChangeText={(value) => {
+										setWeight(value);
+										setEntryProblem(null);
+									}}
+									isInvalid={entryProblem?.field === "weight"}
+									maxLength={LOAD_MAX_LENGTH}
 									keyboardType="decimal-pad"
 									placeholder="0"
 									accessibilityLabel="Charge en kilos"
@@ -483,7 +558,12 @@ export default function GuidedSession() {
 							<Input
 								variant="secondary"
 								value={reps}
-								onChangeText={setReps}
+								onChangeText={(value) => {
+									setReps(value);
+									setEntryProblem(null);
+								}}
+								isInvalid={entryProblem?.field === "reps"}
+								maxLength={COUNT_MAX_LENGTH}
 								keyboardType="number-pad"
 								placeholder={target?.repMax?.toString() ?? "0"}
 								accessibilityLabel={
@@ -492,6 +572,8 @@ export default function GuidedSession() {
 							/>
 						</View>
 					</View>
+
+					<FormError message={entryProblem?.message} />
 
 					<Button onPress={handleDone}>
 						<CheckIcon

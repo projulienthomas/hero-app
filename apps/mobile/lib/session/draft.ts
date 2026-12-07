@@ -3,8 +3,13 @@
 // exercise, written once its sets are done; its id is chosen here so a retry never logs it twice.
 // Pure functions, unit-tested with `npm test`; storage lives in draft-storage.ts.
 
+import {
+	storedReason,
+	type StoredTargetReason,
+	type TargetReason,
+} from "../progression/engine.ts";
 import type { RestTimer } from "./rest.ts";
-import type { QueueStep, StepKind } from "./set-queue.ts";
+import type { FinisherKind, QueueStep, StepKind } from "./set-queue.ts";
 
 export const DRAFT_VERSION = 1;
 /** A draft untouched for this long is offered to be finished or discarded rather than resumed */
@@ -15,7 +20,8 @@ export type DraftTarget = {
 	weight: number | null;
 	repMin: number | null;
 	repMax: number | null;
-	reason: "increase" | "repeat" | "derived" | "calibration";
+	/** The engine's reason; sent as one of the reasons the database stores (`storedReason`) */
+	reason: TargetReason;
 };
 
 export type DraftSet = {
@@ -73,7 +79,7 @@ export type ExercisePayload = {
 		target_weight: number | null;
 		target_rep_min: number | null;
 		target_rep_max: number | null;
-		target_reason: DraftTarget["reason"] | null;
+		target_reason: StoredTargetReason | null;
 	}[];
 };
 
@@ -301,12 +307,106 @@ export function exercisesToSend(
 					target_weight: set.target?.weight ?? null,
 					target_rep_min: set.target?.repMin ?? null,
 					target_rep_max: set.target?.repMax ?? null,
-					target_reason: set.target?.reason ?? null,
+					target_reason: set.target ? storedReason(set.target.reason) : null,
 				};
 			}),
 		});
 	}
 	return result;
+}
+
+/** What finishing a session needs of a slot to send its sets without the set queue */
+export type DraftSlot = {
+	id: string;
+	/** The movement done in the slot this session: its own, or the alternative swapped in the draft */
+	movementId: string;
+	measure: "reps" | "duration";
+	/** A switch's sets are logged with the slot's movement, as the guided session sends them */
+	finisherKind: FinisherKind | null;
+};
+
+const FINISHER_KIND: Record<FinisherKind, StepKind> = {
+	drop_sets: "drop",
+	cheat_reps: "cheat",
+	switch: "switch",
+	mini_sets: "mini",
+};
+
+/** A step key read back: `${slotId}:${part}:${side}`, part a round, `w<n>` or `f<n>` (set-queue.ts) */
+function readKey(key: string) {
+	const [slotId, part, side] = key.split(":");
+	const match = /^(w|f)?(\d+)$/.exec(part ?? "");
+	if (!slotId || !match) return null;
+	return {
+		slotId,
+		group: match[1] === "w" ? 0 : match[1] === "f" ? 2 : 1,
+		index: Number(match[2]),
+		side: side === "left" || side === "right" ? side : null,
+	} as const;
+}
+
+/**
+ * Every exercise of the draft the server does not have in its latest version, done or not, built from
+ * the draft alone: what finishing a session from the session screen sends, where the set queue (which
+ * depends on the targets for its warm-ups) is not built. The sets keep the queue's order: warm-ups,
+ * rounds with the left side first, finisher parts. `missing`: slots the program no longer has, which
+ * cannot be sent.
+ */
+export function unsentExercises(
+	draft: SessionDraft,
+	slots: DraftSlot[],
+): { payloads: ExercisePayload[]; missing: string[] } {
+	const payloads: ExercisePayload[] = [];
+	const missing: string[] = [];
+	const sideOrder = { left: 0, right: 1 } as const;
+	for (const [slotId, exercise] of Object.entries(draft.exercises)) {
+		if (exercise.sentRevision === exercise.revision) continue;
+		const keys = Object.keys(draft.sets)
+			.map((key) => ({ key, read: readKey(key) }))
+			.filter((entry) => entry.read?.slotId === slotId)
+			.sort(
+				(a, b) =>
+					a.read!.group - b.read!.group ||
+					a.read!.index - b.read!.index ||
+					(a.read!.side ? sideOrder[a.read!.side] : 0) -
+						(b.read!.side ? sideOrder[b.read!.side] : 0),
+			);
+		if (keys.length === 0) continue;
+		const slot = slots.find((s) => s.id === slotId);
+		if (!slot) {
+			missing.push(slotId);
+			continue;
+		}
+		payloads.push({
+			slotId,
+			movementId: slot.movementId,
+			id: exercise.id,
+			revision: exercise.revision,
+			sets: keys.map(({ key, read }) => {
+				const set = draft.sets[key];
+				const kind: StepKind =
+					read!.group === 0
+						? "warmup"
+						: read!.group === 1
+							? "working"
+							: FINISHER_KIND[slot.finisherKind ?? "drop_sets"];
+				return {
+					weight: set.weight,
+					// A timed set keeps its seconds in the draft's reps field
+					reps: slot.measure === "duration" ? 0 : set.reps,
+					duration_seconds: slot.measure === "duration" ? set.reps : null,
+					kind,
+					side: read!.side,
+					completed_at: set.completedAt,
+					target_weight: set.target?.weight ?? null,
+					target_rep_min: set.target?.repMin ?? null,
+					target_rep_max: set.target?.repMax ?? null,
+					target_reason: set.target ? storedReason(set.target.reason) : null,
+				};
+			}),
+		});
+	}
+	return { payloads, missing };
 }
 
 /** The server confirmed a revision; a later edit keeps the exercise to send */
@@ -327,6 +427,13 @@ export function markSent(
 			},
 		},
 	};
+}
+
+/** How many exercises the server does not have in their latest version */
+export function unsentCount(draft: SessionDraft): number {
+	return Object.values(draft.exercises).filter(
+		(exercise) => exercise.sentRevision !== exercise.revision,
+	).length;
 }
 
 export function hasUnsent(draft: SessionDraft): boolean {
@@ -360,7 +467,10 @@ export function parseDraft(raw: unknown): SessionDraft | null {
  * (false), or not yet started (null). Once a set is done or skipped the queue keeps that shape, so a
  * change to the movement's setting during the session cannot drop the sets already recorded.
  */
-export function sidesInDraft(draft: SessionDraft, slotId: string): boolean | null {
+export function sidesInDraft(
+	draft: SessionDraft,
+	slotId: string,
+): boolean | null {
 	const keys = [...Object.keys(draft.sets), ...draft.skipped];
 	let sides: boolean | null = null;
 	for (const key of keys) {

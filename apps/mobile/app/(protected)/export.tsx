@@ -89,10 +89,13 @@ export default function Export() {
 					</Text>
 				</View>
 				<Text className="text-sm text-muted">
-					Indicateurs, journal jour par jour, mouvements, programmes, parcours
-					et séances avec leurs séries, dans un fichier lisible qui explique sa
-					propre structure. Tu peux le donner tel quel à un assistant pour
-					l’analyser, et le réimporter dans l’app.
+					Indicateurs, journal jour par jour, mouvements et leurs réglages,
+					programmes, parcours et séances avec leurs séries, dans un fichier
+					lisible qui explique sa propre structure. Tu peux le donner tel quel à
+					un assistant pour l’analyser, ou le réimporter dans l’app, sur ce
+					compte ou un autre (Réglages, Importer des données) : ce qui manque y
+					est ajouté, ce qui y est déjà est gardé. Tes rappels, réglés sur ce
+					téléphone, n’y sont pas.
 				</Text>
 				<Button onPress={() => run("json")} isDisabled={busy !== null}>
 					{busy === "json" ? (

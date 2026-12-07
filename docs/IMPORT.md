@@ -2,21 +2,21 @@
 
 Two imports bring a user's own data into the app, from **Réglages**:
 
-- **Importer un parcours**: a JSON file describing indicators, movements, programs and pathways (this page), or a complete export of the app (same keys). Also opened from the Parcours screen.
+- **Importer des données**: a JSON file describing indicators, movements, programs and pathways (this page), or a complete export of the app (same keys), which also brings back the journal, the settings of library movements and the sessions with their sets. Also opened from the Parcours screen.
 - **Importer un journal**: a CSV of journal values, one line per day ([below](#journal-csv)).
 
-Each screen takes a file chosen with the system picker (Files, iCloud Drive…) or text pasted into a field. Nothing is written before the file has been checked and its plan shown ("5 indicateurs à créer, 2 déjà présents…").
+Each screen takes a file chosen with the system picker (Files, iCloud Drive…) or text pasted into a field; the JSON picker only offers JSON files, the CSV picker CSV and plain text. The picker's copy of the file is deleted once read. Nothing is written before the file has been checked and its plan shown, per kind, with what is already there ("Indicateurs : 5 à créer, 2 déjà présents", "Séances : 120 à créer (480 exercices avec leurs séries), 3 déjà présentes"…).
 
-Files describing a real person's pathway are private data: keep them outside this repository. The repository only holds the neutral example [`import-example.json`](import-example.json), which uses every field described here and is checked by the unit tests (`lib/pathway/import.test.ts`).
+Files describing a real person's pathway are private data: keep them outside this repository. The repository only holds the neutral example [`import-example.json`](import-example.json), which uses every field of a file written for the import (version 1, still read) and is checked by the unit tests (`lib/pathway/import.test.ts`); what the export adds is covered by `lib/import/full-export.test.ts`.
 
-Code: the shape is checked by `apps/mobile/lib/pathway/import.ts` (zod), names are resolved and the writes planned by `lib/pathway/import-plan.ts`, and written by `lib/queries/import-run.ts`. The export side is `lib/pathway/transfer.ts` and `lib/journal/export.ts`.
+Code: the shape is checked by `apps/mobile/lib/pathway/import.ts` (zod), names are resolved and the writes planned by `lib/pathway/import-plan.ts` (the journal, the settings and the sessions of an export by `lib/import/records-plan.ts`), and written by `lib/queries/import-run.ts`. The export side is `lib/pathway/transfer.ts`, `lib/journal/export.ts` and `lib/queries/export-rows.ts`. Tests: `lib/pathway/import.test.ts`, and `lib/import/full-export.test.ts` for an export read back into an empty account and into itself.
 
 ## The JSON file
 
 ```json
 {
   "format": "hero-app.pathway",
-  "version": 1,
+  "version": 2,
   "description": "free text, ignored",
   "indicators": [],
   "movements": [],
@@ -28,10 +28,10 @@ Code: the shape is checked by `apps/mobile/lib/pathway/import.ts` (zod), names a
 | Key                                               | Required | Values                                                                                                  |
 | ------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------- |
 | `format`                                          | yes      | `"hero-app.pathway"` (a file written for the import) or `"hero-app.export"` (the app's complete export) |
-| `version`                                         | yes      | `1`                                                                                                     |
+| `version`                                         | yes      | `1` or `2` (see [Versions](#versions))                                                                  |
 | `description`, `exported_at`                      | no       | ignored                                                                                                 |
 | `indicators`, `movements`, `programs`, `pathways` | no       | lists, described below; each one may be missing                                                         |
-| `journal`, `sessions`                             | no       | parts of the export, ignored (the journal is imported as a CSV)                                         |
+| `journal`, `movement_settings`, `sessions`        | no       | what the complete export adds, [below](#what-the-export-adds); a file written by hand may use them too  |
 
 General rules:
 
@@ -50,7 +50,7 @@ What the user notes in the journal ([ADR-0003](adr/0003-journal-indicators.md)).
 | `type`            | yes                                      | `scale` (a whole note), `number`, `yes_no`, `choice`                                         |
 | `min`, `max`      | scale: no (default 0 and 10); number: no | scale: whole numbers, `max` > `min`, at most 20 apart. number: optional bounds               |
 | `unit`            | no                                       | number only, up to 12 characters (`"min"`, `"h"`)                                            |
-| `choices`         | choice: yes                              | 2 to 12 different texts                                                                      |
+| `choices`         | choice: yes                              | 2 to 12 different texts, trimmed; an empty one is dropped, two alike (any case) are refused  |
 | `group`           | no                                       | up to 40 characters; indicators of a group are shown together                                |
 | `cadence`         | no                                       | `daily` (default) or `weekly` (noted on the Monday of the week)                              |
 | `lower_is_better` | no                                       | `true`, `false` or `null` (neither); only colors trends. Ignored for a choice                |
@@ -160,7 +160,7 @@ Each criterion has a `kind`, and only the keys of its kind. `label` (up to 200 c
 - `window_days` (1 to 180) is optional for `sessions` and `active_days`: missing, the count runs since the stage began.
 - `day`: `{ "program": "…", "day": "…" }`, optional.
 
-`confirmed_on` (a day, `manual` criteria only) is written by the export. It is applied only to a pathway the import creates; the app never confirms a criterion on its own.
+`confirmed_on` (a day, `manual` criteria only) is written by the export. It is applied only to a criterion the import creates; the app never confirms a criterion on its own.
 
 Windows never reach back before the day the stage was entered.
 
@@ -174,11 +174,14 @@ Same kinds as criteria except `min_days` and `group`, plus **`action`** (require
 | ---------------- | ------------------------ | -------------------------------------------------------------- |
 | `kind`           | yes                      | `start`, `advance`, `retreat`, `jump` (to any stage), `finish` |
 | `stage`          | yes, except for `finish` | the name of a stage of this pathway (none for `finish`)        |
+| `stage_deleted`  | no                       | `true` (written by the export): the stage was deleted since    |
 | `effective_on`   | yes                      | a day, not after today, not before the previous transition     |
 | `proposed`       | no                       | `true` when the app had proposed it                            |
 | `reason`, `note` | no                       | texts shown with the transition (2000 and 500 characters)      |
 
 The current stage is the stage of the last transition. The history is applied **only to a pathway without any transition** (a new one, or one never started); otherwise it is left out with a warning.
+
+**A transition to a deleted stage.** The database keeps a transition whose stage was deleted, with the stage's name, but refuses to write one without its stage. Such a transition is **left out**, with a warning ("Historique de « Parcours A » : 2 passages vers une étape supprimée (« Étape 2 ») ne sont pas repris."), and the next one comes from no stage, as in the account the export came from; the others are written, so the current stage is the same. When the current stage itself was the deleted one, the warning says where the pathway will stand instead (the stage before, or not started). A transition is taken as going to a deleted stage when it says `stage_deleted: true`, or when the file is an export (`format: "hero-app.export"`, also of version 1, which did not mark them) and its stage matches no stage of the pathway. In a file written for the import (`hero-app.pathway`), a stage that matches nothing stays an error: there it is a typo, not a deletion.
 
 ## Idempotence: importing a file again
 
@@ -186,11 +189,13 @@ Importing the same file twice creates nothing the second time ("Rien à importer
 
 - **Indicator** that exists: left as it is. A different `type` is an error that stops the import (a type never changes).
 - **Movement** that exists (own or library): reused, left as it is.
-- **Program** that exists: reused, archived or not; the import never archives, unarchives or makes it active. Its **days** that exist are left as they are, except their **cadence**, set to the file's when the file gives one. A day of the file missing from the program is created with its slots. A day that exists but has no exercise (an import cut short) gets the file's slots; one that has exercises keeps them (a warning says so).
-- **Pathway** that exists: same id and position. Its name, note and baseline become the file's. **Stages are matched by name**: a matched stage keeps its id and takes the file's length, note, days, groups and criteria. **Criteria are replaced** by the file's; a criterion identical to a saved one keeps its id, so a confirmed manual criterion stays confirmed as long as its words do not change. Stages saved but missing from the file are **kept**, after the file's (a warning lists them): the import never deletes a stage. **Transitions are never changed.**
-- **Journal values** are never touched by the JSON import.
+- **Program** that exists: reused, archived or not; the import never archives, unarchives or makes it active. Its **days** that exist are left as they are, except their **cadence**, set to the file's when the file gives one. A day of the file missing from the program is created with its slots. A day that exists but has no exercise (an import cut short) gets the file's slots. A day with as many exercises as the file is compared with it: configured as the file says, nothing is said; holding the file's movements still as `save_program_day` left them (3 default sets, no setting, superset or reason: an import cut before `save_slot`), its slots get the file's settings, supersets, sets and reasons; otherwise, as for a day with another number of exercises, it keeps them and a warning says so.
+- **Pathway** that exists: same id and position. Its name, note and baseline become the file's. **Stages are matched by name**: a matched stage keeps its id and takes the file's length, note, days, groups and criteria. **Criteria are replaced** by the file's; a criterion identical to a saved one keeps its id, so a confirmed manual criterion stays confirmed as long as its words do not change. Stages saved but missing from the file are **kept**, after the file's (a warning lists them): the import never deletes a stage. **Transitions are never changed.** Its archive and its confirmed manual criteria are the account's: when the file archives it or confirms a criterion it already has and the account does not (the user's change, or an import cut right after `save_pathway`), they are kept and a warning says so; a manual criterion the import adds to it gets the file's confirmation.
+- **Journal values**, by indicator and day, with the rule of the CSV import: a value already noted the same way is skipped; one noted differently is kept ("Garder ce qui est déjà noté", the default) or replaced ("Remplacer"), the choice being offered only when there is such a value. Never a deletion.
+- **Settings of a library movement** that the account already has: kept (a warning names them when they differ).
+- **Session** that exists, by its exact time (`date_time`), or, in a file without it, by its local day, label and program day: left as it is. A session that has fewer exercises than the file, and those it has are the file's first ones (a run cut short), gets the others. Limit of a file without `date_time` (version 1): the local day is read in the phone's time zone, at import time. Imported from a phone in another time zone than the one the file was exported in, a session near midnight falls on another day, is not matched and is created a second time; a version 2 file, matched by its exact time, does not have this limit.
 
-The import is **not atomic**: steps are written one after the other (indicators, movements, programs, days, exercises, pathways, history). If one fails, the steps before it stay written and the screen says where it stopped; importing the same file again plans only what is missing.
+The import is **not atomic**: steps are written one after the other (indicators, movements, settings of library movements, programs, days, exercises, pathways, history, journal values in batches of 500, sessions 10 at a time). If one fails, the steps before it stay written and the screen says where it stopped; importing the same file again plans only what is missing. The screen shows the step being written ("12 sur 45 · Séances 101 à 110 sur 300").
 
 ## After the import
 
@@ -216,11 +221,52 @@ pathways[0].stages[0].criteria[0].indicator : indicateur inconnu « Indicateur Z
 programs[0].days[1].slots[0].movement : mouvement inconnu « Mouvement X » : ni dans tes mouvements, ni dans la bibliothèque. Déclare-le dans « movements » pour le créer.
 ```
 
+## What the export adds
+
+### `journal`
+
+One item per day with at least a value, oldest first: `{ "date": day, "values": { "Indicateur A": 7, "Indicateur C": true, "Indicateur D": "Choix 1" } }`. A value is a number (note, number), `true` / `false` (yes / no) or the text of a choice. Each name must be an indicator of the file or of the account (an error otherwise). Each value is checked as one typed in the app (bounds, a whole note, a known choice, a day not to come); a value that does not fit is **refused**, listed with its day and reason under the plan, and the rest is imported. A weekly indicator's value goes on the Monday of its week.
+
+### `movement_settings`
+
+The user's settings of **library** movements: `movement` (a library name or alias), and `unilateral`, `increment_kg` (> 0, up to 50), `load_type`, each optional. A setting is written only when the account has none for that movement; a movement the library no longer has is left out, with a warning.
+
+### `sessions`
+
+Oldest first.
+
+| Key                      | Required | Values                                                                                                                                   |
+| ------------------------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `date`                   | yes      | the local day of the session                                                                                                             |
+| `date_time`              | no       | its exact time (ISO 8601, UTC). What a session is matched by; missing, the session is placed at noon of `date` and matched by its day    |
+| `started_at`, `ended_at` | no       | the start and end of a guided session                                                                                                    |
+| `label`                  | no       | the session's name                                                                                                                       |
+| `program`, `program_day` | no       | together: the program day. Linked to the account's day of the same names; without one, the session keeps its label and is linked to none |
+| `body_weight_kg`         | no       | ≥ 0; missing: 0                                                                                                                          |
+| `comment`                | no       | free text                                                                                                                                |
+| `done`                   | no       | `true`: a session finished                                                                                                               |
+| `exercises`              | no       | in the order they were logged: `movement` (a name, resolved as for a slot; unknown is an error), `comment` (200 characters), `sets`      |
+
+A **set**: `type` (`warmup`, `working` by default, `drop`, `cheat`, `switch`, `mini`), `side` (`left` / `right`), `load_kg` (required, ≥ 0), `reps` (missing: 0, for a timed set), `duration_seconds`, `completed_at`, and `target` (`load_kg`, `rep_min`, `rep_max`, `reason`: `increase`, `repeat`, `derived` or `calibration`): what the app proposed, with `rep_max` not under `rep_min`. An exercise without a set is left out (a warning counts them).
+
+Exercises are written with `save_exercise`, as when they are logged, with an id chosen by the app. **Trophies** are never in the file: the database computes them from the sets written, so an imported history earns the same trophies (on the day of the import).
+
 ## The export reads back
 
-The complete JSON export (Réglages → Exporter mes données) writes `format: "hero-app.export"`, `version: 1`, and `indicators`, `movements` (the user's own), `programs` and `pathways` (with their `history`) with the keys above. Imported into an empty account, it gives the same indicators, programs and pathways; imported into the account it came from, it plans nothing. It does not carry: the journal and the sessions (left out by the JSON import; the journal goes through the CSV), the user's settings for library movements, the active program, or which program a session belonged to.
+The complete JSON export (Réglages → Exporter mes données) writes `format: "hero-app.export"`, `version: 2`: `indicators`, `journal`, `movements` (the user's own), `movement_settings`, `programs`, `pathways` (with their `history`) and `sessions` with the keys above. Imported into an empty account, it gives the same indicators, journal, movements and their settings, programs, pathways, history and sessions with their sets, and the trophies follow; imported again, or into the account it came from, it plans nothing.
 
-A transition whose stage was deleted is exported under the stage's old name: such an export only reads back once that name is a stage again (or the transition removed from the file).
+What it does not bring back, on purpose:
+
+- the transitions to a stage deleted since (above);
+- the **active program**: the import never changes it; at the end it offers "Rendre actif" for each program it created;
+- the slot an exercise was logged from: the session keeps its program day, and the guided session only reads a slot within the session it runs;
+- the reminders, the timer and "Plus tard" of a proposal: settings kept on the device, never in the export;
+- the name and email of the account: they belong to the account, not to its data.
+
+## Versions
+
+- **2** (current export): adds `date_time`, `started_at`, `ended_at` to a session, `completed_at` to a set, `movement_settings`, and `stage_deleted` to a transition. Read by this app only; an app that reads version 1 only refuses the file rather than leave parts out silently.
+- **1**: the first export, and files written by hand. Still read: its sessions are matched by their day, label and program day, its transitions to a stage the pathway no longer has are left out, and what it lacks is not restored.
 
 ## Journal CSV
 

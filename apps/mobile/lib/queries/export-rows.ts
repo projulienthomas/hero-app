@@ -1,7 +1,11 @@
 // Everything the export reads, from a client passed in (the app's, or a script's against a local
 // database). Each list is read page by page until an empty page (the API returns at most 1000 rows
 // per request); embedded rows (a program's days, a session's sets) are not limited.
-import type { ExportProgram, ExportSession } from "../journal/export.ts";
+import type {
+	ExportProgram,
+	ExportSession,
+	MovementSettingForExport,
+} from "../journal/export.ts";
 import type { MovementForExport } from "../pathway/transfer.ts";
 
 import { fetchPathways } from "./pathway-rows.ts";
@@ -14,7 +18,7 @@ const PROGRAMS_SELECT =
 	"id, name, archived_at, program_days(id, name, position, cadence, cadence_count, min_gap_hours, slots(position, is_key_lift, superset_group, progression_rule, rest_seconds, rest_per_side, tempo, note, finisher_kind, finisher_count, finisher_load_step, finisher_rest_seconds, movement:movements!slots_movement_id_fkey(name), finisher_movement:movements!slots_finisher_movement_id_fkey(name), alternatives:slot_alternatives(position, reason, movement:movements(name)), set_prescriptions(position, rep_min, rep_max, load_rule, load_value, rest_seconds, label)))";
 
 const SESSIONS_SELECT =
-	"date_session, label, body_weight, comment, is_done, program_day:program_days(name, program:programs(name)), logged_exercises(created_at, comment, movement:movements(name), logged_sets(set_order, kind, side, weight, reps, duration_seconds, target_weight, target_rep_min, target_rep_max, target_reason))";
+	"date_session, started_at, ended_at, label, body_weight, comment, is_done, program_day:program_days(name, program:programs(name)), logged_exercises(created_at, comment, movement:movements(name), logged_sets(set_order, kind, side, weight, reps, duration_seconds, completed_at, target_weight, target_rep_min, target_rep_max, target_reason))";
 
 // Sessions carry their exercises and sets: smaller pages keep each answer light
 const SESSIONS_PAGE_SIZE = 100;
@@ -26,6 +30,7 @@ export type ExportRows = {
 	activeProgramId: string | null;
 	sessions: ExportSession[];
 	movements: MovementForExport[];
+	movementSettings: MovementSettingForExport[];
 	pathways: PathwayDetail[];
 };
 
@@ -72,53 +77,74 @@ export async function fetchExportRows(
 			programs: [],
 			sessions: [],
 			movements: [],
+			movementSettings: [],
 			pathways: [],
 			activeProgramId: null,
 		};
 	}
-	const [rows, programs, sessions, movements, pathways, profile] =
-		await Promise.all([
-			journal,
-			fetchAllPages<ExportProgram>(
-				(from, to) =>
-					client
-						.from("programs")
-						.select(PROGRAMS_SELECT)
-						.order("created_at", { ascending: true })
-						.order("id", { ascending: true })
-						.range(from, to),
-				exportPage,
-			),
-			fetchAllPages<ExportSession>(
-				(from, to) =>
-					client
-						.from("sessions")
-						.select(SESSIONS_SELECT)
-						.order("date_session", { ascending: true })
-						.order("id", { ascending: true })
-						.range(from, to),
-				{ ...exportPage, pageSize: SESSIONS_PAGE_SIZE },
-			),
-			// The user's own movements: the library is shared and not theirs to export
-			fetchAllPages<MovementForExport>(
-				(from, to) =>
-					client
-						.from("movements")
-						.select("name, measure, load_type, unilateral, increment_kg, notes")
-						.not("owner_id", "is", null)
-						.order("name", { ascending: true })
-						.order("id", { ascending: true })
-						.range(from, to),
-				exportPage,
-			),
-			fetchPathways(client),
-			client.from("profiles").select("active_program_id").maybeSingle(),
-		]);
+	const [
+		rows,
+		programs,
+		sessions,
+		movements,
+		movementSettings,
+		pathways,
+		profile,
+	] = await Promise.all([
+		journal,
+		fetchAllPages<ExportProgram>(
+			(from, to) =>
+				client
+					.from("programs")
+					.select(PROGRAMS_SELECT)
+					.order("created_at", { ascending: true })
+					.order("id", { ascending: true })
+					.range(from, to),
+			exportPage,
+		),
+		fetchAllPages<ExportSession>(
+			(from, to) =>
+				client
+					.from("sessions")
+					.select(SESSIONS_SELECT)
+					.order("date_session", { ascending: true })
+					.order("id", { ascending: true })
+					.range(from, to),
+			{ ...exportPage, pageSize: SESSIONS_PAGE_SIZE },
+		),
+		// The user's own movements: the library is shared and not theirs to export
+		fetchAllPages<MovementForExport>(
+			(from, to) =>
+				client
+					.from("movements")
+					.select("name, measure, load_type, unilateral, increment_kg, notes")
+					.not("owner_id", "is", null)
+					.order("name", { ascending: true })
+					.order("id", { ascending: true })
+					.range(from, to),
+			exportPage,
+		),
+		// The user's settings of library movements
+		fetchAllPages<MovementSettingForExport>(
+			(from, to) =>
+				client
+					.from("movement_settings")
+					.select(
+						"unilateral, increment_kg, load_type, movement:movements(name)",
+					)
+					.order("movement_id", { ascending: true })
+					.range(from, to),
+			exportPage,
+		),
+		fetchPathways(client),
+		client.from("profiles").select("active_program_id").maybeSingle(),
+	]);
 	return {
 		...rows,
 		programs,
 		sessions,
 		movements,
+		movementSettings,
 		pathways,
 		activeProgramId: unwrapMaybe(profile)?.active_program_id ?? null,
 	};

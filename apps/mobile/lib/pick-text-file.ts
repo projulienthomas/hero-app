@@ -38,10 +38,19 @@ export async function pickTextFile(
 	}
 	if (result.canceled || result.assets.length === 0) return null;
 	const asset = result.assets[0];
-	return { name: asset.name, text: await new File(asset.uri).text() };
+	const file = new File(asset.uri);
+	const text = await file.text();
+	// The picker's copy is not kept: it may be a whole export, and the cache outlives the account
+	try {
+		file.delete();
+	} catch {
+		// The system clears the cache in the end
+	}
+	return { name: asset.name, text };
 }
 
-export const JSON_TYPES = ["application/json", "text/plain"];
+// Only JSON: "text/plain" also let a CSV (a kind of plain text) be picked here
+export const JSON_TYPES = ["application/json"];
 export const CSV_TYPES = [
 	"text/csv",
 	"text/comma-separated-values",

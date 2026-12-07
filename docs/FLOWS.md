@@ -36,19 +36,21 @@ flowchart TD
   trophy -- yes --> alert[Trophy alert] --> session
   trophy -- no --> session
   session --> edit["logged-exercise/[id]: consult, then edit a logged exercise"]
-  session --> done[Mark done] --> home
+  session --> done["Terminer: sets a guided session left are sent first, then done with its end time"] --> home
 ```
 
 - The exercise picker only lists exercise types tagged with the session's type.
 - Sets are typed into up to four columns of reps and weights; the prescription is shown as text (`4-6`, `Top set puis -10 %…`). The app does not compute targets.
-- Body weight is copied from the previous session and editable on the session screen.
+- Body weight is copied from the previous session and editable on the session screen (20 to 400 kg).
+- A set takes 1 to 200 reps (1 to 7 200 seconds when timed) and a load of 0 to 1 000 kg with two decimals at most; a value outside is refused under its field, in the set forms and the guided session alike. Only a value typed or changed is checked: a stored value outside these limits (an imported or older set, a body weight) left as it was never blocks a save or the end of a session, and the import stays permissive so an export always reads back.
+- « Terminer » never strands a set: what a guided session of this session left on the phone is sent first; when it cannot be, the session stays open, with « Réessayer » or « Terminer sans ces séries » ([ADR-0002](adr/0002-session-in-progress-on-device.md)).
 
 ### Around the sessions
 
 - **Home**: previous session (opens the Séances tab), trophy progress, shortcut to create an exercise type.
 - **Séances** tab: list of sessions, newest first.
 - **Programme** (Settings): one chip per program, the active one first and archived ones last ("· archivé"). The menu of the program shown renames it, makes it active, archives it after a confirmation (its days are no longer offered nor expected; archiving the active program makes the oldest other one active), unarchives it or deletes it. The new session sheet offers the active program's days, then the other programs not archived, then a free session.
-- **Settings** tab, a grouped list: Entraînement (Programme, Mes exercices, Parcours, Statistiques, Trophées, Minuteur), Journal (Indicateurs, Courbes, Rappels), Données (export and both imports), Compte (Profil, Apparence light / dark / auto, Feedback in a form sheet, Crédits, sign out last).
+- **Settings** tab, a grouped list: Entraînement (Programme, Mes exercices, Parcours, Statistiques, Trophées, Minuteur), Journal (Indicateurs, Courbes, Rappels), Données (export and both imports), Compte (Profil, where the account is also deleted, Apparence light / dark / auto, Feedback in a form sheet, Crédits, sign out last).
 
 ### Follow a pathway
 
@@ -103,15 +105,15 @@ flowchart TD
 flowchart TD
   settings[Settings] --> export["export<br/>JSON (everything) · CSV (journal)"]
   export --> share[Share sheet: Files, mail, another app]
-  settings --> importJson["import<br/>Importer un parcours"]
+  settings --> importJson["import<br/>Importer des données"]
   pathwaysList["pathways: Importer un parcours"] --> importJson
   settings --> importCsv["import-journal<br/>Importer un journal"]
   importJson --> source{"File picker or pasted text"}
   importCsv --> source
   source -- JSON --> check["Shape checked<br/>errors with their path"]
-  check --> plan["Names resolved against the account<br/>plan: to create, already there, warnings"]
+  check --> plan["Names resolved against the account<br/>plan per kind: to write, already there, warnings<br/>journal values noted differently: keep or replace"]
   plan -- "nothing new" --> upToDate["Rien à importer"]
-  plan --> run["Importer: steps written one by one, progress"]
+  plan --> run["Importer: steps written one by one, progress<br/>journal in batches of 500, sessions 10 at a time"]
   run --> followUp["Import terminé<br/>Suivre « X » maintenant ? · Rendre actif<br/>Commencer « Y »"]
   followUp -- "Rendre actif" --> active["Active program: its next day on Home"]
   followUp -- "Commencer « Y »" --> pathway["pathway/[id]: Commencer"]
@@ -121,10 +123,29 @@ flowchart TD
   preview --> write["Importer: batches of 500 upserts"] --> journal[Ouvrir le journal]
 ```
 
-- The JSON import reads the file format of [IMPORT.md](IMPORT.md), or the app's complete export. Names already in the account are reused; importing the same file again writes nothing. A run cut short is completed by importing the same file again.
+- The JSON import reads the file format of [IMPORT.md](IMPORT.md), or the app's complete export, which also brings back the journal, the settings of library movements and the sessions with their sets (trophies follow from the sets). What is already in the account is reused or left as it is, and the plan says so per kind; importing the same file again, or into the account it came from, writes nothing. A journal value noted differently is kept unless "Remplacer" is chosen. A transition to a stage deleted since is left out with a warning. A run cut short is completed by importing the same file again.
 - At the end, each program the import created (not archived) is offered with "Rendre actif", and each pathway it created without a history with "Commencer « Y »". Nothing is made active or started without a tap.
 - The CSV import never clears a value; a value noted differently is kept unless "Remplacer" is chosen.
 - Choosing a file needs a build with `expo-document-picker`; pasting the text works in every build.
+
+### Delete the account
+
+```mermaid
+flowchart TD
+  settings["Settings: Profil"] --> button["Supprimer mon compte"]
+  button --> alert{"Alert: everything is deleted for good<br/>export first"}
+  alert -- Annuler --> settings
+  alert -- Continuer --> word["Pour confirmer, tape SUPPRIMER"]
+  word -- Annuler --> settings
+  word -- "word typed" --> rpc["delete_account RPC<br/>one transaction"]
+  rpc -- "no connection or server error" --> error["Compte non supprimé: nothing deleted<br/>still signed in, try again"]
+  rpc -- done --> clear["Sign out: query cache, drafts, timer and rest,<br/>reminders, export files cleared"]
+  clear --> welcome[welcome]
+```
+
+- Everything the account owns is deleted: programs, sessions and sets, its movements and settings, trophies, journal, pathways, feedbacks, and its rows from the Mongo era. Library movements and other accounts are untouched ([ADR-0009](adr/0009-account-deletion.md)).
+- The same email can sign up again and starts with a new, empty account; the old credentials no longer sign in.
+- An account created with Apple: the alert says where to remove the app's access to the Apple ID in the iPhone's settings; the app cannot revoke it itself.
 
 ## v1 target
 
@@ -168,7 +189,7 @@ flowchart TD
 - A superset alternates its two slots with the prescribed short rest; a unilateral slot rests after each side.
 - With no history on a movement, the set card is in **calibration**: no target, a hint to start light.
 - A killed app offers to resume the session where it was; the rest keeps counting from its stored start ([ADR-0002](adr/0002-session-in-progress-on-device.md)).
-- Built so far: the set queue (supersets, sides), the warm-up ramp before key lifts (from the empty bar to the first target), finishers after the last set (drop sets, cheat reps, a switch, mini-sets), swapping to an alternative before a slot's first set, the rest with its notification, the device draft and resume.
+- Built so far: targets with their stagnation and deload, the set queue (supersets, sides), the warm-up ramp before key lifts (from the empty bar to the first target), finishers after the last set (drop sets, cheat reps, a switch, mini-sets), swapping to an alternative before a slot's first set, the rest with its notification, the device draft and resume.
 
 ### Swap a movement
 
@@ -181,7 +202,7 @@ flowchart LR
   stag --> back["Back to the original movement later:<br/>target restarts about 5 % lower"]
 ```
 
-**Stagnation** is detected on key lifts: the same performance for a set number of sessions. The app suggests the slot's alternative; the lifter accepts or ignores it.
+**Stagnation**: three sessions at one load where none beat the one before (no more load, no more reps on any set); missing the bottom of the range alone is not stagnation. The next target is a **deload**, about 10 % lighter (the same target, explained, where a lighter load makes no sense), and on a key lift the guided session also suggests the slot's alternative for a stagnation; the lifter accepts or ignores it. Coming back to the original movement after an alternative (about 5 % lower) is not built yet. The rules are in [ADR-0001](adr/0001-programs-as-data.md), "Note (2026-12-07)".
 
 ### Track the body (v2)
 

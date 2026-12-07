@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { Button, Input, TextArea } from "heroui-native";
 import {
 	AlignJustifyIcon,
+	ArrowDownIcon,
 	ArrowUpIcon,
 	CheckIcon,
 	EditIcon,
@@ -24,10 +25,15 @@ import {
 import { errorMessage } from "@/lib/errors";
 import { formatNumber } from "@/lib/journal/values";
 import {
+	COUNT_MAX_LENGTH,
+	LOAD_MAX_LENGTH,
 	lastPerformedSets,
 	parseSetNumber,
 	readTypedSets,
+	type TypedSetsProblem,
 } from "@/lib/logged-sets";
+import { FormError } from "@/components/form-error";
+import { useFormScroll } from "@/components/form-screen";
 import { useUnsavedChangesGuard } from "@/components/form-guard";
 import { FormHeader } from "@/components/form-header";
 import { TimerCompact } from "@/components/timer-compact";
@@ -35,7 +41,10 @@ import { MovementPicker } from "@/components/movement-picker";
 import { Screen } from "@/components/screen";
 import { Sheet } from "@/components/sheet";
 import { Text } from "@/components/ui/text";
-import { useLastPerformance, useSaveExercise } from "@/lib/queries/exercises";
+import {
+	useRecentPerformances,
+	useSaveExercise,
+} from "@/lib/queries/exercises";
 import {
 	slotWithMovementSettings,
 	withMovementSettings,
@@ -44,8 +53,11 @@ import { useMovementSettings, useMovements } from "@/lib/queries/movements";
 import { useProgram } from "@/lib/queries/programs";
 import { useSession } from "@/lib/queries/sessions";
 import { hasNoLoad, prescriptionLabels, type Slot } from "@/lib/queries/types";
+import { performanceHistory } from "@/lib/progression/history";
+import { stagnationSentence } from "@/lib/progression/reason-text";
 import { targetsFor } from "@/lib/progression/slot-targets";
 import { useThemeColors } from "@/lib/theme";
+import { NEW_TROPHY_TITLE, trophyTitle } from "@/lib/trophies";
 import { cn } from "@/lib/utils";
 
 // Fixed height: the picker can list more movements than fit on screen
@@ -142,8 +154,9 @@ export default function NewLoggedExercise() {
 	);
 	const dayMovements = allMovements.filter((m) => dayMovementIds.has(m.id));
 
-	const lastPerformanceQuery = useLastPerformance(movement?.id ?? null);
-	const lastPerformance = lastPerformanceQuery.data ?? null;
+	const performancesQuery = useRecentPerformances(movement?.id ?? null);
+	const performances = performancesQuery.data ?? [];
+	const lastPerformance = performances[0] ?? null;
 	// Done sets only, as the targets count them: the n-th placeholder is the n-th target's last set
 	const lastSets = lastPerformance
 		? lastPerformedSets(lastPerformance.logged_sets).map((set) => ({
@@ -151,7 +164,9 @@ export default function NewLoggedExercise() {
 				weight: set.weight,
 			}))
 		: [];
-	const targets = movement ? targetsFor(slot, movement, lastSets) : [];
+	const targets = movement
+		? targetsFor(slot, movement, performanceHistory(performances))
+		: [];
 	const rangeLabels = slot ? prescriptionLabels(slot) : [];
 	// Done without a load: no load column, the sets are logged at 0 kg
 	const noLoad = movement ? hasNoLoad(movement) : false;
@@ -160,6 +175,9 @@ export default function NewLoggedExercise() {
 	const [showPrefillButton, setShowPrefillButton] = useState(false);
 	const [sets, setSets] = useState<SetDraft[]>([]);
 	const [comment, setComment] = useState("");
+	// The value refused on save, shown under its row until that row is edited
+	const [problem, setProblem] = useState<TypedSetsProblem | null>(null);
+	const scroll = useFormScroll();
 
 	// Something typed would be lost: the prefilled loads alone are not
 	const isDirty =
@@ -169,8 +187,11 @@ export default function NewLoggedExercise() {
 	// Nothing to log until a set has its reps (or seconds)
 	const canSave =
 		movement !== null &&
-		readTypedSets(sets.map((s) => ({ count: s.reps, weight: s.weight })))
-			.performed > 0;
+		readTypedSets(
+			sets.map((s) => ({ count: s.reps, weight: s.weight })),
+			noLoad,
+			movement.measure,
+		).performed > 0;
 
 	// Prefill once per movement, slot and last performance: target loads, reps left to the lifter
 	const prefillKey = movement
@@ -180,7 +201,7 @@ export default function NewLoggedExercise() {
 	if (
 		prefillKey &&
 		prefillKey !== prefilledFrom &&
-		!lastPerformanceQuery.isLoading
+		!performancesQuery.isLoading
 	) {
 		setPrefilledFrom(prefillKey);
 		setSets(
@@ -193,6 +214,7 @@ export default function NewLoggedExercise() {
 	}
 
 	const updateSet = (index: number, changes: Partial<SetDraft>) => {
+		if (problem?.row === index) setProblem(null);
 		setSets((prev) =>
 			prev.map((s, i) => (i === index ? { ...s, ...changes } : s)),
 		);
@@ -219,9 +241,11 @@ export default function NewLoggedExercise() {
 		const typed = readTypedSets(
 			sets.map((s) => ({ count: s.reps, weight: s.weight })),
 			noLoad,
+			movement.measure,
 		);
-		if (typed.error !== null) {
-			Alert.alert("Valeur invalide", typed.error);
+		if (typed.problem !== null) {
+			setProblem(typed.problem);
+			scroll.reveal(`${typed.problem.row}:${typed.problem.field}`);
 			return;
 		}
 
@@ -252,9 +276,12 @@ export default function NewLoggedExercise() {
 						);
 					if (result.new_trophies.length > 0) {
 						const names = result.new_trophies
-							.map((trophy) => `${trophy.trophy_type} (${trophy.description})`)
+							.map(
+								(trophy) =>
+									`${trophyTitle(trophy.trophy_type)} (${trophy.description})`,
+							)
 							.join("\n");
-						Alert.alert("Nouveau trophée ! 🏆", names, [
+						Alert.alert(NEW_TROPHY_TITLE, names, [
 							{ text: "OK", onPress: goToSession },
 						]);
 					} else {
@@ -274,6 +301,15 @@ export default function NewLoggedExercise() {
 	const notes = [movement?.notes, slot?.note].filter(Boolean).join("\n");
 	const hasCalibration =
 		!noLoad && targets.some((t) => t.reason === "calibration");
+	// Three sessions without progress: a lighter load, or the same target where a lighter one makes no sense
+	const stagnation = stagnationSentence(
+		targets.some((t) => t.reason === "deload")
+			? "deload"
+			: targets.some((t) => t.reason === "stalled")
+				? "stalled"
+				: null,
+		movement?.measure ?? "reps",
+	);
 
 	return (
 		<View className="flex-1 bg-background">
@@ -283,7 +319,7 @@ export default function NewLoggedExercise() {
 				onSave={handleSubmit}
 				onCancel={() => router.back()}
 			/>
-			<Screen keyboard>
+			<Screen keyboard form={scroll}>
 				{/* Movement selection */}
 				<View className="mb-4">
 					{isLoadingMovements ? (
@@ -346,6 +382,10 @@ export default function NewLoggedExercise() {
 					<Text className="text-sm text-muted mb-3">
 						Première fois sur cet exercice : trouve ta charge en partant léger.
 					</Text>
+				)}
+
+				{movement && stagnation && (
+					<Text className="text-sm text-muted mb-3">{stagnation}</Text>
 				)}
 
 				{/* Sets form */}
@@ -413,35 +453,21 @@ export default function NewLoggedExercise() {
 								return (
 									<View
 										key={index}
-										className="flex-row justify-between items-center gap-1 px-2 mb-1"
+										ref={scroll.field(`${index}:count`, `${index}:weight`)}
+										className="px-2 mb-1"
 									>
-										<View className="flex-1 max-w-[25%]">
-											<Input
-												value={set.reps}
-												onChangeText={(reps) => updateSet(index, { reps })}
-												placeholder={lastSets[index]?.reps.toString() || "0"}
-												keyboardType="number-pad"
-												returnKeyType="done"
-												blurOnSubmit
-												onSubmitEditing={Keyboard.dismiss}
-												className="min-h-12 text-center text-3xl font-black"
-												// The big digits are already large: they keep their size so a load fits its column
-												maxFontSizeMultiplier={1}
-											/>
-										</View>
-										{!noLoad && (
-											<View className="flex-1 max-w-[35%]">
+										<View className="flex-row justify-between items-center gap-1">
+											<View className="flex-1 max-w-[25%]">
 												<Input
-													value={set.weight}
-													onChangeText={(weight) =>
-														updateSet(index, { weight })
+													ref={scroll.input(`${index}:count`)}
+													isInvalid={
+														problem?.row === index && problem.field === "count"
 													}
-													placeholder={
-														lastSets[index]
-															? formatNumber(lastSets[index].weight)
-															: "0"
-													}
-													keyboardType="numeric"
+													maxLength={COUNT_MAX_LENGTH}
+													value={set.reps}
+													onChangeText={(reps) => updateSet(index, { reps })}
+													placeholder={lastSets[index]?.reps.toString() || "0"}
+													keyboardType="number-pad"
 													returnKeyType="done"
 													blurOnSubmit
 													onSubmitEditing={Keyboard.dismiss}
@@ -450,21 +476,55 @@ export default function NewLoggedExercise() {
 													maxFontSizeMultiplier={1}
 												/>
 											</View>
-										)}
-										<View className="flex-1 max-w-[20%] min-h-12 flex-row items-center justify-center gap-1">
-											<Text className="text-muted font-light">
-												{rangeLabels[index] ?? "–"}
-											</Text>
-											{target?.reason === "increase" && (
-												<ArrowUpIcon size={14} color={themeColors.brand} />
+											{!noLoad && (
+												<View className="flex-1 max-w-[35%]">
+													<Input
+														ref={scroll.input(`${index}:weight`)}
+														isInvalid={
+															problem?.row === index &&
+															problem.field === "weight"
+														}
+														maxLength={LOAD_MAX_LENGTH}
+														value={set.weight}
+														onChangeText={(weight) =>
+															updateSet(index, { weight })
+														}
+														placeholder={
+															lastSets[index]
+																? formatNumber(lastSets[index].weight)
+																: "0"
+														}
+														keyboardType="numeric"
+														returnKeyType="done"
+														blurOnSubmit
+														onSubmitEditing={Keyboard.dismiss}
+														className="min-h-12 text-center text-3xl font-black"
+														// The big digits are already large: they keep their size so a load fits its column
+														maxFontSizeMultiplier={1}
+													/>
+												</View>
 											)}
+											<View className="flex-1 max-w-[20%] min-h-12 flex-row items-center justify-center gap-1">
+												<Text className="text-muted font-light">
+													{rangeLabels[index] ?? "–"}
+												</Text>
+												{target?.reason === "increase" && (
+													<ArrowUpIcon size={14} color={themeColors.brand} />
+												)}
+												{target?.reason === "deload" && (
+													<ArrowDownIcon size={14} color={themeColors.brand} />
+												)}
+											</View>
+											<View className="flex-1 max-w-[20%] min-h-12 items-center justify-center">
+												<CheckboxComponent
+													isChecked={set.done}
+													onPress={() => updateSet(index, { done: !set.done })}
+												/>
+											</View>
 										</View>
-										<View className="flex-1 max-w-[20%] min-h-12 items-center justify-center">
-											<CheckboxComponent
-												isChecked={set.done}
-												onPress={() => updateSet(index, { done: !set.done })}
-											/>
-										</View>
+										<FormError
+											message={problem?.row === index ? problem.message : null}
+										/>
 									</View>
 								);
 							})}
@@ -488,7 +548,10 @@ export default function NewLoggedExercise() {
 								</TouchableOpacity>
 								{sets.length > 1 && (
 									<TouchableOpacity
-										onPress={() => setSets((prev) => prev.slice(0, -1))}
+										onPress={() => {
+											setProblem(null);
+											setSets((prev) => prev.slice(0, -1));
+										}}
 									>
 										<Text className="text-xs italic text-muted">
 											Retirer une série ↑

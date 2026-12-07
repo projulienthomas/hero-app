@@ -25,7 +25,29 @@ export type TargetReason =
 	/** no history for this set: computed from the previous set's target */
 	| "derived"
 	/** no history on the movement: the lifter finds the load, starting light */
+	| "calibration"
+	/** three sessions at the same load without progress: about 10 % lighter to start again */
+	| "deload"
+	/** three sessions without progress where a lighter load makes no sense (no load, timed, assisted,
+	 * already at one increment): the target stays, the screen says why */
+	| "stalled";
+
+/** The reasons `logged_sets.target_reason` accepts (a check constraint and save_exercise) */
+export type StoredTargetReason =
+	| "increase"
+	| "repeat"
+	| "derived"
 	| "calibration";
+
+/**
+ * The reason kept with a logged set. The database only knows four reasons: a deload is stored as
+ * "derived" (a load computed by the app, not the last one) and a stall as "repeat" (the same target).
+ */
+export function storedReason(reason: TargetReason): StoredTargetReason {
+	if (reason === "deload") return "derived";
+	if (reason === "stalled") return "repeat";
+	return reason;
+}
 
 export type SetTarget = {
 	position: number;
@@ -92,16 +114,149 @@ export function performedSets(sets: PerformedSet[]): PerformedSet[] {
  * Sets without history are derived from the previous set's target through their load rule.
  * A movement done without a load has no load target: its sets only carry their rep range, and the
  * progression stays on the repetitions (or seconds), whatever the rule.
+ * A slot that stagnates (see `stagnates`, never under the manual rule, never when its first set would go
+ * up) is deloaded: each set that would repeat its load gets about 10 % less (`deloadWeight`), reason
+ * "deload". Without a load, timed, assisted, or already too light to lose an increment, the targets stay
+ * and carry the reason "stalled" so the screen can say why.
  */
 export function computeTargets(input: {
 	prescriptions: SetPrescription[];
 	progressionRule: ProgressionRule;
 	/** Working sets of the last performance on the movement, in order */
 	lastSets: PerformedSet[];
+	/**
+	 * The performances before the last one, newest first (by session date), each its working sets in
+	 * order: what stagnation is read from. Without them there is no stagnation.
+	 */
+	earlierSets?: PerformedSet[][];
 	increment?: number;
 	/** The movement is done without any load (load type "none") */
 	noLoad?: boolean;
+	/** Timed movement: the reps are seconds; a stall never lowers a load */
+	timed?: boolean;
+	/** Assisted movement: the load is help, a lighter load is harder; a stall never lowers it */
+	assisted?: boolean;
 }): SetTarget[] {
+	const targets = progressionTargets(input);
+	const lastSets = performedSets(input.lastSets);
+	const first = [...input.prescriptions].sort(
+		(a, b) => a.position - b.position,
+	)[0];
+	// Stagnation only replaces a target that would stay the same: an increase always wins
+	if (
+		!first ||
+		input.progressionRule === "manual" ||
+		targets[0]?.reason !== "repeat" ||
+		!stagnates([lastSets, ...(input.earlierSets ?? [])])
+	)
+		return targets;
+	return applyStagnation(targets, lastSets, input);
+}
+
+/** Sessions without progress, at one load, before a slot is said to stagnate */
+export const STAGNATION_SESSIONS = 3;
+/** Share of the load kept by a deload */
+export const DELOAD_FACTOR = 0.9;
+
+/**
+ * Stagnation of a slot, from its movement's performances newest first: the last three were done at the
+ * same load on the first working set, and none beat the one before it (more load or more reps on a set,
+ * see `improves`). Missing the bottom of the rep range is not stagnation on its own: a lifter adding a
+ * rep each session below it (5, 6, 7 toward 8-12), or whose range was just raised, is progressing. A
+ * deload lowers the load, so the sessions after it are at another load and never count as stagnation
+ * at once.
+ */
+export function stagnates(performances: PerformedSet[][]): boolean {
+	const recent = performances
+		.slice(0, STAGNATION_SESSIONS)
+		.map((sets) => performedSets(sets));
+	if (recent.length < STAGNATION_SESSIONS || recent.some((s) => s.length === 0))
+		return false;
+	const firsts = recent.map((sets) => sets[0]);
+	if (!firsts.every((set) => sameLoad(set.weight, firsts[0].weight)))
+		return false;
+	return recent.slice(0, -1).every((sets, i) => !improves(sets, recent[i + 1]));
+}
+
+function sameLoad(a: number, b: number) {
+	return Math.abs(a - b) < 1e-6;
+}
+
+/** Rounds a load down to a multiple of the increment (to the hundredth, as loads are stored) */
+export function floorToIncrement(
+	weight: number,
+	increment = DEFAULT_INCREMENT,
+): number {
+	if (increment <= 0) return Math.max(0, weight);
+	const steps = Math.floor(weight / increment + 1e-9);
+	return Math.max(0, Math.round(steps * increment * 100) / 100);
+}
+
+/**
+ * The load of a deload: about 10 % lighter, rounded down to the increment, at least one increment off.
+ * Null when that would go below one increment: there is nothing sensible to remove.
+ */
+export function deloadWeight(
+	weight: number,
+	increment = DEFAULT_INCREMENT,
+): number | null {
+	const step = increment > 0 ? increment : DEFAULT_INCREMENT;
+	const lowered = Math.min(
+		floorToIncrement(weight * DELOAD_FACTOR, step),
+		floorToIncrement(weight - step, step),
+	);
+	return lowered >= step ? lowered : null;
+}
+
+// A stagnating slot: each set with history is deloaded and the sets after it derived from it; where a
+// lighter load makes no sense the targets stay and say why
+function applyStagnation(
+	targets: SetTarget[],
+	lastSets: PerformedSet[],
+	input: Parameters<typeof computeTargets>[0],
+): SetTarget[] {
+	const increment = input.increment ?? DEFAULT_INCREMENT;
+	const first = lastSets[0];
+	const canDeload =
+		!input.noLoad &&
+		!input.timed &&
+		!input.assisted &&
+		first !== undefined &&
+		deloadWeight(first.weight, increment) !== null;
+	if (!canDeload) {
+		return targets.map((target, i) =>
+			lastSets[i] && target.reason === "repeat"
+				? { ...target, reason: "stalled" }
+				: target,
+		);
+	}
+	const prescriptions = [...input.prescriptions].sort(
+		(a, b) => a.position - b.position,
+	);
+	let previous: number | null = null;
+	return targets.map((target, i) => {
+		const last = lastSets[i];
+		// A back-off set that just reached the top of its range keeps its increase
+		if (last && target.reason !== "repeat") {
+			previous = target.weight;
+			return target;
+		}
+		const lighter = last ? deloadWeight(last.weight, increment) : null;
+		const weight = last
+			? (lighter ?? last.weight)
+			: derive(previous, prescriptions[i], increment);
+		previous = weight;
+		return {
+			...target,
+			weight,
+			reason: last ? (lighter !== null ? "deload" : "repeat") : "derived",
+		};
+	});
+}
+
+function progressionTargets(
+	input: Parameters<typeof computeTargets>[0],
+): SetTarget[] {
 	const increment = input.increment ?? DEFAULT_INCREMENT;
 	const lastSets = performedSets(input.lastSets);
 	const prescriptions = [...input.prescriptions].sort(
@@ -186,18 +341,10 @@ export function improves(
 }
 
 /**
- * Stagnation: no improvement over the last `sessions` performances (2 by default: the same numbers two
- * weeks in a row). `history` is newest first.
+ * Load to restart with when coming back to a movement after an alternative: about 5 % lighter
+ * (docs/FLOWS.md, "Swap a movement"). Not used yet: the app does not know yet that a slot comes back
+ * from an alternative.
  */
-export function isStagnating(history: PerformedSet[][], sessions = 2): boolean {
-	if (history.length < sessions + 1) return false;
-	for (let i = 0; i < sessions; i++) {
-		if (improves(history[i], history[i + 1])) return false;
-	}
-	return true;
-}
-
-/** Load to restart with when coming back to a movement after an alternative: about 5 % lighter */
 export function reentryWeight(
 	lastWeight: number,
 	increment = DEFAULT_INCREMENT,

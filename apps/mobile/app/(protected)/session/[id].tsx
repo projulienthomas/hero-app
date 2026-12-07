@@ -1,6 +1,6 @@
 import { set as setDate } from "date-fns";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ActivityIndicator, Alert, RefreshControl, View } from "react-native";
 
 import { Button } from "heroui-native";
@@ -15,6 +15,7 @@ import {
 } from "@/components/session-next-exercise";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
+import { bodyWeightProblem, parseSetNumber } from "@/lib/logged-sets";
 import { dateOfDayKey, dayKeyOf } from "@/lib/journal/dates";
 import { useProgram } from "@/lib/queries/programs";
 import {
@@ -24,8 +25,7 @@ import {
 	useUpdateSession,
 } from "@/lib/queries/sessions";
 import type { Session } from "@/lib/queries/types";
-import { clearDraft, loadActiveDraft } from "@/lib/session/draft-storage";
-import { scheduleRestNotification } from "@/lib/session/rest-notification";
+import { dropDraft, useFinishSession } from "@/lib/session/use-finish-session";
 import { useThemeColors } from "@/lib/theme";
 import {
 	ArrowLeftIcon,
@@ -34,6 +34,8 @@ import {
 	PlusIcon,
 	TrashIcon,
 } from "lucide-react-native";
+import { createTapGuard } from "@/lib/tap-guard";
+import { NEW_TROPHY_TITLE, trophyTitle } from "@/lib/trophies";
 
 type FormState = {
 	body_weight: string;
@@ -76,19 +78,6 @@ function mergeLoaded(
 	};
 }
 
-// A deleted session's guided draft can never be sent: drop it, and the rest it may still be counting
-// (its end notification and Live Activity would otherwise come for a session that no longer exists)
-async function dropGuidedDraft(sessionId: string) {
-	const active = await loadActiveDraft();
-	if (active?.sessionId === sessionId) scheduleRestNotification(null, null);
-	await clearDraft(sessionId);
-}
-
-// A weight as typed, with a comma or a dot; NaN when it is not a number
-function parseWeight(value: string) {
-	return value.trim() === "" ? 0 : Number(value.trim().replace(",", "."));
-}
-
 export default function SessionDetail() {
 	const params = useLocalSearchParams<{ id: string }>();
 	const router = useRouter();
@@ -102,6 +91,7 @@ export default function SessionDetail() {
 	);
 	const updateSession = useUpdateSession();
 	const deleteSession = useDeleteSession();
+	const finishing = useFinishSession();
 
 	const session = sessionQuery.data ?? null;
 	const isPreview = sessionQuery.isPlaceholderData;
@@ -116,9 +106,14 @@ export default function SessionDetail() {
 	const [isCompleting, setIsCompleting] = useState(false);
 	const [refreshing, setRefreshing] = useState(false);
 	const [isDaySheetOpen, setIsDaySheetOpen] = useState(false);
+	// Why the body weight typed is not saved, once its field is left
+	const [bodyWeightError, setBodyWeightError] = useState<string | null>(null);
 	const [formState, setFormState] = useState<FormState>(EMPTY_FORM);
 	const [originalFormState, setOriginalFormState] =
 		useState<FormState>(EMPTY_FORM);
+	// Held from the tap on « Terminer » until the finish is cancelled, refused or done: a double tap
+	// stacks no second alert and finishes nothing twice (tap-guard.ts)
+	const completeGuard = useRef(createTapGuard()).current;
 
 	// First slot of the day not logged yet in this session (nor skipped), in program order
 	const getNextExercise = (): NextExercise | null => {
@@ -182,7 +177,7 @@ export default function SessionDetail() {
 				id: session.id,
 				changes: {
 					...(formFields.body_weight !== undefined
-						? { body_weight: parseWeight(formFields.body_weight) || 0 }
+						? { body_weight: parseSetNumber(formFields.body_weight) || 0 }
 						: {}),
 					...(formFields.comment !== undefined
 						? { comment: formFields.comment }
@@ -226,17 +221,13 @@ export default function SessionDetail() {
 		}
 	};
 
-	// Saved when the field is left; a value that is not a weight goes back to the saved one
+	// Saved when the field is left; a value that is not a body weight is not saved
 	const handleBodyWeightDone = async () => {
 		if (formState.body_weight === originalFormState.body_weight) return;
-		const weight = parseWeight(formState.body_weight);
-		if (!Number.isFinite(weight) || weight < 0) {
-			setFormState((prev) => ({
-				...prev,
-				body_weight: originalFormState.body_weight,
-			}));
-			return;
-		}
+		// Not saved while it is out of bounds: the field says why and keeps what was typed
+		const problem = bodyWeightProblem(formState.body_weight);
+		setBodyWeightError(problem);
+		if (problem) return;
 		await saveFields({ body_weight: formState.body_weight });
 	};
 
@@ -246,22 +237,124 @@ export default function SessionDetail() {
 		await saveFields({ comment: formState.comment });
 	};
 
-	const handleCompleteSession = async () => {
-		if (!session) return;
-
-		Alert.alert("Terminer la séance", "Marquer cette séance comme terminée ?", [
-			{ text: "Annuler", style: "cancel" },
-			{
-				text: "Terminer",
-				style: "default",
-				onPress: async () => {
-					setIsCompleting(true);
-					const saved = await saveFields({ ...formState, is_done: true });
-					setIsCompleting(false);
-					if (saved) leave();
+	// Sends what a guided session left on the phone, then marks the session done with its end time
+	// (use-finish-session.ts). Nothing is marked done while sets are left unsent, unless the user
+	// chooses to finish without them. Runs with completeGuard taken, and releases it unless it asks
+	// what to do with the unsent sets (each answer of that alert releases it or runs this again).
+	const completeSession = async (withoutUnsent = false) => {
+		let asking = false;
+		if (!session) {
+			completeGuard.release();
+			return;
+		}
+		// The weight the session holds, even outside the limits (imported or older), never blocks
+		const weightProblem = bodyWeightProblem(
+			formState.body_weight,
+			originalFormState.body_weight,
+		);
+		if (weightProblem) {
+			setBodyWeightError(weightProblem);
+			Alert.alert("Poids de corps", weightProblem);
+			completeGuard.release();
+			return;
+		}
+		const weight = parseSetNumber(formState.body_weight);
+		setIsCompleting(true);
+		try {
+			const result = await finishing.finish({
+				session,
+				slots: day?.slots ?? null,
+				withoutUnsent,
+				changes: {
+					body_weight: weight,
+					comment: formState.comment,
+					date_session: formState.date_session || session.date_session,
 				},
-			},
-		]);
+			});
+			if (!result.ok) {
+				const count = `${result.unsent} exercice${result.unsent > 1 ? "s" : ""}`;
+				asking = true;
+				Alert.alert(
+					"Séries pas encore envoyées",
+					`${count} de la séance guidée ${result.unsent > 1 ? "sont" : "est"} encore sur le téléphone. ${result.reason} La séance n’est pas terminée.`,
+					[
+						{
+							text: "Annuler",
+							style: "cancel",
+							onPress: () => completeGuard.release(),
+						},
+						{
+							text: "Terminer sans ces séries",
+							style: "destructive",
+							onPress: () =>
+								Alert.alert(
+									"Terminer sans ces séries ?",
+									"Les séries qui n’ont pas été envoyées seront perdues.",
+									[
+										{
+											text: "Annuler",
+											style: "cancel",
+											onPress: () => completeGuard.release(),
+										},
+										{
+											text: "Terminer et les perdre",
+											style: "destructive",
+											onPress: () => completeSession(true),
+										},
+									],
+								),
+						},
+						{ text: "Réessayer", onPress: () => completeSession() },
+					],
+				);
+				return;
+			}
+			setOriginalFormState(formState);
+			if (result.newTrophies.length > 0) {
+				Alert.alert(
+					NEW_TROPHY_TITLE,
+					result.newTrophies
+						.map(
+							(trophy) =>
+								`${trophyTitle(trophy.trophy_type)} (${trophy.description})`,
+						)
+						.join("\n"),
+					[{ text: "OK", onPress: leave }],
+				);
+			} else {
+				leave();
+			}
+		} catch (error) {
+			Alert.alert(
+				"Erreur",
+				errorMessage(error, "Impossible d’enregistrer la séance. Réessaie."),
+			);
+		} finally {
+			setIsCompleting(false);
+			if (!asking) completeGuard.release();
+		}
+	};
+
+	const handleCompleteSession = () => {
+		if (!session || !completeGuard.take()) return;
+
+		Alert.alert(
+			"Terminer la séance",
+			"Marquer cette séance comme terminée ?",
+			[
+				{
+					text: "Annuler",
+					style: "cancel",
+					onPress: () => completeGuard.release(),
+				},
+				{
+					text: "Terminer",
+					style: "default",
+					onPress: () => completeSession(),
+				},
+			],
+			{ onDismiss: () => completeGuard.release() },
+		);
 	};
 
 	const handleDeleteSession = async () => {
@@ -278,7 +371,9 @@ export default function SessionDetail() {
 					onPress: () =>
 						deleteSession.mutate(session.id, {
 							onSuccess: () => {
-								dropGuidedDraft(session.id).catch((error) =>
+								// A deleted session's guided draft can never be sent: drop it, and the rest it may
+								// still be counting (its notification and Live Activity)
+								dropDraft(session.id).catch((error) =>
 									console.warn("Guided session draft:", error),
 								);
 								leave();
@@ -360,12 +455,14 @@ export default function SessionDetail() {
 								new Date(formState.date_session || session.date_session),
 							)}
 							bodyWeight={formState.body_weight}
+							bodyWeightError={bodyWeightError}
 							comment={formState.comment}
 							lastComment={lastSession?.comment || null}
 							onDayChange={handleDayChange}
-							onBodyWeightChange={(value) =>
-								setFormState((prev) => ({ ...prev, body_weight: value }))
-							}
+							onBodyWeightChange={(value) => {
+								setBodyWeightError(null);
+								setFormState((prev) => ({ ...prev, body_weight: value }));
+							}}
 							onBodyWeightDone={handleBodyWeightDone}
 							onCommentChange={(value) =>
 								setFormState((prev) => ({ ...prev, comment: value }))

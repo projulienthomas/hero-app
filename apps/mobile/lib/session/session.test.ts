@@ -15,7 +15,11 @@ import {
 	skipLoggedElsewhere,
 	skipStep,
 	sidesInDraft,
+	unsentCount,
+	unsentExercises,
+	type DraftSlot,
 } from "./draft.ts";
+import { LIVE_SESSION_MAX_MS, sessionEndTime } from "./session-end.ts";
 import {
 	adjustRest,
 	remainingSeconds,
@@ -540,7 +544,176 @@ test("sidesInDraft: a started slot keeps the sides it was done with", () => {
 	);
 	// Warm-up and finisher keys say nothing about sides; other slots do not count
 	assert.equal(
-		sidesInDraft({ ...draft, sets: { "a:w0:-": done, "b:0:right": done } }, "a"),
+		sidesInDraft(
+			{ ...draft, sets: { "a:w0:-": done, "b:0:right": done } },
+			"a",
+		),
 		null,
 	);
+});
+
+describe("finishing from the session screen", () => {
+	const t = (minutes: number) => new Date(Date.UTC(2026, 11, 7, 18, minutes));
+	const info = (id: string, extra: Partial<DraftSlot> = {}): DraftSlot => ({
+		id,
+		movementId: `m-${id}`,
+		measure: "reps",
+		finisherKind: null,
+		...extra,
+	});
+	let n = 0;
+	const id = () => `id-${++n}`;
+
+	test("without the queue, the draft's sets are sent as the guided session sends them", () => {
+		// A unilateral key lift with a warm-up and drop sets, in a superset with a timed slot
+		const queue = buildSetQueue([
+			slot("A", 1, 2, {
+				unilateral: true,
+				supersetGroup: 1,
+				warmup: [
+					{ weight: 20, reps: 8 },
+					{ weight: 30, reps: 5 },
+				],
+				finisher: {
+					kind: "drop_sets",
+					count: 2,
+					restSeconds: null,
+					movementId: null,
+				},
+			}),
+			slot("B", 2, 2, { supersetGroup: 1, measure: "duration" }),
+		]);
+		let draft = createDraft("s1", t(0));
+		queue.forEach((_, i) => {
+			draft = completeStep(
+				draft,
+				queue,
+				i,
+				{
+					weight: 40 + i,
+					reps: 10 + i,
+					target: { weight: 40, repMin: 6, repMax: 8, reason: "deload" },
+				},
+				t(i),
+				id,
+			);
+		});
+		const { payloads, missing } = unsentExercises(draft, [
+			info("A", { finisherKind: "drop_sets" }),
+			info("B", { measure: "duration" }),
+		]);
+		assert.deepEqual(missing, []);
+		const byQueue = exercisesToSend(draft, queue, { includeIncomplete: true });
+		assert.deepEqual(
+			[...payloads].sort((a, b) => a.slotId.localeCompare(b.slotId)),
+			[...byQueue].sort((a, b) => a.slotId.localeCompare(b.slotId)),
+		);
+		const a = payloads.find((p) => p.slotId === "A");
+		assert.deepEqual(
+			a?.sets.map((s) => `${s.kind}:${s.side ?? "-"}`),
+			[
+				"warmup:-",
+				"warmup:-",
+				"working:left",
+				"working:right",
+				"working:left",
+				"working:right",
+				"drop:-",
+				"drop:-",
+			],
+		);
+		// A deload is kept as a reason the database accepts
+		assert.equal(a?.sets[2].target_reason, "derived");
+		const b = payloads.find((p) => p.slotId === "B");
+		assert.deepEqual(
+			b?.sets.map((s) => [s.reps, s.duration_seconds !== null]),
+			b?.sets.map((s) => [0, true]),
+		);
+	});
+
+	test("an unfinished slot is sent too, with the swapped movement", () => {
+		const queue = buildSetQueue([slot("A", 1, 3)]);
+		let draft = createDraft("s1", t(0));
+		draft = completeStep(draft, queue, 0, { weight: 50, reps: 5 }, t(1), id);
+		draft = completeStep(draft, queue, 1, { weight: 50, reps: 4 }, t(3), id);
+		assert.deepEqual(exercisesToSend(draft, queue), [], "not complete");
+		const { payloads } = unsentExercises(draft, [
+			info("A", { movementId: "alternative" }),
+		]);
+		assert.equal(payloads.length, 1);
+		assert.equal(payloads[0].movementId, "alternative");
+		assert.deepEqual(
+			payloads[0].sets.map((s) => s.reps),
+			[5, 4],
+		);
+		assert.equal(payloads[0].id, draft.exercises.A.id, "idempotent on the id");
+	});
+
+	test("a confirmed exercise is not sent again; a slot gone from the program is reported", () => {
+		const queue = buildSetQueue([slot("A", 1, 1), slot("B", 2, 1)]);
+		let draft = createDraft("s1", t(0));
+		draft = completeStep(draft, queue, 0, { weight: 50, reps: 5 }, t(1), id);
+		draft = completeStep(draft, queue, 1, { weight: 30, reps: 9 }, t(2), id);
+		assert.equal(unsentCount(draft), 2);
+		draft = markSent(draft, "A", draft.exercises.A.revision);
+		assert.equal(unsentCount(draft), 1);
+		const { payloads, missing } = unsentExercises(draft, [info("A")]);
+		assert.deepEqual(payloads, []);
+		assert.deepEqual(missing, ["B"]);
+	});
+
+	test("the end time is now for a session being done, none for one typed in later", () => {
+		// Local times: the session's day is the device's day, in every time zone the tests run in
+		const at = (day: number, hours: number, minutes = 0) =>
+			new Date(2026, 11, day, hours, minutes).toISOString();
+		const now = new Date(at(7, 19, 30));
+		assert.equal(
+			sessionEndTime({ date_session: at(7, 18), started_at: null }, now),
+			now.toISOString(),
+		);
+		// The guided start counts when there is one
+		assert.equal(
+			sessionEndTime(
+				{ date_session: at(7, 8), started_at: at(7, 18, 30) },
+				now,
+			),
+			now.toISOString(),
+		);
+		assert.equal(
+			sessionEndTime({ date_session: at(5, 18), started_at: null }, now),
+			null,
+		);
+		const limit = new Date(now.getTime() - LIVE_SESSION_MAX_MS).toISOString();
+		assert.equal(
+			sessionEndTime({ date_session: limit, started_at: null }, now),
+			now.toISOString(),
+		);
+		assert.equal(
+			sessionEndTime({ date_session: at(7, 20), started_at: null }, now),
+			null,
+			"dated after now",
+		);
+	});
+
+	test("a session moved to another day gets no end time, even started a moment ago", () => {
+		const at = (day: number, hours: number, minutes = 0) =>
+			new Date(2026, 11, day, hours, minutes).toISOString();
+		const now = new Date(at(7, 19, 30));
+		// Guided today, then dated yesterday in the form before « Terminer »
+		assert.equal(
+			sessionEndTime(
+				{ date_session: at(6, 18, 30), started_at: at(7, 18, 30) },
+				now,
+			),
+			null,
+		);
+		// Typed in yesterday evening, finished after midnight
+		assert.equal(
+			sessionEndTime(
+				{ date_session: at(6, 23, 30), started_at: null },
+				new Date(at(7, 0, 30)),
+			),
+			null,
+		);
+	});
 });

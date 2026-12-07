@@ -14,15 +14,23 @@ import {
 import { Chip } from "@/components/chip";
 import { useUnsavedChangesGuard } from "@/components/form-guard";
 import { CloseHeader, EditHeader, FormHeader } from "@/components/form-header";
-import { FormScreen } from "@/components/form-screen";
+import { FormError } from "@/components/form-error";
+import { FormScreen, useFormScroll } from "@/components/form-screen";
 import { Screen } from "@/components/screen";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import { formatNumber } from "@/lib/journal/values";
 import { loadLabel } from "@/lib/load-format";
 import { isSameForm } from "@/lib/form";
-import { applyEditedSets, readTypedSets } from "@/lib/logged-sets";
+import {
+	applyEditedSets,
+	COUNT_MAX_LENGTH,
+	LOAD_MAX_LENGTH,
+	readTypedSets,
+	type TypedSetsProblem,
+} from "@/lib/logged-sets";
 import { isLibraryMovement } from "@/lib/movement-library";
+import type { StoredTargetReason } from "@/lib/progression/engine";
 import {
 	useDeleteExercise,
 	useLoggedExercise,
@@ -85,6 +93,9 @@ function ExerciseForm(props: {
 	const saveExercise = useSaveExercise();
 	const initial = formFromExercise(props.exercise);
 	const [formState, setFormState] = useState<FormState>(initial);
+	// The value refused on save, shown under its row until that row is edited
+	const [problem, setProblem] = useState<TypedSetsProblem | null>(null);
+	const scroll = useFormScroll();
 	const chipsRef = useRef<ScrollViewInstance>(null);
 	const hasScrolledToChip = useRef(false);
 
@@ -98,15 +109,18 @@ function ExerciseForm(props: {
 	// Done without a load (also once the movement is switched to one): no load field, sets saved at 0 kg
 	const noLoad = hasNoLoad(movement);
 	// Saving needs one set with its reps (or seconds): to remove the exercise, delete it
-	const hasASet = readTypedSets(formState.sets, noLoad).performed > 0;
+	const hasASet =
+		readTypedSets(formState.sets, noLoad, movement.measure).performed > 0;
 
-	const setSet = (index: number, field: keyof FormSet, value: string) =>
+	const setSet = (index: number, field: keyof FormSet, value: string) => {
+		if (problem?.row === index) setProblem(null);
 		setFormState({
 			...formState,
 			sets: formState.sets.map((set, i) =>
 				i === index ? { ...set, [field]: value } : set,
 			),
 		});
+	};
 
 	// A new set starts at the last set's weight
 	const addSet = () =>
@@ -118,17 +132,26 @@ function ExerciseForm(props: {
 			],
 		});
 
-	const removeSet = (index: number) =>
+	const removeSet = (index: number) => {
+		setProblem(null);
 		setFormState({
 			...formState,
 			sets: formState.sets.filter((_, i) => i !== index),
 		});
+	};
 
 	const handleSave = () => {
 		if (isSaving) return;
-		const typed = readTypedSets(formState.sets, noLoad);
-		if (typed.error !== null) {
-			Alert.alert("Valeur invalide", typed.error);
+		// The values as loaded are kept as they are, even outside the limits (imported or older rows)
+		const typed = readTypedSets(
+			formState.sets,
+			noLoad,
+			movement.measure,
+			initial.sets,
+		);
+		if (typed.problem !== null) {
+			setProblem(typed.problem);
+			scroll.reveal(`${typed.problem.row}:${typed.problem.field}`);
 			return;
 		}
 		// The edit only touches working sets: warm-ups, finishers, sides and targets are kept; a row
@@ -147,12 +170,7 @@ function ExerciseForm(props: {
 			target_weight: set.target_weight ?? null,
 			target_rep_min: set.target_rep_min ?? null,
 			target_rep_max: set.target_rep_max ?? null,
-			target_reason: (set.target_reason ?? null) as
-				| "increase"
-				| "repeat"
-				| "derived"
-				| "calibration"
-				| null,
+			target_reason: (set.target_reason ?? null) as StoredTargetReason | null,
 		}));
 
 		saveExercise.mutate(
@@ -177,7 +195,7 @@ function ExerciseForm(props: {
 	const date = sessionDate(props.exercise);
 
 	return (
-		<FormScreen>
+		<FormScreen scroll={scroll}>
 			<FormHeader
 				canSave={isDirty && hasASet}
 				isSaving={isSaving}
@@ -233,7 +251,11 @@ function ExerciseForm(props: {
 			<View className="gap-4">
 				<Text className="text-xl font-bold">Séries</Text>
 				{formState.sets.map((set, index) => (
-					<View key={index} className="gap-3 rounded-lg bg-surface p-4">
+					<View
+						key={index}
+						ref={scroll.field(`${index}:count`, `${index}:weight`)}
+						className="gap-3 rounded-lg bg-surface p-4"
+					>
 						<View className="flex-row items-center justify-between">
 							<Text className="text-sm font-medium">Série {index + 1}</Text>
 							{formState.sets.length > 1 && (
@@ -253,10 +275,15 @@ function ExerciseForm(props: {
 									{isTimed ? "Secondes" : "Répétitions"}
 								</Text>
 								<Input
+									ref={scroll.input(`${index}:count`)}
+									isInvalid={
+										problem?.row === index && problem.field === "count"
+									}
 									value={set.count}
 									onChangeText={(value) => setSet(index, "count", value)}
 									placeholder="0"
 									keyboardType="number-pad"
+									maxLength={COUNT_MAX_LENGTH}
 									className="text-center"
 								/>
 							</View>
@@ -264,15 +291,23 @@ function ExerciseForm(props: {
 								<View className="flex-1 gap-1">
 									<Text className="text-xs text-muted">Charge (kg)</Text>
 									<Input
+										ref={scroll.input(`${index}:weight`)}
+										isInvalid={
+											problem?.row === index && problem.field === "weight"
+										}
 										value={set.weight}
 										onChangeText={(value) => setSet(index, "weight", value)}
 										placeholder="0"
 										keyboardType="decimal-pad"
+										maxLength={LOAD_MAX_LENGTH}
 										className="text-center"
 									/>
 								</View>
 							)}
 						</View>
+						<FormError
+							message={problem?.row === index ? problem.message : null}
+						/>
 					</View>
 				))}
 				<TouchableOpacity

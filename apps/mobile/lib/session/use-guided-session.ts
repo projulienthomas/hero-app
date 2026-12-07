@@ -9,9 +9,10 @@ import {
 	warmupRamp,
 	type SetTarget,
 } from "@/lib/progression/engine";
+import { performanceHistory } from "@/lib/progression/history";
 import { DEFAULT_SET_COUNT, targetsFor } from "@/lib/progression/slot-targets";
 import { queryClient } from "@/lib/queries/client";
-import { useLastPerformances, useSaveExercise } from "@/lib/queries/exercises";
+import { useLastPerformances } from "@/lib/queries/exercises";
 import { lastPerformedSets } from "@/lib/logged-sets";
 import { slotWithMovementSettings } from "@/lib/movement-settings";
 import { useMovementSettings } from "@/lib/queries/movements";
@@ -19,7 +20,6 @@ import { useProgram } from "@/lib/queries/programs";
 import { useSession, useUpdateSession } from "@/lib/queries/sessions";
 import {
 	hasNoLoad,
-	setsToArrays,
 	type Movement,
 	type Slot,
 	type Trophy,
@@ -41,9 +41,11 @@ import {
 	swapMovement,
 	type SessionDraft,
 } from "./draft";
-import { clearDraft, loadDraft, saveDraft } from "./draft-storage";
+import { loadDraft, saveDraft } from "./draft-storage";
 import { adjustRest, type RestTimer } from "./rest";
 import { scheduleRestNotification } from "./rest-notification";
+import { createSendGate } from "./send-gate";
+import { dropDraft, useFinishSession } from "./use-finish-session";
 import {
 	buildSetQueue,
 	partLabel,
@@ -51,31 +53,8 @@ import {
 	type QueueStep,
 } from "./set-queue";
 
-// A poor connection can leave a request hanging: give up so the next change or foreground retries.
-// A late success is harmless, the write is idempotent on the logged exercise id.
-const SEND_TIMEOUT_MS = 15_000;
-
 // Offline, a request can hang instead of failing: past this delay, render from what the device has
 const LOAD_TIMEOUT_MS = 10_000;
-
-function withTimeout<T>(promise: Promise<T>): Promise<T> {
-	return new Promise((resolve, reject) => {
-		const timer = setTimeout(
-			() => reject(new Error("Pas de réponse du serveur")),
-			SEND_TIMEOUT_MS,
-		);
-		promise.then(
-			(value) => {
-				clearTimeout(timer);
-				resolve(value);
-			},
-			(error) => {
-				clearTimeout(timer);
-				reject(error);
-			},
-		);
-	});
-}
 
 // Movement done for a slot this session: its own, or the alternative picked in the draft
 function movementFor(slot: Slot, swaps: Record<string, string>): Movement {
@@ -148,8 +127,8 @@ export function useGuidedSession(sessionId: string) {
 		sessionQuery.data?.program_day?.program_id ?? null,
 	);
 	const settingsQuery = useMovementSettings();
-	const saveExercise = useSaveExercise();
 	const updateSession = useUpdateSession();
+	const finishing = useFinishSession();
 	// The device copy of the queries is being read back (lib/queries/persist.ts)
 	const isRestoring = useIsRestoring();
 
@@ -167,10 +146,12 @@ export function useGuidedSession(sessionId: string) {
 	const [now, setNow] = useState(() => Date.now());
 	const [sendError, setSendError] = useState<string | null>(null);
 	const [isSending, setIsSending] = useState(false);
-	const [newTrophies, setNewTrophies] = useState<Trophy[]>([]);
 	const [waitedTooLong, setWaitedTooLong] = useState(false);
 	const draftRef = useRef<SessionDraft | null>(null);
-	const sendingRef = useRef(false);
+	// One send at a time; finishing waits for the one in flight (send-gate.ts)
+	const gateRef = useRef(createSendGate());
+	// Every trophy unlocked by this screen's sends, for the alert when the session is finished
+	const trophiesRef = useRef<Trophy[]>([]);
 	// False once the screen is gone: a request still running must not write the draft back
 	const mountedRef = useRef(true);
 
@@ -191,19 +172,19 @@ export function useGuidedSession(sessionId: string) {
 	// Targets of a slot's working sets, from the last performance of the movement done today
 	const workingTargets = (slot: Slot): SetTarget[] | null => {
 		const movement = movementFor(slot, swaps);
-		const last = lastPerformances.byMovement.get(movement.id);
+		const performances = lastPerformances.byMovement.get(movement.id);
 		// Unknown history (offline, not cached): no target rather than a wrong calibration
-		if (last === undefined) return null;
-		const { reps, weights } = setsToArrays(last?.logged_sets ?? []);
-		const lastSets = reps.map((r, i) => ({ reps: r, weight: weights[i] }));
-		return targetsFor(slot, movement, lastSets);
+		if (performances === undefined) return null;
+		return targetsFor(slot, movement, performanceHistory(performances));
 	};
 	// What was lifted last time on the movement of a working step: the sets to beat, and when
 	const lastOf = (step: QueueStep) => {
 		if (step.kind !== "working") return null;
 		const slot = slots.find((s) => s.id === step.slotId);
 		if (!slot) return null;
-		const last = lastPerformances.byMovement.get(movementFor(slot, swaps).id);
+		const last = lastPerformances.byMovement.get(
+			movementFor(slot, swaps).id,
+		)?.[0];
 		if (!last) return null;
 		// Sets saved without reps by an older build are not sets to beat
 		const sets = lastPerformedSets(last.logged_sets);
@@ -300,30 +281,19 @@ export function useGuidedSession(sessionId: string) {
 			: [];
 	};
 
-	const send = async (options: { includeIncomplete?: boolean } = {}) => {
-		if (sendingRef.current || !draftRef.current) return;
+	// Sends the exercises ready to go; never throws, the error is kept in sendError
+	const sendNow = async (options: { includeIncomplete?: boolean }) => {
+		if (!draftRef.current) return;
 		const payloads = exercisesToSend(draftRef.current, queue, options);
 		if (payloads.length === 0) return;
-		sendingRef.current = true;
 		setIsSending(true);
 		try {
 			for (const payload of payloads) {
-				const result = await withTimeout(
-					saveExercise.mutateAsync({
-						id: payload.id,
-						movementId: payload.movementId,
-						slotId: payload.slotId,
-						sessionId,
-						comment: "",
-						sets: payload.sets,
-					}),
-				);
+				const trophies = await finishing.sendExercise(sessionId, payload);
 				// The screen left, or the draft dropped (session finished, discarded or deleted) while the
 				// request ran: nothing to record, and the draft must not be written back
 				if (!mountedRef.current || !draftRef.current) return;
-				if (result.new_trophies.length > 0) {
-					setNewTrophies((prev) => [...prev, ...result.new_trophies]);
-				}
+				trophiesRef.current = [...trophiesRef.current, ...trophies];
 				apply((current) => markSent(current, payload.slotId, payload.revision));
 			}
 			setSendError(null);
@@ -331,9 +301,12 @@ export function useGuidedSession(sessionId: string) {
 			if (!mountedRef.current) return;
 			setSendError(error instanceof Error ? error.message : "Envoi impossible");
 		} finally {
-			sendingRef.current = false;
 			if (mountedRef.current) setIsSending(false);
 		}
+	};
+	// Automatic: dropped while a send runs, which picks up the next change itself
+	const send = async () => {
+		await gateRef.current.tryRun(() => sendNow({}));
 	};
 
 	const nextLabel = (index: number) => {
@@ -398,25 +371,28 @@ export function useGuidedSession(sessionId: string) {
 			);
 		});
 
-	// Sends what is left, then closes the session. False when something could not be sent.
-	const finish = async (): Promise<boolean> => {
-		await send({ includeIncomplete: true });
-		if (!draftRef.current || hasUnsent(draftRef.current)) return false;
-		await updateSession.mutateAsync({
-			id: sessionId,
-			changes: { ended_at: new Date().toISOString(), is_done: true },
-		});
+	// Waits for the send in flight, sends what is left, then closes the session. Not closed when
+	// something could not be sent. The trophies are every one this screen's sends unlocked, those of
+	// this last send included.
+	const finish = async (): Promise<{ closed: boolean; trophies: Trophy[] }> => {
+		await gateRef.current.runAfter(() => sendNow({ includeIncomplete: true }));
+		const trophies = trophiesRef.current;
+		if (!draftRef.current || hasUnsent(draftRef.current)) {
+			return { closed: false, trophies };
+		}
+		const session = sessionQuery.data;
+		if (!session) return { closed: false, trophies };
+		// The same end time as a session finished from its screen (use-finish-session.ts)
+		await finishing.markDone(session);
 		// Closed: later changes (a late confirmation, an effect) must not write the draft back
 		draftRef.current = null;
-		scheduleRestNotification(null, null);
-		await clearDraft(sessionId);
-		return true;
+		await dropDraft(sessionId);
+		return { closed: true, trophies };
 	};
 
 	const discard = async () => {
 		draftRef.current = null;
-		scheduleRestNotification(null, null);
-		await clearDraft(sessionId);
+		await dropDraft(sessionId);
 	};
 
 	useEffect(() => {
@@ -547,7 +523,6 @@ export function useGuidedSession(sessionId: string) {
 		hasUnsent: draft ? hasUnsent(draft) : false,
 		isSending,
 		sendError,
-		newTrophies,
 		slotOf,
 		movementOf,
 		targetOf,

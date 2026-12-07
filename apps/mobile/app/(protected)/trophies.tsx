@@ -10,6 +10,7 @@ import { errorMessage } from "@/lib/errors";
 import { useTrophies } from "@/lib/queries/trophies";
 import type { Trophy } from "@/lib/queries/types";
 import { useThemeColors } from "@/lib/theme";
+import { trophyName, trophyTitle } from "@/lib/trophies";
 import { cn } from "@/lib/utils";
 
 export default function Trophies() {
@@ -62,6 +63,16 @@ export default function Trophies() {
 										key={trophy.id}
 										onPress={() => setSelected(trophy)}
 										className="w-1/2 p-2"
+										accessibilityRole="button"
+										accessibilityLabel={
+											trophy.achieved
+												? `${trophyTitle(trophy.trophy_type)}, obtenu${
+														trophy.awarded_at
+															? ` le ${new Date(trophy.awarded_at).toLocaleDateString("fr-FR")}`
+															: ""
+													}`
+												: `Trophée verrouillé, ${trophy.reps_goal} reps minimum`
+										}
 									>
 										<View
 											className={cn(
@@ -82,9 +93,9 @@ export default function Trophies() {
 													<Lock size={24} color={themeColors.mutedForeground} />
 												)}
 											</View>
-											<Text className="mt-2 text-center text-base font-semibold capitalize">
+											<Text className="mt-2 text-center text-base font-semibold">
 												{trophy.achieved
-													? `Trophée ${trophy.trophy_type}`
+													? trophyTitle(trophy.trophy_type)
 													: "???"}
 											</Text>
 											{trophy.achieved ? (
@@ -129,12 +140,12 @@ export default function Trophies() {
 									achieved={selected.achieved}
 								/>
 								<Text className="mt-3 text-center text-2xl font-semibold">
-									{selected.reward_text}
+									{selected.reward_text ?? trophyTitle(selected.trophy_type)}
 								</Text>
 								<Text className="mt-2 text-center text-muted">
-									Tu as obtenu le trophée {selected.trophy_type} pour
-									l&apos;exercice {selected.movement?.name} avec{" "}
-									{selected.reps_user} reps.
+									Tu as obtenu le {trophyName(selected.trophy_type)} pour
+									l’exercice {selected.movement?.name} avec {selected.reps_user}{" "}
+									reps.
 								</Text>
 								<View className="mt-4 flex-row items-center gap-2 rounded-lg border border-border bg-default/50 px-3 py-2">
 									<Lock size={16} color={themeColors.mutedForeground} />
@@ -167,7 +178,7 @@ export default function Trophies() {
 										{selected.reps_goal} reps
 									</Text>
 									<Text className="mt-1 text-center text-xs text-muted">
-										pour l&apos;exercice {selected.movement?.name}
+										pour l’exercice {selected.movement?.name}
 									</Text>
 								</View>
 							</View>

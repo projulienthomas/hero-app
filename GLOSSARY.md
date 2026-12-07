@@ -133,7 +133,7 @@ Short sets of the same movement separated by about ten seconds, counted as one s
 _Avoid_: méga série, rest-pause, cluster
 
 **Superset**:
-Two or more slots done alternately, round by round, with a short transition between the movements and the full rest after each round.
+Two or more slots done alternately, round by round, with a short transition between the movements and the full rest after each round. A slot whose partners are all removed is no longer in a superset.
 
 **Round**:
 In a superset, one set of each of its slots, done back to back (A1 then B1).
@@ -157,7 +157,7 @@ The loads and repetitions logged for a movement in one session.
 _Avoid_: result, perf
 
 **Target**:
-The load and repetitions proposed for a set, computed from the last performance and the slot's progression rule. It is kept with the logged set, with its reason (load up, same load, derived from the previous set, calibration).
+The load and repetitions proposed for a set, computed from the last performance and the slot's progression rule. It is kept with the logged set, with its reason (load up, same load, derived from the previous set, calibration; a deload is kept as derived and a stall as same load).
 _Avoid_: objective, goal
 
 **Progression rule**:
@@ -165,8 +165,12 @@ The rule that decides when a set's load goes up: each set on its own once it rea
 _Avoid_: double progression (too vague)
 
 **Stagnation**:
-A key lift whose performance has not improved for a set number of sessions while sleep and food are on track.
+A slot whose last three sessions at one load never beat the session before: no more load and no more reps on any set. Missing the bottom of the rep range alone is not stagnation; on a key lift, the app also suggests its alternative. The app cannot see sleep or food: they are the lifter's to judge.
 _Avoid_: plateau
+
+**Deload**:
+The answer to a stagnation: the next target about 10 % lighter, rounded down to the movement's increment, after which the progression resumes. UI: « on allège pour repartir ».
+_Avoid_: décharge, reset
 
 **Calibration**:
 The first sessions on a movement without history, used to find working loads, starting light.
@@ -196,6 +200,10 @@ The lifter's weight, measured in the morning; it scales trophies and body-weight
 **Trophy**:
 A level reached on a key lift movement, defined as repetitions at a multiple of body weight.
 _Avoid_: achievement, badge
+
+**Trophy tier**:
+The rank of a trophy, from the first to the last: argent, or, platine, diamant, maître, grand maître, challenger (`trophy_type` silver … challenger). UI: « Trophée d’or », « le trophée de platine », always through `lib/trophies.ts`.
+_Avoid_: the English names on screen, niveau (the level is the tier's number)
 
 ## Journal
 
