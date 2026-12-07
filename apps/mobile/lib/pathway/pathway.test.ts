@@ -1430,8 +1430,38 @@ test("every sentence, singular and plural, decimal commas", () => {
 		"Moyenne : 4,04 (4 ou moins requis)",
 	);
 	assert.equal(
-		aggregateText(4, onIndicator({ comparator: "lte", threshold: 4 }), indicatorA),
+		aggregateText(
+			4,
+			onIndicator({ comparator: "lte", threshold: 4 }),
+			indicatorA,
+		),
 		"Moyenne : 4 (4 ou moins requis)",
+	);
+	// Three decimals still round onto the threshold: the value is cut on its own side
+	assert.equal(
+		aggregateText(
+			0.4996,
+			onIndicator({ comparator: "gte", threshold: 0.5 }),
+			indicatorA,
+		),
+		"Moyenne : 0,499 (0,5 ou plus requis)",
+	);
+	assert.equal(
+		aggregateText(
+			0.5004,
+			onIndicator({ comparator: "lte", threshold: 0.5 }),
+			indicatorA,
+		),
+		"Moyenne : 0,501 (0,5 ou moins requis)",
+	);
+	// The sign is the shown number's: a tiny gap reads "0", never "+0"
+	assert.equal(
+		aggregateText(
+			0.00001,
+			onIndicator({ comparator: "gte", threshold: 1, reference: "baseline" }),
+			indicatorA,
+		),
+		"Écart avec la référence : 0 (1 ou plus requis)",
 	);
 	assert.equal(insufficientText(1, 1), "1 valeur sur 1 nécessaire");
 	assert.equal(insufficientText(0, 10), "0 valeur sur 10 nécessaires");

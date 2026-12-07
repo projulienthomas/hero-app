@@ -142,7 +142,8 @@ export function matchingText(
 }
 
 // A value rounded to one decimal, or to more when one decimal would put it on the other side of the
-// threshold: 0,49 against "0,5 ou plus" reads "0,49", never "0,5" next to a criterion not met
+// threshold: 0,49 against "0,5 ou plus" reads "0,49", never "0,5" next to a criterion not met. Past
+// three decimals it is cut on its own side of the threshold: 0,4996 reads "0,499", never "0,5".
 function shownValue(value: number, c: Criterion): number {
 	const threshold = c.threshold ?? 0;
 	const holds = (shown: number) =>
@@ -152,7 +153,8 @@ function shownValue(value: number, c: Criterion): number {
 		const shown = Math.round(value * factor) / factor;
 		if (holds(shown) === holds(value)) return shown;
 	}
-	return value;
+	const cut = value < threshold ? Math.floor : Math.ceil;
+	return cut(value * 1000) / 1000;
 }
 
 /** "Moyenne : 3,2 (3 ou moins requis)", "Moyenne : 0,5 (« non » requis)" */
@@ -162,7 +164,8 @@ export function aggregateText(
 	indicator: IndicatorShape | null,
 ): string {
 	const unit = indicator?.unit ? ` ${indicator.unit}` : "";
-	const shown = formatNumber(shownValue(value, c));
+	const rounded = shownValue(value, c);
+	const shown = formatNumber(rounded);
 	const threshold = thresholdText(
 		c.comparator ?? "gte",
 		c.threshold ?? 0,
@@ -171,7 +174,7 @@ export function aggregateText(
 	// "(« non » requis)": a bare "non requis" reads as "not required"
 	const required = `${threshold === "oui" || threshold === "non" ? `« ${threshold} »` : threshold} requis`;
 	if (c.reference === "baseline") {
-		return `Écart avec la référence : ${value > 0 ? "+" : ""}${shown}${unit} (${required})`;
+		return `Écart avec la référence : ${rounded > 0 ? "+" : ""}${shown}${unit} (${required})`;
 	}
 	return `${AGGREGATE_LABELS[(c.aggregate ?? "average") as keyof typeof AGGREGATE_LABELS]} : ${shown}${unit} (${required})`;
 }
