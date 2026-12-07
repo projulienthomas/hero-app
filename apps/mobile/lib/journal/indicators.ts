@@ -20,7 +20,7 @@ export type Indicator = {
 	lower_is_better: boolean | null;
 	position: number;
 	archived_at: string | null;
-	/** Shown on the home screen and the day-by-day view, two at most */
+	/** Shown first on the Progression screen and in the day-by-day view, two at most */
 	pinned: boolean;
 };
 
@@ -66,7 +66,7 @@ export const GROUP_MAX_LENGTH = 40;
 export const MAX_CHOICES = 12;
 /** A scale is entered as one row of values: at most 21 of them (0 to 20) */
 export const MAX_SCALE_SPAN = 20;
-/** Indicators shown on the home screen: more would crowd it */
+/** Pinned indicators: more would no longer stand out */
 export const MAX_PINNED = 2;
 
 export function emptyDraft(kind: IndicatorKind = "scale"): IndicatorDraft {
@@ -233,7 +233,7 @@ export function activeIndicators<T extends Indicator>(indicators: T[]): T[] {
 		.sort(byPosition);
 }
 
-/** The indicators shown on the home screen: pinned and still entered, in their order, two at most */
+/** The pinned indicators still entered, in their order, two at most */
 export function pinnedIndicators<T extends Indicator>(indicators: T[]): T[] {
 	return activeIndicators(indicators)
 		.filter((indicator) => indicator.pinned)
@@ -241,14 +241,14 @@ export function pinnedIndicators<T extends Indicator>(indicators: T[]): T[] {
 }
 
 /**
- * The changes that archive an indicator or bring it back. An archived indicator leaves the home
- * screen, so it is unpinned; one brought back stays pinned only while the home screen has room, so
- * restoring never makes a third pinned indicator that the home screen would silently leave out.
+ * The changes that archive an indicator or bring it back. An archived indicator is no longer entered,
+ * so it is unpinned; one brought back stays pinned only while fewer than two others are, so restoring
+ * never makes a third pinned indicator that the screens would silently leave out.
  */
 export function archiveChanges(
 	indicator: Pick<Indicator, "pinned">,
 	archived: boolean,
-	/** Other indicators shown on the home screen (`pinnedIndicators` without this one) */
+	/** Other pinned indicators (`pinnedIndicators` without this one) */
 	pinnedOthers: number,
 ): { archived_at: string | null; pinned: boolean } {
 	if (archived) {

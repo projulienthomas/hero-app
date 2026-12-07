@@ -54,7 +54,7 @@ What the user notes in the journal ([ADR-0003](adr/0003-journal-indicators.md)).
 | `group`           | no                                       | up to 40 characters; indicators of a group are shown together                                |
 | `cadence`         | no                                       | `daily` (default) or `weekly` (noted on the Monday of the week)                              |
 | `lower_is_better` | no                                       | `true`, `false` or `null` (neither); only colors trends. Ignored for a choice                |
-| `pinned`          | no                                       | `true`: shown on the home screen. Two at most: a third one is not pinned (a warning says so) |
+| `pinned`          | no                                       | `true`: pinned, shown first on the Progression screen. Two at most: a third one is not pinned (a warning says so) |
 | `archived`        | no                                       | `true`: created archived (export), and then never pinned                                     |
 
 ### `movements`
