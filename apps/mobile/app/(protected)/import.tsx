@@ -127,7 +127,7 @@ function summaryLines(summary: ImportSummary): string[] {
 	}
 	if (sessions.created + sessions.completed + sessions.existing > 0) {
 		lines.push(
-			`Séances : ${sessions.created} à créer${sessions.completed > 0 ? `, ${sessions.completed} à compléter` : ""} (${count(sessions.exercises, "exercice")} avec leurs séries), ${sessions.existing} déjà présente${sessions.existing > 1 ? "s" : ""}.`,
+			`Séances : ${sessions.created} à créer${sessions.completed > 0 ? `, ${sessions.completed} à compléter` : ""}${sessions.exercises > 0 ? ` (${count(sessions.exercises, "exercice")} avec leurs séries)` : ""}, ${sessions.existing} déjà présente${sessions.existing > 1 ? "s" : ""}.`,
 		);
 	}
 	return lines;
@@ -484,7 +484,9 @@ export default function Import() {
 					)}
 					{plan.steps.length === 0 ? (
 						<Text className="font-medium">
-							Rien à importer : tout est déjà dans ton compte.
+							{plan.summary.journal.kept > 0
+								? "Rien à importer : le reste est déjà dans ton compte, et ce qui y est noté autrement est gardé."
+								: "Rien à importer : tout est déjà dans ton compte."}
 						</Text>
 					) : (
 						<Button onPress={run} isDisabled={busy}>
