@@ -13,9 +13,12 @@ import type { LoggedExerciseWithSession, SetKind, Trophy } from "./types";
 const EXERCISE_SELECT =
 	"*, logged_sets(set_order, weight, reps, kind, side, duration_seconds, completed_at, target_weight, target_rep_min, target_rep_max, target_reason), movement:movements(*), sessions(id, date_session)";
 
-// A last performance has at least one working set: an exercise stopped after its warm-up, or with
-// only finisher parts, is not one (its targets would fall back to calibration)
-const PERFORMANCE_SELECT = `${EXERCISE_SELECT}, working:logged_sets!inner(kind)`;
+// A last performance has at least one working set done (reps or seconds): an exercise stopped after its
+// warm-up, with only finisher parts, or with only empty rows saved by an older build, is not one (its
+// targets would fall back to calibration). Filter with `.eq("working.kind", "working")` and
+// PERFORMED_SET on the `working` embed.
+const PERFORMANCE_SELECT = `${EXERCISE_SELECT}, working:logged_sets!inner(kind, reps, duration_seconds)`;
+const PERFORMED_SET = "reps.gt.0,duration_seconds.gt.0";
 
 export function useLoggedExercise(id: string) {
 	return useQuery({
@@ -77,6 +80,7 @@ export function useLastPerformance(movementId: string | null) {
 					.select(PERFORMANCE_SELECT)
 					.eq("movement_id", movementId as string)
 					.eq("working.kind", "working")
+					.or(PERFORMED_SET, { referencedTable: "working" })
 					.order("created_at", { ascending: false })
 					.limit(1)
 					.maybeSingle(),
@@ -106,6 +110,7 @@ export function useLastPerformances(
 						.select(PERFORMANCE_SELECT)
 						.eq("movement_id", movementId)
 						.eq("working.kind", "working")
+						.or(PERFORMED_SET, { referencedTable: "working" })
 						.or(`session_id.is.null,session_id.neq.${beforeSessionId}`)
 						.order("created_at", { ascending: false })
 						.limit(1)

@@ -60,6 +60,15 @@ const KIND_LABELS: Record<TransitionKind, string> = {
 	finish: "Fin du parcours",
 };
 
+/** Subject of the undo confirmation, with its article */
+const UNDO_SUBJECTS: Record<TransitionKind, string> = {
+	start: "Le début",
+	advance: "Le passage",
+	retreat: "Le retour",
+	jump: "Le changement",
+	finish: "La fin du parcours",
+};
+
 type SheetAction =
 	| { type: "transition"; proposed: boolean; reason: string | null }
 	| { type: "confirm"; criterionId: string };
@@ -179,6 +188,10 @@ export default function StageScreen() {
 				targetId: input.targetId,
 				minDay: last?.effective_on ?? null,
 				confirmLabel: "Confirmer",
+				choiceLabel: (choice) =>
+					choice.id === null
+						? "Terminer le parcours"
+						: `Aller à « ${choice.name} »`,
 				withNote: true,
 			},
 			action: {
@@ -227,7 +240,7 @@ export default function StageScreen() {
 		if (!last) return;
 		Alert.alert(
 			"Annuler le dernier passage ?",
-			`${KIND_LABELS[last.kind]} du ${shortDay(last.effective_on)}${last.to_stage_name ? ` vers « ${last.to_stage_name} »` : ""} est retiré de l’historique.`,
+			`${UNDO_SUBJECTS[last.kind]} du ${shortDay(last.effective_on)}${last.to_stage_name ? ` ${last.kind === "start" ? "avec" : "vers"} « ${last.to_stage_name} »` : ""} ${last.kind === "finish" ? "sera retirée" : "sera retiré"} de l’historique.`,
 			[
 				{ text: "Garder", style: "cancel" },
 				{
@@ -314,7 +327,11 @@ export default function StageScreen() {
 								evaluation.total,
 							)}
 						>
-							<Text className="text-base font-semibold">
+							{/* The ring keeps its size: its figures grow only a little */}
+							<Text
+								className="text-base font-semibold"
+								maxFontSizeMultiplier={1.2}
+							>
 								{evaluation.met}/{evaluation.total}
 							</Text>
 						</ProgressRing>

@@ -14,6 +14,7 @@ import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import { isSameForm } from "@/lib/form";
 import {
+	archiveChanges,
 	draftFromIndicator,
 	emptyDraft,
 	GROUP_MAX_LENGTH,
@@ -139,7 +140,7 @@ function IndicatorForm(props: {
 		updateIndicator.mutate(
 			{
 				id: existing.id,
-				changes: { archived_at: archived ? new Date().toISOString() : null },
+				changes: archiveChanges(existing, archived, props.pinnedOthers),
 			},
 			{
 				onSuccess: () => guard.leave(() => router.back()),

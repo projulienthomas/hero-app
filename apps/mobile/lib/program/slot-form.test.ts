@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { parsedSet, slotFormIssues, type SlotFormInput } from "./slot-form.ts";
+import {
+	loadText,
+	parsedSet,
+	slotFormIssues,
+	type SlotFormInput,
+} from "./slot-form.ts";
 
 const set = {
 	repMin: "8",
@@ -106,4 +111,15 @@ test("the finisher's numbers are positive and a switch needs its movement", () =
 		fields({ ...form, finisherKind: "switch", finisherMovementId: "m1" }),
 		[],
 	);
+});
+
+test("a stored load step reads with a decimal comma and is read back", () => {
+	assert.equal(loadText(2.5), "2,5");
+	assert.equal(loadText(-10), "-10");
+	assert.equal(loadText(null), "");
+	const parsed = parsedSet(
+		{ ...set, loadRule: "step", loadValue: loadText(-2.5) },
+		1,
+	);
+	assert.equal(parsed.loadValue, -2.5);
 });

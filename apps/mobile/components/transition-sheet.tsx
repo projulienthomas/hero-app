@@ -1,14 +1,14 @@
 import { Button, Input } from "heroui-native";
-import { Check } from "lucide-react-native";
-import { useState } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { MenuView } from "@expo/ui/community/menu";
+import { ChevronsUpDown } from "lucide-react-native";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, useWindowDimensions, View } from "react-native";
 
 import { DayField } from "@/components/day-field";
 import { Sheet } from "@/components/sheet";
 import { Text } from "@/components/ui/text";
 import type { DayKey } from "@/lib/pathway/model";
 import { useThemeColors } from "@/lib/theme";
-import { cn } from "@/lib/utils";
 
 export type SheetRequest = {
 	/** A new key resets the form */
@@ -22,6 +22,9 @@ export type SheetRequest = {
 	/** The day defaults to today and is never before this one */
 	minDay: DayKey | null;
 	confirmLabel: string;
+	/** With choices: the button names the stage picked ("Aller à « Étape 2 »"), so a stray tap that
+	 *  changed it shows on the button pressed */
+	choiceLabel?: (choice: { id: string | null; name: string }) => string;
 	withNote: boolean;
 };
 
@@ -32,6 +35,10 @@ export type SheetResult = {
 };
 
 const NOTE_MAX = 500;
+// The sheet's side padding, around the form
+const SHEET_PADDING = 20;
+// The menu's id of the end of the pathway (a stage id is a uuid)
+const FINISH = "finish";
 
 function SheetForm(props: {
 	request: SheetRequest;
@@ -50,6 +57,21 @@ function SheetForm(props: {
 	const [targetId, setTargetId] = useState<string | null | undefined>(
 		request.choices ? request.targetId : (request.targetId ?? null),
 	);
+	// Width of the stage row, measured: the menu around it sizes itself to its content. Until measured,
+	// the width of a sheet as wide as the window, so the row never shows narrow for a frame.
+	const window = useWindowDimensions();
+	const [rowWidth, setRowWidth] = useState(window.width - 2 * SHEET_PADDING);
+	// A second tap before the button shows it is pending would confirm twice: one confirmation at a time,
+	// a new one once the last has failed
+	const isConfirming = useRef(false);
+	useEffect(() => {
+		if (!props.isPending) isConfirming.current = false;
+	}, [props.isPending]);
+	const picked = request.choices?.find((choice) => choice.id === targetId);
+	const confirmLabel =
+		picked && request.choiceLabel
+			? request.choiceLabel(picked)
+			: request.confirmLabel;
 
 	return (
 		<View className="gap-5">
@@ -65,32 +87,6 @@ function SheetForm(props: {
 				</View>
 			)}
 
-			{request.choices && (
-				<View className="gap-2">
-					<Text className="text-sm font-medium text-muted">Aller à</Text>
-					{request.choices.map((choice) => {
-						const selected = targetId === choice.id;
-						return (
-							<Pressable
-								key={choice.id ?? "finish"}
-								onPress={() => setTargetId(choice.id)}
-								accessibilityRole="radio"
-								accessibilityState={{ selected }}
-								className={cn(
-									"flex-row items-center justify-between rounded-xl border px-3 py-3",
-									selected ? "border-accent bg-accent-soft" : "border-border",
-								)}
-							>
-								<Text className="text-base">{choice.name}</Text>
-								{selected && (
-									<Check size={18} color={colors.brand} strokeWidth={2.5} />
-								)}
-							</Pressable>
-						);
-					})}
-				</View>
-			)}
-
 			<DayField
 				label="Date"
 				value={day}
@@ -98,6 +94,43 @@ function SheetForm(props: {
 				max={props.today}
 				onChange={setDay}
 			/>
+
+			{request.choices && (
+				// A menu, not a list of rows: a tap that only closes the date's calendar lands beside it
+				// and can never pick another stage without a word
+				<View
+					className="gap-2"
+					onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}
+				>
+					<Text className="text-sm font-medium text-muted">Aller à</Text>
+					<MenuView
+						title="Aller à"
+						actions={request.choices.map((choice) => ({
+							id: choice.id ?? FINISH,
+							title: choice.name,
+							state: choice.id === targetId ? "on" : "off",
+						}))}
+						onPressAction={(event) => {
+							const id = event.nativeEvent.event;
+							setTargetId(id === FINISH ? null : id);
+						}}
+					>
+						<View
+							accessible
+							accessibilityRole="button"
+							accessibilityLabel={`Aller à : ${picked?.name ?? "choisir une étape"}`}
+							// The menu's trigger takes the size of its content: the row spans the sheet
+							style={{ width: rowWidth }}
+							className="flex-row items-center justify-between gap-2 rounded-xl border border-accent bg-accent-soft px-3 py-3"
+						>
+							<Text className="flex-1 text-base">
+								{picked?.name ?? "Choisir une étape"}
+							</Text>
+							<ChevronsUpDown size={18} color={colors.brand} />
+						</View>
+					</MenuView>
+				</View>
+			)}
 
 			{request.withNote && (
 				<Input
@@ -109,20 +142,21 @@ function SheetForm(props: {
 			)}
 
 			<Button
-				onPress={() =>
-					targetId !== undefined &&
+				onPress={() => {
+					if (targetId === undefined || isConfirming.current) return;
+					isConfirming.current = true;
 					props.onConfirm({
 						targetId,
 						day,
 						note: note.trim() === "" ? null : note.trim(),
-					})
-				}
+					});
+				}}
 				isDisabled={props.isPending || targetId === undefined}
 			>
 				{props.isPending && (
 					<ActivityIndicator size="small" color={colors.accentForeground} />
 				)}
-				<Button.Label>{request.confirmLabel}</Button.Label>
+				<Button.Label>{confirmLabel}</Button.Label>
 			</Button>
 		</View>
 	);
@@ -142,7 +176,7 @@ export function TransitionSheet(props: {
 		<Sheet
 			isOpen={props.request !== null}
 			onClose={props.onClose}
-			contentContainerStyle={{ padding: 20, paddingBottom: 32 }}
+			contentContainerStyle={{ padding: SHEET_PADDING, paddingBottom: 32 }}
 		>
 			{props.request && (
 				<SheetForm

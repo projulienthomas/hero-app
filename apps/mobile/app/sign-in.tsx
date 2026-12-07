@@ -8,12 +8,14 @@ import { useForm } from "react-hook-form";
 import { ActivityIndicator, Platform, View } from "react-native";
 import * as z from "zod";
 
+import { FormError } from "@/components/form-error";
 import { Screen } from "@/components/screen";
 import { Button } from "heroui-native";
 import { Form, FormField, FormInput } from "@/components/ui/form";
 import { Text } from "@/components/ui/text";
 import { H1 } from "@/components/ui/typography";
 import { useAuth } from "@/context/supabase-provider";
+import { authErrorText } from "@/lib/auth-errors";
 import { GoogleIcon } from "@/lib/icons/google";
 import { useColorScheme } from "@/lib/useColorScheme";
 
@@ -31,6 +33,8 @@ export default function SignIn() {
 	const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 	const [isAppleLoading, setIsAppleLoading] = useState(false);
 	const [isAppleAvailable, setIsAppleAvailable] = useState(false);
+	// Why the last attempt failed, under the form
+	const [authError, setAuthError] = useState<string | null>(null);
 	// One sign-in request at a time (autofill, the Go key and the button can all submit)
 	const isSigningIn = useRef(false);
 
@@ -56,7 +60,11 @@ export default function SignIn() {
 		if (isSigningIn.current) return;
 		isSigningIn.current = true;
 		try {
+			setAuthError(null);
 			const result = await signIn(data.email, data.password);
+			setAuthError(
+				authErrorText(result.error, "Connexion impossible. Réessaie."),
+			);
 
 			if (!result.error) {
 				form.reset();
@@ -64,6 +72,12 @@ export default function SignIn() {
 			}
 		} catch (error: Error | any) {
 			console.error(error.message);
+			setAuthError(
+				authErrorText(
+					error.message ?? String(error),
+					"Connexion impossible. Réessaie.",
+				),
+			);
 		} finally {
 			isSigningIn.current = false;
 		}
@@ -73,13 +87,26 @@ export default function SignIn() {
 		try {
 			Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 			setIsGoogleLoading(true);
+			setAuthError(null);
 			const result = await signInWithGoogle();
 			// Navigation will happen via useEffect when session updates
+			setAuthError(
+				authErrorText(
+					result.error,
+					"Connexion avec Google impossible. Réessaie.",
+				),
+			);
 			if (result.error) {
 				console.error("Google sign in error:", result.error);
 			}
 		} catch (error: Error | any) {
 			console.error("Google sign in error:", error.message);
+			setAuthError(
+				authErrorText(
+					error.message ?? String(error),
+					"Connexion avec Google impossible. Réessaie.",
+				),
+			);
 		} finally {
 			setIsGoogleLoading(false);
 		}
@@ -89,13 +116,26 @@ export default function SignIn() {
 		try {
 			Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 			setIsAppleLoading(true);
+			setAuthError(null);
 			const result = await signInWithApple();
 			// Navigation will happen via useEffect when session updates
+			setAuthError(
+				authErrorText(
+					result.error,
+					"Connexion avec Apple impossible. Réessaie.",
+				),
+			);
 			if (result.error) {
 				console.error("Apple sign in error:", result.error);
 			}
 		} catch (error: Error | any) {
 			console.error("Apple sign in error:", error.message);
+			setAuthError(
+				authErrorText(
+					error.message ?? String(error),
+					"Connexion avec Apple impossible. Réessaie.",
+				),
+			);
 		} finally {
 			setIsAppleLoading(false);
 		}
@@ -205,10 +245,13 @@ export default function SignIn() {
 						/>
 					</View>
 				</Form>
+				<FormError message={authError} />
 			</View>
 			<Button
 				onPress={() => form.handleSubmit(onSubmit)()}
-				isDisabled={form.formState.isSubmitting || isGoogleLoading}
+				isDisabled={
+					form.formState.isSubmitting || isGoogleLoading || isAppleLoading
+				}
 			>
 				{form.formState.isSubmitting ? (
 					<ActivityIndicator size="small" />

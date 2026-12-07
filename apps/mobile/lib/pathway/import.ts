@@ -606,9 +606,16 @@ export type ParseResult =
 
 /** Reads a file's text (JSON) and checks its shape */
 export function parseImport(raw: string): ParseResult {
+	const text = raw.replace(/^﻿/, "");
+	if (text.trim() === "") {
+		return {
+			ok: false,
+			errors: [{ path: "", message: "Le fichier est vide." }],
+		};
+	}
 	let data: unknown;
 	try {
-		data = JSON.parse(raw.replace(/^﻿/, ""));
+		data = JSON.parse(text);
 	} catch (error) {
 		return {
 			ok: false,

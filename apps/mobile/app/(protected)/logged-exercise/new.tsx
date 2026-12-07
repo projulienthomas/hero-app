@@ -22,6 +22,12 @@ import {
 } from "react-native";
 
 import { errorMessage } from "@/lib/errors";
+import { formatNumber } from "@/lib/journal/values";
+import {
+	lastPerformedSets,
+	parseSetNumber,
+	readTypedSets,
+} from "@/lib/logged-sets";
 import { useUnsavedChangesGuard } from "@/components/form-guard";
 import { FormHeader } from "@/components/form-header";
 import { TimerCompact } from "@/components/timer-compact";
@@ -37,12 +43,7 @@ import {
 import { useMovementSettings, useMovements } from "@/lib/queries/movements";
 import { useProgram } from "@/lib/queries/programs";
 import { useSession } from "@/lib/queries/sessions";
-import {
-	hasNoLoad,
-	prescriptionLabels,
-	setsToArrays,
-	type Slot,
-} from "@/lib/queries/types";
+import { hasNoLoad, prescriptionLabels, type Slot } from "@/lib/queries/types";
 import { targetsFor } from "@/lib/progression/slot-targets";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -51,13 +52,6 @@ import { cn } from "@/lib/utils";
 const PICKER_SNAP_POINTS = ["90%"];
 
 const DEFAULT_REST_SECONDS = 90;
-
-// "12,5" and "12.5" are both accepted; empty or invalid input counts as 0
-function parseNumber(value: string) {
-	if (!value || value.trim() === "") return 0;
-	const parsed = parseFloat(value.replace(",", "."));
-	return Number.isNaN(parsed) ? 0 : parsed;
-}
 
 function CheckboxComponent(props: { isChecked: boolean; onPress: () => void }) {
 	const themeColors = useThemeColors();
@@ -150,11 +144,12 @@ export default function NewLoggedExercise() {
 
 	const lastPerformanceQuery = useLastPerformance(movement?.id ?? null);
 	const lastPerformance = lastPerformanceQuery.data ?? null;
+	// Done sets only, as the targets count them: the n-th placeholder is the n-th target's last set
 	const lastSets = lastPerformance
-		? (() => {
-				const { reps, weights } = setsToArrays(lastPerformance.logged_sets);
-				return reps.map((r, i) => ({ reps: r, weight: weights[i] }));
-			})()
+		? lastPerformedSets(lastPerformance.logged_sets).map((set) => ({
+				reps: set.count,
+				weight: set.weight,
+			}))
 		: [];
 	const targets = movement ? targetsFor(slot, movement, lastSets) : [];
 	const rangeLabels = slot ? prescriptionLabels(slot) : [];
@@ -173,7 +168,9 @@ export default function NewLoggedExercise() {
 	const guard = useUnsavedChangesGuard(isDirty);
 	// Nothing to log until a set has its reps (or seconds)
 	const canSave =
-		movement !== null && sets.some((set) => set.reps.trim() !== "");
+		movement !== null &&
+		readTypedSets(sets.map((s) => ({ count: s.reps, weight: s.weight })))
+			.performed > 0;
 
 	// Prefill once per movement, slot and last performance: target loads, reps left to the lifter
 	const prefillKey = movement
@@ -189,7 +186,7 @@ export default function NewLoggedExercise() {
 		setSets(
 			targets.map((target) => ({
 				reps: "",
-				weight: target.weight?.toString() ?? "",
+				weight: target.weight !== null ? formatNumber(target.weight) : "",
 				done: false,
 			})),
 		);
@@ -204,6 +201,12 @@ export default function NewLoggedExercise() {
 		}
 	};
 
+	// The first set's load as typed, with a decimal comma when it reads as a number
+	const firstWeight = sets[0]?.weight ?? "";
+	const firstWeightLabel = Number.isNaN(parseSetNumber(firstWeight))
+		? firstWeight
+		: formatNumber(parseSetNumber(firstWeight));
+
 	const handlePrefillWeights = () => {
 		setSets((prev) =>
 			prev.map((s) => ({ ...s, weight: prev[0]?.weight ?? "" })),
@@ -213,6 +216,14 @@ export default function NewLoggedExercise() {
 
 	const handleSubmit = () => {
 		if (!movement || !sessionId || isLoading || !canSave) return;
+		const typed = readTypedSets(
+			sets.map((s) => ({ count: s.reps, weight: s.weight })),
+			noLoad,
+		);
+		if (typed.error !== null) {
+			Alert.alert("Valeur invalide", typed.error);
+			return;
+		}
 
 		saveExercise.mutate(
 			{
@@ -220,19 +231,14 @@ export default function NewLoggedExercise() {
 				slotId: slot?.id ?? null,
 				sessionId,
 				comment,
-				// A timed movement's first column is seconds
-				sets: sets.map((s) =>
-					movement.measure === "duration"
-						? {
-								reps: 0,
-								duration_seconds: Math.round(parseNumber(s.reps)),
-								weight: noLoad ? 0 : parseNumber(s.weight),
-							}
-						: {
-								reps: Math.round(parseNumber(s.reps)),
-								weight: noLoad ? 0 : parseNumber(s.weight),
-							},
-				),
+				// A row left without reps (or seconds) is not a set; a timed movement's first column is seconds
+				sets: typed.sets
+					.filter((s) => s.count > 0)
+					.map((s) =>
+						movement.measure === "duration"
+							? { reps: 0, duration_seconds: s.count, weight: s.weight }
+							: { reps: s.count, weight: s.weight },
+					),
 			},
 			{
 				onSuccess: (result) => {
@@ -354,7 +360,7 @@ export default function NewLoggedExercise() {
 								>
 									<StarIcon size={16} color={themeColors.mutedForeground} />
 									<Button.Label>
-										Toutes les séries à {sets[0]?.weight} kg
+										Toutes les séries à {firstWeightLabel} kg
 									</Button.Label>
 								</Button>
 								<Button
@@ -369,18 +375,36 @@ export default function NewLoggedExercise() {
 
 						<View className="bg-surface rounded-2xl py-4 px-2 mb-5">
 							<View className="flex-row justify-between gap-1 px-2 mb-2">
-								<Text className="flex-1 max-w-[25%] text-sm text-muted text-center">
+								<Text
+									className="flex-1 max-w-[25%] text-sm text-muted text-center"
+									numberOfLines={1}
+									maxFontSizeMultiplier={1.3}
+								>
 									{movement?.measure === "duration" ? "Sec" : "Reps"}
 								</Text>
 								{!noLoad && (
-									<Text className="flex-1 max-w-[35%] text-sm text-muted text-center">
+									<Text
+										className="flex-1 max-w-[35%] text-sm text-muted text-center"
+										numberOfLines={1}
+										maxFontSizeMultiplier={1.3}
+									>
 										KG
 									</Text>
 								)}
-								<Text className="flex-1 max-w-[20%] text-sm text-muted text-center">
+								<Text
+									className="flex-1 max-w-[20%] text-sm text-muted text-center"
+									numberOfLines={1}
+									// The longest header: it shrinks to fit its column rather than being cut
+									adjustsFontSizeToFit
+									maxFontSizeMultiplier={1.3}
+								>
 									Objectif
 								</Text>
-								<Text className="flex-1 max-w-[20%] text-sm text-muted text-center">
+								<Text
+									className="flex-1 max-w-[20%] text-sm text-muted text-center"
+									numberOfLines={1}
+									maxFontSizeMultiplier={1.3}
+								>
 									Série
 								</Text>
 							</View>
@@ -396,11 +420,13 @@ export default function NewLoggedExercise() {
 												value={set.reps}
 												onChangeText={(reps) => updateSet(index, { reps })}
 												placeholder={lastSets[index]?.reps.toString() || "0"}
-												keyboardType="numeric"
+												keyboardType="number-pad"
 												returnKeyType="done"
 												blurOnSubmit
 												onSubmitEditing={Keyboard.dismiss}
-												className="h-12 text-center text-3xl font-black"
+												className="min-h-12 text-center text-3xl font-black"
+												// The big digits are already large: they keep their size so a load fits its column
+												maxFontSizeMultiplier={1}
 											/>
 										</View>
 										{!noLoad && (
@@ -411,17 +437,21 @@ export default function NewLoggedExercise() {
 														updateSet(index, { weight })
 													}
 													placeholder={
-														lastSets[index]?.weight.toString() || "0"
+														lastSets[index]
+															? formatNumber(lastSets[index].weight)
+															: "0"
 													}
 													keyboardType="numeric"
 													returnKeyType="done"
 													blurOnSubmit
 													onSubmitEditing={Keyboard.dismiss}
-													className="h-12 text-center text-3xl font-black"
+													className="min-h-12 text-center text-3xl font-black"
+													// The big digits are already large: they keep their size so a load fits its column
+													maxFontSizeMultiplier={1}
 												/>
 											</View>
 										)}
-										<View className="flex-1 max-w-[20%] h-12 flex-row items-center justify-center gap-1">
+										<View className="flex-1 max-w-[20%] min-h-12 flex-row items-center justify-center gap-1">
 											<Text className="text-muted font-light">
 												{rangeLabels[index] ?? "–"}
 											</Text>
@@ -429,7 +459,7 @@ export default function NewLoggedExercise() {
 												<ArrowUpIcon size={14} color={themeColors.brand} />
 											)}
 										</View>
-										<View className="flex-1 max-w-[20%] h-12 items-center justify-center">
+										<View className="flex-1 max-w-[20%] min-h-12 items-center justify-center">
 											<CheckboxComponent
 												isChecked={set.done}
 												onPress={() => updateSet(index, { done: !set.done })}
@@ -439,7 +469,7 @@ export default function NewLoggedExercise() {
 								);
 							})}
 
-							<View className="flex-row justify-center gap-6 mt-4">
+							<View className="flex-row flex-wrap justify-center gap-x-6 gap-y-2 mt-4">
 								<TouchableOpacity
 									onPress={() =>
 										setSets((prev) => [

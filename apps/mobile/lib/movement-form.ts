@@ -16,12 +16,22 @@ export type MovementFormInput = {
  */
 export function movementFormIssues(
 	form: MovementFormInput,
+	/** The names of the user's other movements: two of theirs with one name could not be told apart */
+	takenNames: string[] = [],
 ): FieldIssue<MovementFormField>[] {
 	const issues: FieldIssue<MovementFormField>[] = [];
-	if (form.name.trim() === "") {
+	const name = form.name.trim().toLocaleLowerCase("fr");
+	if (name === "") {
 		issues.push({
 			field: "name",
 			message: "Le nom de l’exercice est obligatoire.",
+		});
+	} else if (
+		takenNames.some((taken) => taken.trim().toLocaleLowerCase("fr") === name)
+	) {
+		issues.push({
+			field: "name",
+			message: "Tu as déjà un exercice de ce nom.",
 		});
 	}
 	const increment = parseOptional(form.increment);

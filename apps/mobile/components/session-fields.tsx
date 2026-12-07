@@ -3,6 +3,7 @@ import { View } from "react-native";
 
 import { DayField } from "@/components/day-field";
 import { Text } from "@/components/ui/text";
+import { dayKeyOf } from "@/lib/journal/dates";
 
 // The session's own fields, edited in place: its day, the body weight, the note. The day is saved
 // as soon as it is picked, the weight and the note when their field is left, each on its own.
@@ -21,7 +22,13 @@ export function SessionFields(props: {
 }) {
 	return (
 		<View className="mb-6 gap-3">
-			<DayField label="Date" value={props.day} onChange={props.onDayChange} />
+			{/* A session is done, not planned: no day after today */}
+			<DayField
+				label="Date"
+				value={props.day}
+				max={dayKeyOf(new Date())}
+				onChange={props.onDayChange}
+			/>
 
 			<View>
 				<Text className="mb-1 text-sm text-muted">Poids de corps (kg)</Text>

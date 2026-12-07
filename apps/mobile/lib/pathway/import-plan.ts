@@ -274,6 +274,40 @@ const sameCadence = (a: DayCadence, b: DayCadence) =>
 	a.cadence_count === b.cadence_count &&
 	a.min_gap_hours === b.min_gap_hours;
 
+/**
+ * What an indicator of the file asks for that the account's indicator of the same name and type does
+ * not have: its range, its unit, its choices or its cadence, in words. The account's settings are kept, so the
+ * thresholds of the file's criteria may not fit them.
+ */
+export function indicatorDifferences(
+	existing: Pick<
+		Indicator,
+		"kind" | "min_value" | "max_value" | "unit" | "choices" | "cadence"
+	>,
+	wanted: ReturnType<typeof indicatorValues>,
+): string[] {
+	const differences: string[] = [];
+	if (
+		existing.kind !== "yes_no" &&
+		existing.kind !== "choice" &&
+		(existing.min_value !== wanted.min_value ||
+			existing.max_value !== wanted.max_value)
+	) {
+		differences.push("bornes");
+	}
+	if (existing.kind === "number" && existing.unit !== wanted.unit) {
+		differences.push("unité");
+	}
+	if (
+		existing.kind === "choice" &&
+		existing.choices.join("\n") !== wanted.choices.join("\n")
+	) {
+		differences.push("choix");
+	}
+	if (existing.cadence !== wanted.cadence) differences.push("fréquence");
+	return differences;
+}
+
 // A document in a form two can be compared with: the order of a stage's days does not matter
 function canonical(document: PathwayDocument): string {
 	return JSON.stringify({
@@ -321,7 +355,17 @@ export function planImport(
 	// Indicators ------------------------------------------------------------------------------------
 	const indicators = new Map<
 		string,
-		Pick<Indicator, "id" | "name" | "kind" | "cadence">
+		Pick<
+			Indicator,
+			| "id"
+			| "name"
+			| "kind"
+			| "cadence"
+			| "min_value"
+			| "max_value"
+			| "unit"
+			| "choices"
+		>
 	>();
 	for (const indicator of ctx.indicators) {
 		if (!indicators.has(key(indicator.name))) {
@@ -338,12 +382,24 @@ export function planImport(
 					`indicators[${i}].type`,
 					`« ${existing.name} » existe déjà avec le type ${existing.kind} : le type d’un indicateur ne change pas`,
 				);
+			} else {
+				const differences = indicatorDifferences(
+					existing,
+					indicatorValues(indicator),
+				);
+				if (differences.length > 0) {
+					warnings.push(
+						`« ${existing.name} » existe déjà avec d’autres réglages (${differences.join(", ")}) : ceux de ton compte sont gardés.${existing.kind === "choice" ? "" : " Vérifie les seuils des critères qui le lisent."}`,
+					);
+				}
 			}
 			summary.indicators.existing.push(existing.name);
 			return;
 		}
 		const values = indicatorValues(indicator);
-		if (values.pinned && !indicator.archived) {
+		// An archived indicator is never on the home screen, as when it is archived in the app
+		if (indicator.archived) values.pinned = false;
+		if (values.pinned) {
 			if (pinned >= MAX_PINNED) {
 				values.pinned = false;
 				warnings.push(

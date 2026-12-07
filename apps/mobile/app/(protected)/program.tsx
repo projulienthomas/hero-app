@@ -8,12 +8,13 @@ import {
 	SlidersHorizontal,
 	XIcon,
 } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
 	ActivityIndicator,
 	Alert,
 	ScrollView,
 	TouchableOpacity,
+	useWindowDimensions,
 	View,
 	type ScrollViewInstance,
 } from "react-native";
@@ -70,9 +71,15 @@ interface ExerciseProgram {
 
 // The programs and their days, edited in place (a push, not a modal): the exercises of the day shown are
 // a draft saved with « Enregistrer » in the header; leaving or showing another day asks first.
+// Names compared as the user reads them: case and surrounding spaces aside
+const sameName = (a: string, b: string) =>
+	a.trim().toLocaleLowerCase("fr") === b.trim().toLocaleLowerCase("fr");
+
 export default function ProgramPage() {
 	const themeColors = useThemeColors();
 	const { toast } = useToast();
+	// At large text sizes, an exercise's buttons go under its name instead of squeezing it
+	const { fontScale } = useWindowDimensions();
 
 	// The user's programs, the active one first, archived ones last. The one shown here is edited without
 	// becoming active.
@@ -122,6 +129,8 @@ export default function ProgramPage() {
 		value: string;
 	} | null>(null);
 	const programChipsRef = useRef<ScrollViewInstance>(null);
+	// A program just created: its chip is scrolled into view once laid out
+	const newProgramId = useRef<string | null>(null);
 
 	const availableExercises = movementsQuery.data ?? [];
 	const isLoading =
@@ -189,6 +198,11 @@ export default function ProgramPage() {
 			setDayName(null);
 			return;
 		}
+		// Two days of a program with one name could not be told apart when a session starts
+		if (days.some((d) => d.id !== dayName.id && sameName(d.name, name))) {
+			Alert.alert("Nom déjà pris", `Ce programme a déjà un jour « ${name} ».`);
+			return;
+		}
 		if (dayName.id) {
 			renameDay.mutate(
 				{ id: dayName.id, name },
@@ -228,6 +242,12 @@ export default function ProgramPage() {
 			setProgramName(null);
 			return;
 		}
+		if (
+			programs.some((p) => p.id !== programName.id && sameName(p.name, name))
+		) {
+			Alert.alert("Nom déjà pris", `Tu as déjà un programme « ${name} ».`);
+			return;
+		}
 		if (programName.id) {
 			renameProgram.mutate(
 				{ id: programName.id, name },
@@ -236,9 +256,12 @@ export default function ProgramPage() {
 		} else {
 			// The new program is shown to be filled in; the active one stays
 			createProgram.mutate(
-				{ name, dayName: "Séance 1" },
+				{ name, dayName: "Jour 1" },
 				{
-					onSuccess: (createdId) => selectProgram(createdId),
+					onSuccess: (createdId) => {
+						newProgramId.current = createdId;
+						selectProgram(createdId);
+					},
 					onError: showError("Impossible de créer le programme."),
 				},
 			);
@@ -252,8 +275,11 @@ export default function ProgramPage() {
 		setActiveProgram.mutate(
 			{ profileId, programId: target.id },
 			{
-				// Still shown after the list is reordered around the new active program
-				onSuccess: () => setSelectedProgramId(target.id),
+				// Still shown after the list is reordered around the new active program, whose chip is first
+				onSuccess: () => {
+					setSelectedProgramId(target.id);
+					programChipsRef.current?.scrollTo({ x: 0, animated: true });
+				},
 				onError: showError("Impossible de changer de programme actif."),
 			},
 		);
@@ -302,10 +328,13 @@ export default function ProgramPage() {
 				{ text: "Annuler", style: "cancel" },
 				{
 					text: "Archiver",
-					onPress: () =>
+					onPress: () => {
+						// It stays shown, marked archived, even when it was shown as the active program
+						setSelectedProgramId(target.id);
 						archiveProgram.mutate(target.id, {
 							onError: showError("Impossible d’archiver le programme."),
-						}),
+						});
+					},
 				},
 			],
 		);
@@ -513,9 +542,22 @@ export default function ProgramPage() {
 				{ movement: exercise, order: newOrder, alternatives: [] },
 			]);
 		} else {
-			const updated = [...exercises];
-			updated[targetExercise].alternatives.push(exercise);
-			setExercises(updated);
+			// An alternative is another movement than the slot's, listed once
+			const target = exercises[targetExercise];
+			if (
+				target.movement.id === exercise.id ||
+				target.alternatives.some((a) => a.id === exercise.id)
+			) {
+				setIsPickerOpen(false);
+				return;
+			}
+			setExercises(
+				exercises.map((e, i) =>
+					i === targetExercise
+						? { ...e, alternatives: [...e.alternatives, exercise] }
+						: e,
+				),
+			);
 		}
 		setIsPickerOpen(false);
 	};
@@ -597,15 +639,6 @@ export default function ProgramPage() {
 		);
 	};
 
-	// An archived program is listed last: once the one shown is archived (or an archived one is
-	// picked), its chip is brought into view
-	const shownArchived = !!programs.find((p) => p.id === programId)?.archived_at;
-	useEffect(() => {
-		if (shownArchived) {
-			programChipsRef.current?.scrollToEnd({ animated: true });
-		}
-	}, [shownArchived, programId]);
-
 	return (
 		<View className="flex-1 bg-background">
 			<FormHeader canSave={isDirty} isSaving={isSaving} onSave={saveProgram} />
@@ -664,24 +697,38 @@ export default function ProgramPage() {
 								// The program shown opens its menu (native, anchored on the chip)
 								if (shown) {
 									return (
-										<MenuView
+										<View
 											key={p.id}
-											title={p.name}
-											actions={programMenuActions(p)}
-											onPressAction={(event) =>
-												onProgramMenuAction(p, event.nativeEvent.event)
-											}
+											// A new program's chip, and an archived one's (listed last), is brought into
+											// view once laid out, when it is created, picked or archived
+											onLayout={(event) => {
+												const isNew = newProgramId.current === p.id;
+												if (!isNew && !p.archived_at) return;
+												if (isNew) newProgramId.current = null;
+												programChipsRef.current?.scrollTo({
+													x: Math.max(0, event.nativeEvent.layout.x - 16),
+													animated: true,
+												});
+											}}
 										>
-											<View
-												accessible
-												accessibilityRole="button"
-												accessibilityState={{ selected: true }}
-												accessibilityHint="Renommer, rendre actif, archiver ou supprimer ce programme"
-												className="flex-row items-center gap-1 px-4 py-2 rounded-lg border bg-foreground border-foreground"
+											<MenuView
+												title={p.name}
+												actions={programMenuActions(p)}
+												onPressAction={(event) =>
+													onProgramMenuAction(p, event.nativeEvent.event)
+												}
 											>
-												{chip}
-											</View>
-										</MenuView>
+												<View
+													accessible
+													accessibilityRole="button"
+													accessibilityState={{ selected: true }}
+													accessibilityHint="Renommer, rendre actif, archiver ou supprimer ce programme"
+													className="flex-row items-center gap-1 px-4 py-2 rounded-lg border bg-foreground border-foreground"
+												>
+													{chip}
+												</View>
+											</MenuView>
+										</View>
 									);
 								}
 								return (
@@ -856,7 +903,13 @@ export default function ProgramPage() {
 								key={index}
 								className="mb-3 rounded-xl border border-border bg-surface p-4"
 							>
-								<View className="flex-row items-center justify-between">
+								<View
+									className={
+										fontScale > 1.2
+											? "gap-2"
+											: "flex-row items-center justify-between"
+									}
+								>
 									<View className="flex-1">
 										<Text className="text-lg font-semibold text-foreground">
 											{exercise.order}. {exercise.movement.name}
@@ -881,6 +934,8 @@ export default function ProgramPage() {
 										)}
 										<TouchableOpacity
 											onPress={() => openAddAlternative(index)}
+											accessibilityRole="button"
+											accessibilityLabel={`Ajouter une alternative à ${exercise.movement.name}`}
 											className="p-2 rounded-lg bg-foreground/10"
 										>
 											<PlusCircle size={16} color={themeColors.brand} />
@@ -888,6 +943,8 @@ export default function ProgramPage() {
 										<TouchableOpacity
 											disabled={index === 0}
 											onPress={() => moveExerciseUp(index)}
+											accessibilityRole="button"
+											accessibilityLabel={`Monter ${exercise.movement.name}`}
 											className={`p-2 rounded-lg ${
 												index === 0 ? "bg-default/30" : "bg-default/50"
 											}`}
@@ -904,6 +961,8 @@ export default function ProgramPage() {
 										<TouchableOpacity
 											disabled={index === exercises.length - 1}
 											onPress={() => moveExerciseDown(index)}
+											accessibilityRole="button"
+											accessibilityLabel={`Descendre ${exercise.movement.name}`}
 											className={`p-2 rounded-lg ${
 												index === exercises.length - 1
 													? "bg-default/30"
@@ -921,6 +980,8 @@ export default function ProgramPage() {
 										</TouchableOpacity>
 										<TouchableOpacity
 											onPress={() => removeExercise(index)}
+											accessibilityRole="button"
+											accessibilityLabel={`Retirer ${exercise.movement.name}`}
 											className="p-2 rounded-lg bg-danger-soft"
 										>
 											<Minus size={16} color={themeColors.destructive} />
@@ -942,6 +1003,8 @@ export default function ProgramPage() {
 													<TouchableOpacity
 														disabled={altIndex === 0}
 														onPress={() => moveAlternativeUp(index, altIndex)}
+														accessibilityRole="button"
+														accessibilityLabel={`Monter ${alt.name}`}
 														className={`p-1 rounded ${
 															altIndex === 0 ? "bg-default/30" : "bg-default/50"
 														}`}
@@ -960,6 +1023,8 @@ export default function ProgramPage() {
 															altIndex === exercise.alternatives.length - 1
 														}
 														onPress={() => moveAlternativeDown(index, altIndex)}
+														accessibilityRole="button"
+														accessibilityLabel={`Descendre ${alt.name}`}
 														className={`p-1 rounded ${
 															altIndex === exercise.alternatives.length - 1
 																? "bg-default/30"
@@ -977,6 +1042,8 @@ export default function ProgramPage() {
 													</TouchableOpacity>
 													<TouchableOpacity
 														onPress={() => removeAlternative(index, altIndex)}
+														accessibilityRole="button"
+														accessibilityLabel={`Retirer l’alternative ${alt.name}`}
 														className="p-1 rounded bg-danger-soft"
 													>
 														<Minus size={14} color={themeColors.destructive} />

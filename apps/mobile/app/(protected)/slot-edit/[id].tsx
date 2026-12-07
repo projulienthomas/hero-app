@@ -16,7 +16,7 @@ import { errorMessage } from "@/lib/errors";
 import { issueFor, isSameForm, parseOptional } from "@/lib/form";
 import { slotWithMovementSettings } from "@/lib/movement-settings";
 import { useMovementSettings, useMovements } from "@/lib/queries/movements";
-import { parsedSet, slotFormIssues } from "@/lib/program/slot-form";
+import { loadText, parsedSet, slotFormIssues } from "@/lib/program/slot-form";
 import { useProgram, useSaveSlot } from "@/lib/queries/programs";
 import type {
 	FinisherKind,
@@ -123,7 +123,7 @@ function formFromSlot(slot: Slot, daySlots: Slot[]): FormState {
 		isKeyLift: slot.is_key_lift,
 		finisherKind: slot.finisher_kind,
 		finisherCount: slot.finisher_count?.toString() ?? "",
-		finisherLoadStep: slot.finisher_load_step?.toString() ?? "",
+		finisherLoadStep: loadText(slot.finisher_load_step),
 		finisherRestSeconds: slot.finisher_rest_seconds?.toString() ?? "",
 		finisherMovementId: slot.finisher_movement_id,
 		sets: (sets.length > 0
@@ -142,7 +142,7 @@ function formFromSlot(slot: Slot, daySlots: Slot[]): FormState {
 			repMin: p.rep_min?.toString() ?? "",
 			repMax: p.rep_max?.toString() ?? "",
 			loadRule: (p.load_rule === "none" ? "same" : p.load_rule) as LoadRule,
-			loadValue: p.load_value?.toString() ?? "",
+			loadValue: loadText(p.load_value),
 			restSeconds: p.rest_seconds?.toString() ?? "",
 			label: p.label,
 		})),

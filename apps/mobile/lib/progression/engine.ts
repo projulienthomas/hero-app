@@ -76,6 +76,14 @@ function derive(
 }
 
 /**
+ * The sets of a performance that were done: a set logged without reps (or seconds), such as an empty
+ * row saved by an older build, is not a performance and never becomes a target.
+ */
+export function performedSets(sets: PerformedSet[]): PerformedSet[] {
+	return sets.filter((set) => set.reps > 0);
+}
+
+/**
  * Targets for the next session of a slot.
  *
  * - per_set: each set progresses on its own: +increment once it reached the top of its range.
@@ -95,6 +103,7 @@ export function computeTargets(input: {
 	noLoad?: boolean;
 }): SetTarget[] {
 	const increment = input.increment ?? DEFAULT_INCREMENT;
+	const lastSets = performedSets(input.lastSets);
 	const prescriptions = [...input.prescriptions].sort(
 		(a, b) => a.position - b.position,
 	);
@@ -106,11 +115,11 @@ export function computeTargets(input: {
 			repMin: p.repMin,
 			repMax: p.repMax,
 			// Calibration only before the first performance; a set added since has nothing to derive
-			reason: input.lastSets.length === 0 ? "calibration" : "repeat",
+			reason: lastSets.length === 0 ? "calibration" : "repeat",
 		}));
 	}
 
-	if (input.lastSets.length === 0) {
+	if (lastSets.length === 0) {
 		return prescriptions.map((p) => ({
 			position: p.position,
 			weight: null,
@@ -123,7 +132,7 @@ export function computeTargets(input: {
 	const allSetsUp =
 		input.progressionRule === "all_sets" &&
 		prescriptions.every((p, i) => {
-			const last = input.lastSets[i];
+			const last = lastSets[i];
 			if (!last) return false;
 			if (p.repMin === null || p.repMax === null) return false;
 			return last.reps >= upperHalfThreshold(p.repMin, p.repMax);
@@ -132,7 +141,7 @@ export function computeTargets(input: {
 	const targets: SetTarget[] = [];
 	let previous: number | null = null;
 	for (const [i, p] of prescriptions.entries()) {
-		const last = input.lastSets[i];
+		const last = lastSets[i];
 		let weight: number | null;
 		let reason: TargetReason;
 		if (!last) {

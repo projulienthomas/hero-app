@@ -15,6 +15,7 @@ import { Text } from "@/components/ui/text";
 import { useAuth } from "@/context/supabase-provider";
 import { errorMessage } from "@/lib/errors";
 import { issueFor, isSameForm, parseOptional } from "@/lib/form";
+import { formatNumber } from "@/lib/journal/values";
 import { movementFormIssues } from "@/lib/movement-form";
 import { muscleLabel } from "@/lib/movement-library";
 import {
@@ -22,6 +23,7 @@ import {
 	useCreateMovement,
 	useDeleteMovement,
 	useMovement,
+	useMovements,
 	useUpdateMovement,
 } from "@/lib/queries/movements";
 import type { LoadType, MovementMeasure } from "@/lib/queries/types";
@@ -71,6 +73,11 @@ export default function MovementEdit() {
 	const updateMovement = useUpdateMovement();
 	const deleteMovement = useDeleteMovement();
 	const movement = movementQuery.data ?? null;
+	const movementsQuery = useMovements();
+	// The names of the user's other movements: a second one with the same name is refused
+	const takenNames = (movementsQuery.data ?? [])
+		.filter((m) => m.owner_id !== null && m.id !== id)
+		.map((m) => m.name);
 	const isLoading = !isCreating && movementQuery.isLoading;
 	const isSaving = createMovement.isPending || updateMovement.isPending;
 	// Library movements are shared and read-only
@@ -85,7 +92,7 @@ export default function MovementEdit() {
 
 	const isDirty = !isReadOnly && !isSameForm(formState, initialForm);
 	const guard = useUnsavedChangesGuard(isDirty);
-	const issues = submitted ? movementFormIssues(formState) : [];
+	const issues = submitted ? movementFormIssues(formState, takenNames) : [];
 
 	// Fill the form from the loaded movement (again only if it actually changed), without overwriting
 	// changes being made
@@ -96,7 +103,10 @@ export default function MovementEdit() {
 			measure: movement.measure,
 			notes: movement.notes ?? "",
 			loadType: movement.load_type,
-			increment: movement.increment_kg?.toString() ?? "",
+			increment:
+				movement.increment_kg !== null
+					? formatNumber(movement.increment_kg)
+					: "",
 			unilateral: movement.unilateral,
 		};
 		setFilledFrom(movement);
@@ -106,7 +116,7 @@ export default function MovementEdit() {
 
 	const handleSave = () => {
 		if (isSaving) return;
-		const found = movementFormIssues(formState);
+		const found = movementFormIssues(formState, takenNames);
 		if (found.length > 0) {
 			setSubmitted(true);
 			scroll.reveal(found[0].field);
@@ -157,7 +167,7 @@ export default function MovementEdit() {
 	const handleDelete = () => {
 		if (!movement || isCreating) return;
 		Alert.alert(
-			"Supprimer l'exercice",
+			`Supprimer « ${movement.name} » ?`,
 			"Son historique, ses trophées et sa place dans le programme seront supprimés aussi. Action irréversible.",
 			[
 				{ text: "Annuler", style: "cancel" },
@@ -319,7 +329,7 @@ export default function MovementEdit() {
 					<Text className="text-sm font-medium mb-2">
 						Incrément (kg){" "}
 						<Text className="text-muted font-normal">
-							plus petit palier à ta salle, 2,5 par défaut
+							le plus petit écart de charge à ta salle, 2,5 par défaut
 						</Text>
 					</Text>
 					<Input
@@ -356,7 +366,7 @@ export default function MovementEdit() {
 				<TextArea
 					value={formState.notes}
 					onChangeText={(notes) => setFormState((prev) => ({ ...prev, notes }))}
-					placeholder="Réglages, consignes d'exécution…"
+					placeholder="Réglages, consignes d’exécution…"
 					editable={!isReadOnly}
 				/>
 			</View>

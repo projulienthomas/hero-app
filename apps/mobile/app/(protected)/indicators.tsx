@@ -15,10 +15,12 @@ import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import {
 	activeIndicators,
+	archiveChanges,
 	byPosition,
 	INDICATOR_TEMPLATES,
 	KIND_LABELS,
 	moveInOrder,
+	pinnedIndicators,
 	type Indicator,
 } from "@/lib/journal/indicators";
 import {
@@ -85,7 +87,11 @@ export default function Indicators() {
 
 	const restore = (indicator: Indicator) =>
 		update.mutate(
-			{ id: indicator.id, changes: { archived_at: null } },
+			{
+				id: indicator.id,
+				// An archived indicator is never among the pinned ones
+				changes: archiveChanges(indicator, false, pinnedIndicators(all).length),
+			},
 			{
 				onError: (error) =>
 					Alert.alert(

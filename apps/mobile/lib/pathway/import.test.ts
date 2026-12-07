@@ -250,6 +250,15 @@ test("a text that is not JSON says so", () => {
 	}
 });
 
+test("an empty text says the file is empty", () => {
+	for (const text of ["", "  \n", "\ufeff"]) {
+		const result = parseImport(text);
+		assert.deepEqual(result.ok ? null : result.errors, [
+			{ path: "", message: "Le fichier est vide." },
+		]);
+	}
+});
+
 test("shape errors carry their path, in French", () => {
 	const doc = JSON.parse(EXAMPLE);
 	doc.version = 2;
@@ -898,6 +907,79 @@ test("a third pinned indicator is not pinned", () => {
 	);
 	assert.deepEqual(plan.warnings, [
 		"« Indicateur C » n’est pas affiché sur l’accueil : 2 indicateurs au plus.",
+	]);
+});
+
+test("an archived indicator is imported off the home screen", () => {
+	const plan = planned(
+		planImport(
+			{
+				format: "hero-app.pathway",
+				version: 1,
+				indicators: [
+					{
+						name: "Indicateur A",
+						type: "yes_no",
+						pinned: true,
+						archived: true,
+					},
+				],
+			},
+			emptyContext(),
+			{ today: TODAY, now: NOW, newId: ids() },
+		),
+	);
+	assert.deepEqual(
+		plan.steps.map((step) => step.kind === "indicator" && step.row.pinned),
+		[false],
+	);
+	assert.deepEqual(plan.warnings, []);
+});
+
+test("an indicator already in the account with other settings keeps them, with a warning", () => {
+	const options = () => ({ today: TODAY, now: NOW, newId: ids() });
+	const first: ImportDocument = {
+		format: "hero-app.pathway",
+		version: 1,
+		indicators: [
+			{ name: "Indicateur A", type: "scale", min: 0, max: 10 },
+			{ name: "Indicateur B", type: "number", min: 0 },
+			{ name: "Indicateur C", type: "choice", choices: ["Choix 1", "Choix 2"] },
+			{ name: "Indicateur D", type: "yes_no" },
+			{ name: "Indicateur E", type: "number", unit: "u1" },
+		],
+	};
+	const ctx = apply(
+		emptyContext(),
+		planned(planImport(first, emptyContext(), options())).steps,
+	);
+	const plan = planned(
+		planImport(
+			{
+				format: "hero-app.pathway",
+				version: 1,
+				indicators: [
+					{ name: "indicateur a", type: "scale", min: 1, max: 5 },
+					{ name: "Indicateur B", type: "number", min: 0, cadence: "weekly" },
+					{
+						name: "Indicateur C",
+						type: "choice",
+						choices: ["Choix 1", "Choix 3"],
+					},
+					{ name: "Indicateur D", type: "yes_no" },
+					{ name: "Indicateur E", type: "number", unit: "u2" },
+				],
+			},
+			ctx,
+			options(),
+		),
+	);
+	assert.deepEqual(plan.steps, []);
+	assert.deepEqual(plan.warnings, [
+		"« Indicateur A » existe déjà avec d’autres réglages (bornes) : ceux de ton compte sont gardés. Vérifie les seuils des critères qui le lisent.",
+		"« Indicateur B » existe déjà avec d’autres réglages (fréquence) : ceux de ton compte sont gardés. Vérifie les seuils des critères qui le lisent.",
+		"« Indicateur C » existe déjà avec d’autres réglages (choix) : ceux de ton compte sont gardés.",
+		"« Indicateur E » existe déjà avec d’autres réglages (unité) : ceux de ton compte sont gardés. Vérifie les seuils des critères qui le lisent.",
 	]);
 });
 

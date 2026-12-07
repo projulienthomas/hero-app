@@ -2,6 +2,8 @@ import { ChevronRightIcon } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 
 import { Text } from "@/components/ui/text";
+import { formatNumber } from "@/lib/journal/values";
+import { numberedWorkingSets } from "@/lib/logged-sets";
 import type { LoggedExercise } from "@/lib/queries/types";
 import { useThemeColors } from "@/lib/theme";
 
@@ -20,9 +22,8 @@ export function SessionExerciseCard(props: {
 }) {
 	const colors = useThemeColors();
 	const exercise = props.exercise;
-	const workingSets = exercise.logged_sets
-		.filter((set) => set.kind === "working")
-		.sort((a, b) => a.set_order - b.set_order);
+	// Sets saved without reps are left out before numbering; both sides of a set carry its number
+	const workingSets = numberedWorkingSets(exercise.logged_sets);
 	const others = OTHER_KINDS.map(([kind, label]) => {
 		const count = exercise.logged_sets.filter(
 			(set) => set.kind === kind,
@@ -45,17 +46,13 @@ export function SessionExerciseCard(props: {
 			<View className="mb-3">
 				<View className="w-full flex-row gap-2">
 					{workingSets.map((set, index) => {
-						// Only show sets with actual data
-						if ((set.duration_seconds ?? set.reps) <= 0 || set.weight < 0)
-							return null;
-
 						return (
 							<View
 								key={index}
 								className="flex-1 rounded-lg border border-foreground/10 bg-foreground/5 px-3 py-2"
 							>
 								<Text className="text-xs font-medium">
-									Série {index + 1}
+									Série {set.number}
 									{set.side === "left"
 										? " · G"
 										: set.side === "right"
@@ -69,7 +66,9 @@ export function SessionExerciseCard(props: {
 								</Text>
 								{/* Nothing to show for a set done without a load */}
 								{set.weight > 0 && (
-									<Text className="text-xs text-muted">{set.weight} kg</Text>
+									<Text className="text-xs text-muted">
+										{formatNumber(set.weight)} kg
+									</Text>
 								)}
 							</View>
 						);

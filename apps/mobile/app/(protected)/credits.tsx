@@ -70,7 +70,7 @@ function CreditedImage(props: { movement: Movement }) {
 				Auteur : {props.movement.image_author}
 			</Text>
 			<ExternalLinkRow
-				label="Page de l'image"
+				label="Page de l’image"
 				url={props.movement.image_source_url}
 			/>
 		</View>
