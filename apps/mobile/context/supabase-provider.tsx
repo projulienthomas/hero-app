@@ -12,6 +12,7 @@ import {
 import { Session } from "@supabase/supabase-js";
 
 import { loadStoredSession, supabase } from "@/config/supabase";
+import { AUTH_CANCELED, oauthFailure } from "@/lib/auth-errors";
 import { queryClient } from "@/lib/queries/client";
 import { clearPersistedQueries } from "@/lib/queries/persist";
 import { clearAllDrafts } from "@/lib/session/draft-storage";
@@ -35,6 +36,11 @@ function redirectParams(url: string): Record<string, string> {
 		params[key] = value;
 	});
 	return params;
+}
+
+// The message of an error thrown by an auth call
+function thrownMessage(error: unknown): string {
+	return error instanceof Error ? error.message : "Unknown error occurred";
 }
 
 // Configure WebBrowser for OAuth
@@ -87,47 +93,61 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
 	const signUp = async (email: string, password: string) => {
 		setIsLoading(true);
-		const { data, error } = await supabase.auth.signUp({
-			email,
-			password,
-			options: { emailRedirectTo: oauthRedirectUrl },
-		});
+		try {
+			const { data, error } = await supabase.auth.signUp({
+				email,
+				password,
+				options: { emailRedirectTo: oauthRedirectUrl },
+			});
 
-		if (error) {
+			if (error) {
+				console.error("Error signing up:", error);
+				setIsLoading(false);
+				return { error: error.message };
+			}
+
+			if (data.session) {
+				setSession(data.session);
+				setAuthenticated(true);
+				return { error: null };
+			}
+
+			setIsLoading(false);
+			return { error: null };
+		} catch (error) {
+			// The request itself failed (network, session storage)
 			console.error("Error signing up:", error);
 			setIsLoading(false);
-			return { error: error.message };
+			return { error: thrownMessage(error) };
 		}
-
-		if (data.session) {
-			setSession(data.session);
-			setAuthenticated(true);
-			return { error: null };
-		}
-
-		setIsLoading(false);
-		return { error: null };
 	};
 
 	const signIn = async (email: string, password: string) => {
 		setIsLoading(true);
-		const { data, error } = await supabase.auth.signInWithPassword({
-			email,
-			password,
-		});
+		try {
+			const { data, error } = await supabase.auth.signInWithPassword({
+				email,
+				password,
+			});
 
-		if (error) {
+			if (error) {
+				console.error("Error signing in:", error);
+				setIsLoading(false);
+				return { error: error.message };
+			}
+
+			if (data.session) {
+				setSession(data.session);
+				setAuthenticated(true);
+			}
+
+			return { error: null };
+		} catch (error) {
+			// The request itself failed (network, session storage)
 			console.error("Error signing in:", error);
 			setIsLoading(false);
-			return { error: error.message };
+			return { error: thrownMessage(error) };
 		}
-
-		if (data.session) {
-			setSession(data.session);
-			setAuthenticated(true);
-		}
-
-		return { error: null };
 	};
 
 	const signInWithGoogle = async () => {
@@ -156,6 +176,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
 				data.url,
 				oauthRedirectUrl,
 			);
+
+			// Closed sheet or consent refused: canceled, said nothing; anything else is a failure
+			const failure = oauthFailure(
+				result.type,
+				result.type === "success" ? redirectParams(result.url) : {},
+			);
+			if (failure) {
+				setIsLoading(false);
+				return { error: failure };
+			}
 
 			if (result.type === "success") {
 				const queryParams = redirectParams(result.url);
@@ -190,7 +220,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
 			}
 
 			setIsLoading(false);
-			return { error: "OAuth sign-in was canceled or failed" };
+			return { error: `OAuth sign-in failed (${result.type})` };
 		} catch (error) {
 			console.error("Error signing in with Google:", error);
 			setIsLoading(false);
@@ -242,7 +272,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
 			if (error.code === "ERR_REQUEST_CANCELED") {
 				// User canceled the sign-in flow
 				setIsLoading(false);
-				return { error: "Sign in canceled" };
+				return { error: AUTH_CANCELED };
 			}
 			console.error("Error signing in with Apple:", error);
 			setIsLoading(false);

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { authErrorText } from "./auth-errors.ts";
+import { AUTH_CANCELED, authErrorText, oauthFailure } from "./auth-errors.ts";
 
 const fallback = "Connexion impossible. Réessaie.";
 
@@ -32,9 +32,34 @@ test("a failed sign-in says why, in French", () => {
 
 test("no error, or a sheet cancelled by the user, says nothing", () => {
 	assert.equal(authErrorText(null, fallback), null);
-	assert.equal(authErrorText("Sign in canceled", fallback), null);
+	assert.equal(authErrorText(AUTH_CANCELED, fallback), null);
+	assert.equal(authErrorText(oauthFailure("cancel"), fallback), null);
+	assert.equal(authErrorText(oauthFailure("dismiss"), fallback), null);
+	// Refused on Google's consent page: Supabase redirects with error=access_denied
 	assert.equal(
-		authErrorText("OAuth sign-in was canceled or failed", fallback),
+		authErrorText(
+			oauthFailure("success", {
+				error: "access_denied",
+				error_description: "The user denied access",
+			}),
+			fallback,
+		),
 		null,
 	);
+});
+
+test("a Google sign-in that failed says so instead of passing for a cancel", () => {
+	assert.equal(authErrorText(oauthFailure("locked"), fallback), fallback);
+	assert.equal(
+		authErrorText(
+			oauthFailure("success", {
+				error: "server_error",
+				error_description: "Unable to exchange external code",
+			}),
+			fallback,
+		),
+		fallback,
+	);
+	// A redirect with a code or tokens is read by the provider
+	assert.equal(oauthFailure("success", { code: "abc" }), null);
 });

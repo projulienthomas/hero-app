@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as AppleAuthentication from "expo-apple-authentication";
 import * as Haptics from "expo-haptics";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { ActivityIndicator, Platform, View } from "react-native";
 import * as z from "zod";
@@ -58,6 +58,8 @@ export default function SignUp() {
 	const [isAppleAvailable, setIsAppleAvailable] = useState(false);
 	// Why the last attempt failed, under the form
 	const [authError, setAuthError] = useState<string | null>(null);
+	// One sign-up request at a time (the button can be tapped again before the form re-renders)
+	const isSigningUp = useRef(false);
 
 	const form = useForm<z.infer<typeof formSchema>>({
 		resolver: zodResolver(formSchema),
@@ -79,6 +81,8 @@ export default function SignUp() {
 	}, []);
 
 	async function onSubmit(data: z.infer<typeof formSchema>) {
+		if (isSigningUp.current) return;
+		isSigningUp.current = true;
 		try {
 			setAuthError(null);
 			const result = await signUp(data.email, data.password);
@@ -93,6 +97,14 @@ export default function SignUp() {
 			}
 		} catch (error: Error | any) {
 			console.error(error.message);
+			setAuthError(
+				authErrorText(
+					error.message ?? String(error),
+					"Création du compte impossible. Réessaie.",
+				),
+			);
+		} finally {
+			isSigningUp.current = false;
 		}
 	}
 
@@ -114,6 +126,12 @@ export default function SignUp() {
 			}
 		} catch (error: Error | any) {
 			console.error("Google sign in error:", error.message);
+			setAuthError(
+				authErrorText(
+					error.message ?? String(error),
+					"Connexion avec Google impossible. Réessaie.",
+				),
+			);
 		} finally {
 			setIsGoogleLoading(false);
 		}
@@ -137,6 +155,12 @@ export default function SignUp() {
 			}
 		} catch (error: Error | any) {
 			console.error("Apple sign in error:", error.message);
+			setAuthError(
+				authErrorText(
+					error.message ?? String(error),
+					"Connexion avec Apple impossible. Réessaie.",
+				),
+			);
 		} finally {
 			setIsAppleLoading(false);
 		}
@@ -243,7 +267,9 @@ export default function SignUp() {
 			</View>
 			<Button
 				onPress={() => form.handleSubmit(onSubmit)()}
-				isDisabled={form.formState.isSubmitting || isGoogleLoading}
+				isDisabled={
+					form.formState.isSubmitting || isGoogleLoading || isAppleLoading
+				}
 			>
 				{form.formState.isSubmitting ? (
 					<ActivityIndicator size="small" />

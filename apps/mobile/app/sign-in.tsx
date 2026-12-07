@@ -72,6 +72,12 @@ export default function SignIn() {
 			}
 		} catch (error: Error | any) {
 			console.error(error.message);
+			setAuthError(
+				authErrorText(
+					error.message ?? String(error),
+					"Connexion impossible. Réessaie.",
+				),
+			);
 		} finally {
 			isSigningIn.current = false;
 		}
@@ -95,6 +101,12 @@ export default function SignIn() {
 			}
 		} catch (error: Error | any) {
 			console.error("Google sign in error:", error.message);
+			setAuthError(
+				authErrorText(
+					error.message ?? String(error),
+					"Connexion avec Google impossible. Réessaie.",
+				),
+			);
 		} finally {
 			setIsGoogleLoading(false);
 		}
@@ -118,6 +130,12 @@ export default function SignIn() {
 			}
 		} catch (error: Error | any) {
 			console.error("Apple sign in error:", error.message);
+			setAuthError(
+				authErrorText(
+					error.message ?? String(error),
+					"Connexion avec Apple impossible. Réessaie.",
+				),
+			);
 		} finally {
 			setIsAppleLoading(false);
 		}
@@ -231,7 +249,9 @@ export default function SignIn() {
 			</View>
 			<Button
 				onPress={() => form.handleSubmit(onSubmit)()}
-				isDisabled={form.formState.isSubmitting || isGoogleLoading}
+				isDisabled={
+					form.formState.isSubmitting || isGoogleLoading || isAppleLoading
+				}
 			>
 				{form.formState.isSubmitting ? (
 					<ActivityIndicator size="small" />
