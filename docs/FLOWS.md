@@ -105,7 +105,7 @@ flowchart TD
 flowchart TD
   settings[Settings] --> export["export<br/>JSON (everything) · CSV (journal)"]
   export --> share[Share sheet: Files, mail, another app]
-  settings --> importJson["import<br/>Importer un parcours"]
+  settings --> importJson["import<br/>Importer des données"]
   pathwaysList["pathways: Importer un parcours"] --> importJson
   settings --> importCsv["import-journal<br/>Importer un journal"]
   importJson --> source{"File picker or pasted text"}

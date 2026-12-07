@@ -2,7 +2,7 @@
 
 Two imports bring a user's own data into the app, from **Réglages**:
 
-- **Importer un parcours**: a JSON file describing indicators, movements, programs and pathways (this page), or a complete export of the app (same keys), which also brings back the journal, the settings of library movements and the sessions with their sets. Also opened from the Parcours screen.
+- **Importer des données**: a JSON file describing indicators, movements, programs and pathways (this page), or a complete export of the app (same keys), which also brings back the journal, the settings of library movements and the sessions with their sets. Also opened from the Parcours screen.
 - **Importer un journal**: a CSV of journal values, one line per day ([below](#journal-csv)).
 
 Each screen takes a file chosen with the system picker (Files, iCloud Drive…) or text pasted into a field; the JSON picker only offers JSON files, the CSV picker CSV and plain text. The picker's copy of the file is deleted once read. Nothing is written before the file has been checked and its plan shown, per kind, with what is already there ("Indicateurs : 5 à créer, 2 déjà présents", "Séances : 120 à créer (480 exercices avec leurs séries), 3 déjà présentes"…).

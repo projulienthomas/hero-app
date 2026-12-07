@@ -93,7 +93,7 @@ export default function Export() {
 					programmes, parcours et séances avec leurs séries, dans un fichier
 					lisible qui explique sa propre structure. Tu peux le donner tel quel à
 					un assistant pour l’analyser, ou le réimporter dans l’app, sur ce
-					compte ou un autre (Réglages, Importer un parcours) : ce qui manque y
+					compte ou un autre (Réglages, Importer des données) : ce qui manque y
 					est ajouté, ce qui y est déjà est gardé. Tes rappels, réglés sur ce
 					téléphone, n’y sont pas.
 				</Text>

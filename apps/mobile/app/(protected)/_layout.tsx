@@ -123,7 +123,7 @@ export default function ProtectedLayout() {
 				/>
 				<Stack.Screen
 					name="import"
-					options={{ headerTitle: "Importer un parcours" }}
+					options={{ headerTitle: "Importer des données" }}
 				/>
 				<Stack.Screen
 					name="import-journal"

@@ -87,7 +87,7 @@ export default function PathwaysScreen() {
 				<Plus size={16} color={colors.foreground} />
 				<Button.Label>Créer un parcours</Button.Label>
 			</Button>
-			{/* The same screen as Réglages → Importer un parcours */}
+			{/* The same screen as Réglages → Importer des données */}
 			<Button variant="ghost" onPress={() => router.push("/import")}>
 				<FileUp size={16} color={colors.foreground} />
 				<Button.Label>Importer un parcours</Button.Label>

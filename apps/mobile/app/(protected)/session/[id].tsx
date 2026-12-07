@@ -34,6 +34,7 @@ import {
 	PlusIcon,
 	TrashIcon,
 } from "lucide-react-native";
+import { trophyTitle } from "@/lib/trophies";
 
 type FormState = {
 	body_weight: string;
@@ -290,7 +291,10 @@ export default function SessionDetail() {
 				Alert.alert(
 					"Nouveau trophée ! 🏆",
 					result.newTrophies
-						.map((trophy) => `${trophy.trophy_type} (${trophy.description})`)
+						.map(
+							(trophy) =>
+								`${trophyTitle(trophy.trophy_type)} (${trophy.description})`,
+						)
 						.join("\n"),
 					[{ text: "OK", onPress: leave }],
 				);
