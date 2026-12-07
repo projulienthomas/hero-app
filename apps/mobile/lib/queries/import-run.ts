@@ -66,7 +66,7 @@ export async function readImportContext(
 			(from, to) =>
 				client
 					.from("movements")
-					.select("id, name, aliases, owner_id")
+					.select("id, name, aliases, owner_id, measure")
 					.order("name", { ascending: true })
 					.order("id", { ascending: true })
 					.range(from, to),
@@ -168,8 +168,9 @@ async function writeSessions(client: Client, sessions: SessionWrite[]) {
 	}
 }
 
-// A day's exercises: the slots in order (save_program_day gives each the default 3 × 8-12), then each
-// slot's settings, supersets and sets (save_slot), then the reason of each alternative
+// A day's exercises: the slots in order (save_program_day gives each the default 3 sets of 8-12, or of
+// 30-45 seconds for a timed movement), then each slot's settings, supersets and sets (save_slot), then
+// the reason of each alternative
 async function writeSlots(client: Client, dayId: string, slots: SlotPlan[]) {
 	unwrap(
 		await client.rpc("save_program_day", {

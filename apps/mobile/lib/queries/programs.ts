@@ -217,7 +217,8 @@ export type SlotDraft = {
 	alternativeIds: string[];
 };
 
-// Saves a day's slots in order: existing slots keep their prescriptions, new ones get 3 × 8-12
+// Saves a day's slots in order: existing slots keep their prescriptions, new ones get 3 sets of 8-12,
+// or of 30-45 seconds for a timed movement
 export function useSaveProgramDay() {
 	const queryClient = useQueryClient();
 

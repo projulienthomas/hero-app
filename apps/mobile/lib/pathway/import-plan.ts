@@ -59,6 +59,8 @@ export type ExistingMovement = {
 	aliases: string[] | null;
 	/** null: the shared library */
 	owner_id: string | null;
+	/** Whether its sets count reps or seconds: the default sets of a slot imported without any */
+	measure?: "reps" | "duration";
 };
 
 /** A program with its days (a row of usePrograms fits) */
@@ -341,8 +343,6 @@ const defaultSets = (range: { min: number; max: number }): SetInput[] =>
 		rest_seconds: null,
 		label: null,
 	}));
-
-const DEFAULT_SETS: SetInput[] = defaultSets(defaultRange("reps"));
 
 /** The cadence a day of the file asks for; undefined when the file says nothing */
 function cadenceOf(
@@ -657,6 +657,10 @@ export function planImport(
 	}
 	const found = (name: string) =>
 		personal.get(key(name)) ?? library.get(key(name)) ?? aliases.get(key(name));
+	// The measure of each movement, those the file creates included
+	const measures = new Map(
+		ctx.movements.map((movement) => [movement.id, movement.measure ?? "reps"]),
+	);
 	for (const movement of doc.movements ?? []) {
 		if (found(movement.name)) {
 			summary.movements.reused += 1;
@@ -674,6 +678,7 @@ export function planImport(
 		};
 		steps.push({ kind: "movement", label: `Mouvement « ${row.name} »`, row });
 		personal.set(key(row.name), row.id);
+		measures.set(row.id, row.measure);
 		summary.movements.created.push(row.name);
 	}
 	if (doc.movement_settings?.length) {
@@ -770,7 +775,8 @@ export function planImport(
 							rest_seconds: set.rest_seconds ?? null,
 							label: blankToNull(set.label),
 						}))
-					: DEFAULT_SETS,
+					: // As save_program_day: 8-12 reps, or 30-45 seconds for a timed movement
+						defaultSets(defaultRange(measures.get(movement))),
 			};
 		});
 		return plans.every((plan) => plan) ? (plans as SlotPlan[]) : null;

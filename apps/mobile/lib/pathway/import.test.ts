@@ -770,6 +770,47 @@ test("a day an import left unconfigured gets the file's settings; a day configur
 	}
 });
 
+test("a slot imported without sets gets the default of its movement: 30-45 seconds when timed", () => {
+	const ctx = emptyContext();
+	ctx.movements[2].measure = "duration";
+	const plan = planned(
+		planImport(
+			parsed(
+				JSON.stringify({
+					format: "hero-app.pathway",
+					version: 1,
+					movements: [{ name: "Exercice 1", measure: "duration" }],
+					programs: [
+						{
+							name: "Programme A",
+							days: [
+								{
+									name: "Jour 1",
+									slots: [
+										{ movement: "Exercice 1" },
+										{ movement: "Autre mouvement" },
+										{ movement: "Mouvement de bibliothèque" },
+									],
+								},
+							],
+						},
+					],
+				}),
+			),
+			ctx,
+			{ today: TODAY, now: NOW, newId: ids() },
+		),
+	);
+	const step = plan.steps.find((s) => s.kind === "slots");
+	if (step?.kind !== "slots") return assert.fail("no slots step");
+	assert.deepEqual(
+		step.slots.map((slot) =>
+			slot.sets.map((set) => `${set.rep_min}-${set.rep_max}`).join(" "),
+		),
+		["30-45 30-45 30-45", "30-45 30-45 30-45", "8-12 8-12 8-12"],
+	);
+});
+
 test("a pathway created by an import cut before its archive and confirmations says so when imported again", () => {
 	const doc = parsed(
 		JSON.stringify({
