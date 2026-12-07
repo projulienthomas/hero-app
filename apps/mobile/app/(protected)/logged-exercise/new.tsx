@@ -187,8 +187,11 @@ export default function NewLoggedExercise() {
 	// Nothing to log until a set has its reps (or seconds)
 	const canSave =
 		movement !== null &&
-		readTypedSets(sets.map((s) => ({ count: s.reps, weight: s.weight })))
-			.performed > 0;
+		readTypedSets(
+			sets.map((s) => ({ count: s.reps, weight: s.weight })),
+			noLoad,
+			movement.measure,
+		).performed > 0;
 
 	// Prefill once per movement, slot and last performance: target loads, reps left to the lifter
 	const prefillKey = movement
