@@ -276,13 +276,13 @@ const sameCadence = (a: DayCadence, b: DayCadence) =>
 
 /**
  * What an indicator of the file asks for that the account's indicator of the same name and type does
- * not have: its range, its choices or its cadence, in words. The account's settings are kept, so the
+ * not have: its range, its unit, its choices or its cadence, in words. The account's settings are kept, so the
  * thresholds of the file's criteria may not fit them.
  */
 export function indicatorDifferences(
 	existing: Pick<
 		Indicator,
-		"kind" | "min_value" | "max_value" | "choices" | "cadence"
+		"kind" | "min_value" | "max_value" | "unit" | "choices" | "cadence"
 	>,
 	wanted: ReturnType<typeof indicatorValues>,
 ): string[] {
@@ -294,6 +294,9 @@ export function indicatorDifferences(
 			existing.max_value !== wanted.max_value)
 	) {
 		differences.push("bornes");
+	}
+	if (existing.kind === "number" && existing.unit !== wanted.unit) {
+		differences.push("unité");
 	}
 	if (
 		existing.kind === "choice" &&
@@ -354,7 +357,14 @@ export function planImport(
 		string,
 		Pick<
 			Indicator,
-			"id" | "name" | "kind" | "cadence" | "min_value" | "max_value" | "choices"
+			| "id"
+			| "name"
+			| "kind"
+			| "cadence"
+			| "min_value"
+			| "max_value"
+			| "unit"
+			| "choices"
 		>
 	>();
 	for (const indicator of ctx.indicators) {
@@ -387,7 +397,9 @@ export function planImport(
 			return;
 		}
 		const values = indicatorValues(indicator);
-		if (values.pinned && !indicator.archived) {
+		// An archived indicator is never on the home screen, as when it is archived in the app
+		if (indicator.archived) values.pinned = false;
+		if (values.pinned) {
 			if (pinned >= MAX_PINNED) {
 				values.pinned = false;
 				warnings.push(

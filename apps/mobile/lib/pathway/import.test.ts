@@ -910,6 +910,32 @@ test("a third pinned indicator is not pinned", () => {
 	]);
 });
 
+test("an archived indicator is imported off the home screen", () => {
+	const plan = planned(
+		planImport(
+			{
+				format: "hero-app.pathway",
+				version: 1,
+				indicators: [
+					{
+						name: "Indicateur A",
+						type: "yes_no",
+						pinned: true,
+						archived: true,
+					},
+				],
+			},
+			emptyContext(),
+			{ today: TODAY, now: NOW, newId: ids() },
+		),
+	);
+	assert.deepEqual(
+		plan.steps.map((step) => step.kind === "indicator" && step.row.pinned),
+		[false],
+	);
+	assert.deepEqual(plan.warnings, []);
+});
+
 test("an indicator already in the account with other settings keeps them, with a warning", () => {
 	const options = () => ({ today: TODAY, now: NOW, newId: ids() });
 	const first: ImportDocument = {
@@ -920,6 +946,7 @@ test("an indicator already in the account with other settings keeps them, with a
 			{ name: "Indicateur B", type: "number", min: 0 },
 			{ name: "Indicateur C", type: "choice", choices: ["Choix 1", "Choix 2"] },
 			{ name: "Indicateur D", type: "yes_no" },
+			{ name: "Indicateur E", type: "number", unit: "u1" },
 		],
 	};
 	const ctx = apply(
@@ -940,6 +967,7 @@ test("an indicator already in the account with other settings keeps them, with a
 						choices: ["Choix 1", "Choix 3"],
 					},
 					{ name: "Indicateur D", type: "yes_no" },
+					{ name: "Indicateur E", type: "number", unit: "u2" },
 				],
 			},
 			ctx,
@@ -951,6 +979,7 @@ test("an indicator already in the account with other settings keeps them, with a
 		"« Indicateur A » existe déjà avec d’autres réglages (bornes) : ceux de ton compte sont gardés. Vérifie les seuils des critères qui le lisent.",
 		"« Indicateur B » existe déjà avec d’autres réglages (fréquence) : ceux de ton compte sont gardés. Vérifie les seuils des critères qui le lisent.",
 		"« Indicateur C » existe déjà avec d’autres réglages (choix) : ceux de ton compte sont gardés.",
+		"« Indicateur E » existe déjà avec d’autres réglages (unité) : ceux de ton compte sont gardés. Vérifie les seuils des critères qui le lisent.",
 	]);
 });
 
