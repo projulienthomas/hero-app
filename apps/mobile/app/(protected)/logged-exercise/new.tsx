@@ -23,7 +23,11 @@ import {
 
 import { errorMessage } from "@/lib/errors";
 import { formatNumber } from "@/lib/journal/values";
-import { readTypedSets } from "@/lib/logged-sets";
+import {
+	lastPerformedSets,
+	parseSetNumber,
+	readTypedSets,
+} from "@/lib/logged-sets";
 import { useUnsavedChangesGuard } from "@/components/form-guard";
 import { FormHeader } from "@/components/form-header";
 import { TimerCompact } from "@/components/timer-compact";
@@ -39,12 +43,7 @@ import {
 import { useMovementSettings, useMovements } from "@/lib/queries/movements";
 import { useProgram } from "@/lib/queries/programs";
 import { useSession } from "@/lib/queries/sessions";
-import {
-	hasNoLoad,
-	prescriptionLabels,
-	setsToArrays,
-	type Slot,
-} from "@/lib/queries/types";
+import { hasNoLoad, prescriptionLabels, type Slot } from "@/lib/queries/types";
 import { targetsFor } from "@/lib/progression/slot-targets";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -145,11 +144,12 @@ export default function NewLoggedExercise() {
 
 	const lastPerformanceQuery = useLastPerformance(movement?.id ?? null);
 	const lastPerformance = lastPerformanceQuery.data ?? null;
+	// Done sets only, as the targets count them: the n-th placeholder is the n-th target's last set
 	const lastSets = lastPerformance
-		? (() => {
-				const { reps, weights } = setsToArrays(lastPerformance.logged_sets);
-				return reps.map((r, i) => ({ reps: r, weight: weights[i] }));
-			})()
+		? lastPerformedSets(lastPerformance.logged_sets).map((set) => ({
+				reps: set.count,
+				weight: set.weight,
+			}))
 		: [];
 	const targets = movement ? targetsFor(slot, movement, lastSets) : [];
 	const rangeLabels = slot ? prescriptionLabels(slot) : [];
@@ -200,6 +200,12 @@ export default function NewLoggedExercise() {
 			setShowPrefillButton(true);
 		}
 	};
+
+	// The first set's load as typed, with a decimal comma when it reads as a number
+	const firstWeight = sets[0]?.weight ?? "";
+	const firstWeightLabel = Number.isNaN(parseSetNumber(firstWeight))
+		? firstWeight
+		: formatNumber(parseSetNumber(firstWeight));
 
 	const handlePrefillWeights = () => {
 		setSets((prev) =>
@@ -354,7 +360,7 @@ export default function NewLoggedExercise() {
 								>
 									<StarIcon size={16} color={themeColors.mutedForeground} />
 									<Button.Label>
-										Toutes les séries à {sets[0]?.weight} kg
+										Toutes les séries à {firstWeightLabel} kg
 									</Button.Label>
 								</Button>
 								<Button
@@ -388,6 +394,8 @@ export default function NewLoggedExercise() {
 								<Text
 									className="flex-1 max-w-[20%] text-sm text-muted text-center"
 									numberOfLines={1}
+									// The longest header: it shrinks to fit its column rather than being cut
+									adjustsFontSizeToFit
 									maxFontSizeMultiplier={1.3}
 								>
 									Objectif
@@ -443,7 +451,7 @@ export default function NewLoggedExercise() {
 												/>
 											</View>
 										)}
-										<View className="flex-1 max-w-[20%] h-12 flex-row items-center justify-center gap-1">
+										<View className="flex-1 max-w-[20%] min-h-12 flex-row items-center justify-center gap-1">
 											<Text className="text-muted font-light">
 												{rangeLabels[index] ?? "–"}
 											</Text>
@@ -451,7 +459,7 @@ export default function NewLoggedExercise() {
 												<ArrowUpIcon size={14} color={themeColors.brand} />
 											)}
 										</View>
-										<View className="flex-1 max-w-[20%] h-12 items-center justify-center">
+										<View className="flex-1 max-w-[20%] min-h-12 items-center justify-center">
 											<CheckboxComponent
 												isChecked={set.done}
 												onPress={() => updateSet(index, { done: !set.done })}
