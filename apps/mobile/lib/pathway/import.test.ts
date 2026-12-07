@@ -571,11 +571,8 @@ test("planning the same file again plans nothing", () => {
 		unchanged: ["Parcours exemple", "Piste exemple"],
 	});
 	assert.equal(second.summary.movements.reused, 3);
-	assert.deepEqual(second.warnings, [
-		"Les exercices de « Routine A · Jour 1 » ne sont pas modifiés : ce jour existe déjà.",
-		"Les exercices de « Routine A · Jour 2 » ne sont pas modifiés : ce jour existe déjà.",
-		"L’historique du fichier n’est pas appliqué à « Parcours exemple » : ce parcours a déjà des passages.",
-	]);
+	// The days and the history are those of the file: nothing to warn about
+	assert.deepEqual(second.warnings, []);
 });
 
 test("an import cut short is completed by the same file", () => {

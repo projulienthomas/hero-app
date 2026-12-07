@@ -644,10 +644,8 @@ test("a full export imported into the account it came from writes nothing", () =
 	assert.equal(again.summary.journal.unchanged, 6);
 	assert.equal(again.summary.sessions.existing, 4);
 	assert.equal(again.summary.movementSettings.existing, 1);
-	// The history of a pathway that has one is left as it is
-	assert.ok(
-		again.warnings.some((w) => w.includes("ce parcours a déjà des passages")),
-	);
+	// Its days and its history are those of the file: nothing to warn about
+	assert.deepEqual(again.warnings, []);
 });
 
 test("a full export imported into an empty account restores everything, then nothing more", () => {
@@ -707,7 +705,9 @@ test("a full export imported into an empty account restores everything, then not
 	assert.equal(copy.sessions[3].row.is_done, false);
 
 	// Imported twice: nothing new
-	assert.deepEqual(plan(data, copy, "twice").steps, []);
+	const twice = plan(data, copy, "twice");
+	assert.deepEqual(twice.steps, []);
+	assert.deepEqual(twice.warnings, []);
 });
 
 test("a run cut short is completed by importing the same file again", () => {
@@ -1071,4 +1071,19 @@ test("many sessions and values are written in batches", () => {
 			"Séances 21 à 25 sur 25",
 		],
 	);
+});
+
+test("a history other than the pathway's is left out with a warning", () => {
+	const account = apply(emptyAccount(), plan(SEED, emptyAccount(), "h").steps);
+	const file = structuredClone(SEED);
+	file.pathways[0].history.push({
+		kind: "advance",
+		stage: "Étape 1",
+		effective_on: "2026-11-28",
+	});
+	const result = plan(file, account, "h2");
+	assert.deepEqual(result.steps, []);
+	assert.deepEqual(result.warnings, [
+		"L’historique du fichier n’est pas appliqué à « Parcours A » : ce parcours a déjà des passages.",
+	]);
 });

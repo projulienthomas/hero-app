@@ -709,7 +709,8 @@ export function planImport(
 					});
 					summary.days.slots += 1;
 				}
-			} else if (day.slots?.length) {
+			} else if (day.slots?.length && slotCount !== day.slots.length) {
+				// The same number of exercises: the day the file describes, said nothing about
 				warnings.push(
 					`Les exercices de « ${label} » ne sont pas modifiés : ce jour existe déjà.`,
 				);
@@ -940,6 +941,21 @@ export function planImport(
 		}
 		if (history.length === 0) return;
 		if (existing && existing.transitions.length > 0) {
+			// The history the file describes (an export read back): nothing to say
+			// or, in an account it was imported into, that history without its deleted stages
+			const kept = history.filter(
+				(t) =>
+					!t.stage ||
+					(!t.stage_deleted &&
+						(!isExport ||
+							stages.some((row) => key(row.name) === key(t.stage as string)))),
+			);
+			if (
+				sameHistory(existing.transitions, history) ||
+				sameHistory(existing.transitions, kept)
+			) {
+				return;
+			}
 			warnings.push(
 				`L’historique du fichier n’est pas appliqué à « ${name} » : ce parcours a déjà des passages.`,
 			);
@@ -1078,6 +1094,25 @@ export function planImport(
 
 	if (errors.length > 0) return { ok: false, errors };
 	return { ok: true, steps, summary, followUp, warnings };
+}
+
+// Whether the account's transitions are the file's history, by kind and day, in order
+function sameHistory(
+	transitions: unknown[],
+	history: { kind: string; effective_on: string }[],
+) {
+	const saved = (
+		transitions as { kind: string; effective_on: string; created_at?: string }[]
+	)
+		.slice()
+		.sort(
+			(a, b) =>
+				a.effective_on.localeCompare(b.effective_on) ||
+				(a.created_at ?? "").localeCompare(b.created_at ?? ""),
+		)
+		.map((t) => `${t.kind}|${t.effective_on}`);
+	const file = history.map((t) => `${t.kind}|${t.effective_on}`);
+	return saved.join() === file.join();
 }
 
 type Resolvers = {

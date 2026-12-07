@@ -543,11 +543,12 @@ const sessionSchema = z
 		date_time: instant.nullish(),
 		started_at: instant.nullish(),
 		ended_at: instant.nullish(),
-		label: optionalText(200),
+		// No length limit in the database: the file holds what the account had
+		label: z.string().nullish(),
 		program: text(200).nullish(),
 		program_day: text(200).nullish(),
 		body_weight_kg: z.number().min(0).nullish(),
-		comment: optionalText(2000),
+		comment: z.string().nullish(),
 		done: z.boolean().nullish(),
 		exercises: z.array(loggedExerciseSchema).nullish(),
 	})
