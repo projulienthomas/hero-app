@@ -1,6 +1,6 @@
 import { set as setDate } from "date-fns";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ActivityIndicator, Alert, RefreshControl, View } from "react-native";
 
 import { Button } from "heroui-native";
@@ -34,6 +34,7 @@ import {
 	PlusIcon,
 	TrashIcon,
 } from "lucide-react-native";
+import { createTapGuard } from "@/lib/tap-guard";
 import { trophyTitle } from "@/lib/trophies";
 
 type FormState = {
@@ -110,6 +111,9 @@ export default function SessionDetail() {
 	const [formState, setFormState] = useState<FormState>(EMPTY_FORM);
 	const [originalFormState, setOriginalFormState] =
 		useState<FormState>(EMPTY_FORM);
+	// Held from the tap on « Terminer » until the finish is cancelled, refused or done: a double tap
+	// stacks no second alert and finishes nothing twice (tap-guard.ts)
+	const completeGuard = useRef(createTapGuard()).current;
 
 	// First slot of the day not logged yet in this session (nor skipped), in program order
 	const getNextExercise = (): NextExercise | null => {
@@ -235,13 +239,19 @@ export default function SessionDetail() {
 
 	// Sends what a guided session left on the phone, then marks the session done with its end time
 	// (use-finish-session.ts). Nothing is marked done while sets are left unsent, unless the user
-	// chooses to finish without them.
+	// chooses to finish without them. Runs with completeGuard taken, and releases it unless it asks
+	// what to do with the unsent sets (each answer of that alert releases it or runs this again).
 	const completeSession = async (withoutUnsent = false) => {
-		if (!session) return;
+		let asking = false;
+		if (!session) {
+			completeGuard.release();
+			return;
+		}
 		const weightProblem = bodyWeightProblem(formState.body_weight);
 		if (weightProblem) {
 			setBodyWeightError(weightProblem);
 			Alert.alert("Poids de corps", weightProblem);
+			completeGuard.release();
 			return;
 		}
 		const weight = parseSetNumber(formState.body_weight);
@@ -259,11 +269,16 @@ export default function SessionDetail() {
 			});
 			if (!result.ok) {
 				const count = `${result.unsent} exercice${result.unsent > 1 ? "s" : ""}`;
+				asking = true;
 				Alert.alert(
 					"Séries pas encore envoyées",
 					`${count} de la séance guidée ${result.unsent > 1 ? "sont" : "est"} encore sur le téléphone. ${result.reason} La séance n’est pas terminée.`,
 					[
-						{ text: "Annuler", style: "cancel" },
+						{
+							text: "Annuler",
+							style: "cancel",
+							onPress: () => completeGuard.release(),
+						},
 						{
 							text: "Terminer sans ces séries",
 							style: "destructive",
@@ -272,7 +287,11 @@ export default function SessionDetail() {
 									"Terminer sans ces séries ?",
 									"Les séries qui n’ont pas été envoyées seront perdues.",
 									[
-										{ text: "Annuler", style: "cancel" },
+										{
+											text: "Annuler",
+											style: "cancel",
+											onPress: () => completeGuard.release(),
+										},
 										{
 											text: "Terminer et les perdre",
 											style: "destructive",
@@ -308,20 +327,30 @@ export default function SessionDetail() {
 			);
 		} finally {
 			setIsCompleting(false);
+			if (!asking) completeGuard.release();
 		}
 	};
 
 	const handleCompleteSession = () => {
-		if (!session) return;
+		if (!session || !completeGuard.take()) return;
 
-		Alert.alert("Terminer la séance", "Marquer cette séance comme terminée ?", [
-			{ text: "Annuler", style: "cancel" },
-			{
-				text: "Terminer",
-				style: "default",
-				onPress: () => completeSession(),
-			},
-		]);
+		Alert.alert(
+			"Terminer la séance",
+			"Marquer cette séance comme terminée ?",
+			[
+				{
+					text: "Annuler",
+					style: "cancel",
+					onPress: () => completeGuard.release(),
+				},
+				{
+					text: "Terminer",
+					style: "default",
+					onPress: () => completeSession(),
+				},
+			],
+			{ onDismiss: () => completeGuard.release() },
+		);
 	};
 
 	const handleDeleteSession = async () => {
