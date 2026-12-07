@@ -14,9 +14,11 @@ import {
 import {
 	planImport,
 	type ExistingPathway,
+	type ExistingSlot,
 	type ImportContext,
 	type ImportStep,
 	type PlanResult,
+	type SlotPlan,
 } from "./import-plan.ts";
 import type { Criterion } from "./model.ts";
 import { exportPathways, type PathwayForExport } from "./transfer.ts";
@@ -125,6 +127,7 @@ function apply(ctx: ImportContext, steps: ImportStep[]): ImportContext {
 				break;
 			case "pathway": {
 				const saved = savedPathway(step.id, step.document, next.pathways);
+				if (step.archived) saved.archived_at = NOW;
 				const confirmed = new Map(
 					step.confirmations.map((c) => [c.criterionId, c.confirmedOn]),
 				);
@@ -186,7 +189,7 @@ function savedPathway(
 		name: document.name,
 		note: document.note,
 		position: before?.position ?? pathways.length,
-		archived_at: null,
+		archived_at: before?.archived_at ?? null,
 		baseline_from: document.baseline_from,
 		baseline_to: document.baseline_to,
 		stages: document.stages.map((stage, i) => ({
@@ -637,6 +640,185 @@ test("an import cut short is completed by the same file", () => {
 	assert.deepEqual(
 		planned(planImport(doc, done, { today: TODAY, now: NOW, newId: ids() }))
 			.steps,
+		[],
+	);
+});
+
+// A slot as the account holds it: as save_program_day leaves it, or configured as a plan says
+function storedSlot(
+	dayId: string,
+	plan: SlotPlan,
+	i: number,
+	configured: boolean,
+): ExistingSlot {
+	const sets = configured
+		? plan.sets
+		: [1, 2, 3].map((n) => ({
+				rep_min: 8,
+				rep_max: 12,
+				load_rule: n === 1 ? ("none" as const) : ("same" as const),
+				load_value: null,
+				rest_seconds: null,
+				label: null,
+			}));
+	return {
+		id: `slot-${i + 1}`,
+		program_day_id: dayId,
+		position: i + 1,
+		movement_id: plan.movement_id,
+		superset_group: configured ? plan.superset_group : null,
+		...(configured
+			? plan.settings
+			: {
+					progression_rule: "all_sets",
+					rest_seconds: null,
+					rest_per_side: false,
+					is_key_lift: false,
+					finisher_kind: null,
+					finisher_count: null,
+					finisher_load_step: null,
+					finisher_rest_seconds: null,
+					finisher_movement_id: null,
+				}),
+		tempo: configured ? plan.settings.tempo || null : null,
+		note: configured ? plan.settings.note || null : null,
+		set_prescriptions: sets.map((set, n) => ({ ...set, position: n + 1 })),
+		slot_alternatives: plan.alternatives.map((a, n) => ({
+			movement_id: a.movement_id,
+			position: n + 1,
+			reason: configured ? a.reason : null,
+		})),
+	};
+}
+
+test("a day an import left unconfigured gets the file's settings; a day configured otherwise is kept, with a warning", () => {
+	const doc = parsed(
+		JSON.stringify({
+			format: "hero-app.pathway",
+			version: 1,
+			programs: [
+				{
+					name: "Programme A",
+					days: [
+						{
+							name: "Jour 1",
+							slots: [
+								{
+									movement: "Mouvement de bibliothèque",
+									key_lift: true,
+									superset_group: 1,
+									sets: [
+										{ rep_min: 5, rep_max: 5 },
+										{ rep_min: 6, rep_max: 8 },
+									],
+								},
+								{
+									movement: "Autre mouvement",
+									superset_group: 1,
+									alternatives: [{ movement: "Alias 1", reason: "equipment" }],
+								},
+							],
+						},
+					],
+				},
+			],
+		}),
+	);
+	const first = planned(
+		planImport(doc, emptyContext(), { today: TODAY, now: NOW, newId: ids() }),
+	);
+	const slotsStep = first.steps.find((step) => step.kind === "slots");
+	if (slotsStep?.kind !== "slots") return assert.fail("no slots step");
+	const after = apply(emptyContext(), first.steps);
+	const withSlots = (configured: boolean, edit?: Partial<ExistingSlot>) => ({
+		...after,
+		slots: slotsStep.slots.map((plan, i) => ({
+			...storedSlot(slotsStep.dayId, plan, i, configured),
+			...(i === 0 ? edit : {}),
+		})),
+	});
+	const again = (ctx: ImportContext) =>
+		planned(planImport(doc, ctx, { today: TODAY, now: NOW, newId: ids() }));
+
+	// Cut between save_program_day and save_slot: the slots get their settings, nothing is recreated
+	const resumed = again(withSlots(false));
+	assert.deepEqual(
+		resumed.steps.map((step) => step.kind),
+		["slot_settings"],
+	);
+	const step = resumed.steps[0];
+	if (step.kind !== "slot_settings") return assert.fail("no slot settings");
+	assert.deepEqual(step.slotIds, ["slot-1", "slot-2"]);
+	assert.deepEqual(step.slots, slotsStep.slots);
+	assert.deepEqual(resumed.warnings, []);
+
+	// Configured as the file says: nothing to do, nothing to say
+	const done = again(withSlots(true));
+	assert.deepEqual(done.steps, []);
+	assert.deepEqual(done.warnings, []);
+
+	// Configured otherwise since (the user's own change): kept, and said
+	for (const ctx of [
+		withSlots(true, { rest_seconds: 90 }),
+		withSlots(false, { rest_seconds: 90 }),
+	]) {
+		const kept = again(ctx);
+		assert.deepEqual(kept.steps, []);
+		assert.deepEqual(kept.warnings, [
+			"Les exercices de « Programme A · Jour 1 » ne sont pas modifiés : ce jour existe déjà.",
+		]);
+	}
+});
+
+test("a pathway created by an import cut before its archive and confirmations says so when imported again", () => {
+	const doc = parsed(
+		JSON.stringify({
+			format: "hero-app.pathway",
+			version: 1,
+			pathways: [
+				{
+					name: "Parcours A",
+					archived: true,
+					stages: [
+						{
+							name: "Étape 1",
+							criteria: [
+								{
+									kind: "manual",
+									label: "Phrase à confirmer.",
+									confirmed_on: "2026-12-01",
+								},
+							],
+						},
+					],
+				},
+			],
+		}),
+	);
+	const first = planned(
+		planImport(doc, emptyContext(), { today: TODAY, now: NOW, newId: ids() }),
+	);
+	const step = first.steps[0];
+	if (step.kind !== "pathway") return assert.fail("no pathway step");
+	assert.equal(step.archived, true);
+	assert.equal(step.confirmations.length, 1);
+	// save_pathway ran, the writes after it did not
+	const cut = apply(emptyContext(), [
+		{ ...step, archived: false, confirmations: [] },
+	]);
+	const again = planned(
+		planImport(doc, cut, { today: TODAY, now: NOW, newId: ids() }),
+	);
+	assert.deepEqual(again.steps, []);
+	assert.deepEqual(again.warnings, [
+		"« Parcours A » est archivé dans le fichier, pas dans ton compte : il est gardé tel quel.",
+		"Un critère confirmé dans le fichier ne l’est pas dans « Parcours A » : il est gardé tel quel.",
+	]);
+	// The whole import: nothing to say
+	const whole = apply(emptyContext(), first.steps);
+	assert.deepEqual(
+		planned(planImport(doc, whole, { today: TODAY, now: NOW, newId: ids() }))
+			.warnings,
 		[],
 	);
 });

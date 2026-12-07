@@ -24,6 +24,7 @@ import {
 	type SessionWrite,
 } from "../import/records-plan.ts";
 import type { ConflictPolicy } from "../journal/csv-import.ts";
+import { defaultRange } from "../program/default-prescription.ts";
 import { MAX_PINNED, type Indicator } from "../journal/indicators.ts";
 import type { Entry } from "../journal/values.ts";
 import {
@@ -80,6 +81,8 @@ export type ExistingProgram = {
 export type ExistingPathway = SavedPathway & {
 	id: string;
 	transitions: unknown[];
+	/** Read to say when the file archives a pathway the account has not archived */
+	archived_at?: string | null;
 };
 
 export type ImportContext = {
@@ -95,6 +98,29 @@ export type ImportContext = {
 	movementSettings?: ExistingMovementSetting[];
 	/** The user's sessions with their exercises (needed for a file with `sessions`) */
 	sessions?: ExistingSession[];
+	/**
+	 * The slots of the user's days as configured, to tell a day an import left unconfigured (cut between
+	 * save_program_day and save_slot) from a day the file describes. Without them, a day with as many
+	 * exercises as the file is left as it is.
+	 */
+	slots?: ExistingSlot[];
+};
+
+/** A slot of the account as the plan compares it with the file */
+export type ExistingSlot = Omit<SlotSettings, "tempo" | "note"> & {
+	id: string;
+	program_day_id: string;
+	position: number;
+	movement_id: string;
+	superset_group: number | null;
+	tempo: string | null;
+	note: string | null;
+	set_prescriptions: (SetInput & { position: number })[];
+	slot_alternatives: {
+		movement_id: string;
+		position: number;
+		reason: SlotPlan["alternatives"][number]["reason"];
+	}[];
 };
 
 // The steps ----------------------------------------------------------------------------------------
@@ -199,6 +225,13 @@ export type ImportStep =
 	| { kind: "day"; label: string; row: DayInsert }
 	| ({ kind: "cadence"; label: string; dayId: string } & DayCadence)
 	| { kind: "slots"; label: string; dayId: string; slots: SlotPlan[] }
+	/** The settings of slots that exist with their movements but were never configured (save_slot) */
+	| {
+			kind: "slot_settings";
+			label: string;
+			slotIds: string[];
+			slots: SlotPlan[];
+	  }
 	| {
 			kind: "pathway";
 			label: string;
@@ -298,14 +331,18 @@ const FREE: DayCadence = {
 	min_gap_hours: null,
 };
 
-const DEFAULT_SETS: SetInput[] = [1, 2, 3].map((n) => ({
-	rep_min: 8,
-	rep_max: 12,
-	load_rule: n === 1 ? "none" : "same",
-	load_value: null,
-	rest_seconds: null,
-	label: null,
-}));
+/** The 3 sets save_program_day gives a new slot, in a range */
+const defaultSets = (range: { min: number; max: number }): SetInput[] =>
+	[1, 2, 3].map((n) => ({
+		rep_min: range.min,
+		rep_max: range.max,
+		load_rule: n === 1 ? "none" : "same",
+		load_value: null,
+		rest_seconds: null,
+		label: null,
+	}));
+
+const DEFAULT_SETS: SetInput[] = defaultSets(defaultRange("reps"));
 
 /** The cadence a day of the file asks for; undefined when the file says nothing */
 function cadenceOf(
@@ -324,6 +361,125 @@ const sameCadence = (a: DayCadence, b: DayCadence) =>
 	a.cadence === b.cadence &&
 	a.cadence_count === b.cadence_count &&
 	a.min_gap_hours === b.min_gap_hours;
+
+/** What save_slot leaves on a slot it never configured, the sets aside */
+const UNCONFIGURED: SlotSettings = {
+	progression_rule: "all_sets",
+	rest_seconds: null,
+	rest_per_side: false,
+	tempo: "",
+	note: "",
+	is_key_lift: false,
+	finisher_kind: null,
+	finisher_count: null,
+	finisher_load_step: null,
+	finisher_rest_seconds: null,
+	finisher_movement_id: null,
+};
+
+const sameSettings = (slot: ExistingSlot, settings: SlotSettings) =>
+	slot.progression_rule === settings.progression_rule &&
+	slot.rest_seconds === settings.rest_seconds &&
+	slot.rest_per_side === settings.rest_per_side &&
+	(slot.tempo ?? "") === settings.tempo &&
+	(slot.note ?? "") === settings.note &&
+	slot.is_key_lift === settings.is_key_lift &&
+	slot.finisher_kind === settings.finisher_kind &&
+	slot.finisher_count === settings.finisher_count &&
+	slot.finisher_load_step === settings.finisher_load_step &&
+	slot.finisher_rest_seconds === settings.finisher_rest_seconds &&
+	slot.finisher_movement_id === settings.finisher_movement_id;
+
+const orderedSets = (slot: ExistingSlot) =>
+	[...slot.set_prescriptions].sort((a, b) => a.position - b.position);
+
+const sameSets = (slot: ExistingSlot, sets: SetInput[]) => {
+	const stored = orderedSets(slot);
+	return (
+		stored.length === sets.length &&
+		stored.every(
+			(set, i) =>
+				set.rep_min === sets[i].rep_min &&
+				set.rep_max === sets[i].rep_max &&
+				set.load_rule === sets[i].load_rule &&
+				set.load_value === sets[i].load_value &&
+				set.rest_seconds === sets[i].rest_seconds &&
+				(set.label ?? null) === sets[i].label,
+		)
+	);
+};
+
+const orderedAlternatives = (slot: ExistingSlot) =>
+	[...slot.slot_alternatives].sort((a, b) => a.position - b.position);
+
+/** Two slots of a day are paired the same way: in one superset in both, or in neither */
+function sameSupersets(stored: ExistingSlot[], plans: SlotPlan[]) {
+	return plans.every((plan, i) =>
+		plans.every((other, j) => {
+			const inFile =
+				plan.superset_group !== null &&
+				plan.superset_group === other.superset_group;
+			const inAccount =
+				stored[i].superset_group !== null &&
+				stored[i].superset_group === stored[j].superset_group;
+			return inFile === inAccount;
+		}),
+	);
+}
+
+/**
+ * A day of the account with as many exercises as the file: "same" when it is configured as the file
+ * says, "unconfigured" when its slots hold the file's movements but every one is still as
+ * save_program_day left it (3 default sets, no setting, no superset, no reason) while the file asks for
+ * more (an import cut between save_program_day and save_slot), "different" otherwise (the user's own
+ * day, or a day edited since: kept).
+ */
+export function compareDaySlots(
+	stored: ExistingSlot[],
+	plans: SlotPlan[],
+): "same" | "unconfigured" | "different" {
+	const slots = [...stored].sort((a, b) => a.position - b.position);
+	if (
+		slots.length !== plans.length ||
+		slots.some(
+			(slot, i) =>
+				slot.movement_id !== plans[i].movement_id ||
+				orderedAlternatives(slot)
+					.map((a) => a.movement_id)
+					.join() !==
+					plans[i].alternatives
+						.map((a) => a.movement_id)
+						.filter((id) => id !== plans[i].movement_id)
+						.join(),
+		)
+	) {
+		return "different";
+	}
+	const configured = slots.every(
+		(slot, i) =>
+			sameSettings(slot, plans[i].settings) &&
+			sameSets(slot, plans[i].sets) &&
+			orderedAlternatives(slot).every(
+				(alternative) =>
+					alternative.reason ===
+					(plans[i].alternatives.find(
+						(a) => a.movement_id === alternative.movement_id,
+					)?.reason ?? null),
+			),
+	);
+	if (configured && sameSupersets(slots, plans)) return "same";
+	const untouched = slots.every((slot) => {
+		return (
+			sameSettings(slot, UNCONFIGURED) &&
+			slot.superset_group === null &&
+			slot.slot_alternatives.every((a) => a.reason === null) &&
+			[defaultRange("reps"), defaultRange("duration")].some((range) =>
+				sameSets(slot, defaultSets(range)),
+			)
+		);
+	});
+	return untouched ? "unconfigured" : "different";
+}
 
 /**
  * What an indicator of the file asks for that the account's indicator of the same name and type does
@@ -698,6 +854,10 @@ export function planImport(
 			}
 			// A day left without exercises (an import cut short) gets those of the file
 			const slotCount = existingDay.slots[0]?.count ?? 0;
+			const kept = () =>
+				warnings.push(
+					`Les exercices de « ${label} » ne sont pas modifiés : ce jour existe déjà.`,
+				);
 			if (slotCount === 0 && day.slots?.length) {
 				const slots = slotPlans(day.slots, path);
 				if (slots) {
@@ -710,10 +870,26 @@ export function planImport(
 					summary.days.slots += 1;
 				}
 			} else if (day.slots?.length && slotCount !== day.slots.length) {
-				// The same number of exercises: the day the file describes, said nothing about
-				warnings.push(
-					`Les exercices de « ${label} » ne sont pas modifiés : ce jour existe déjà.`,
-				);
+				kept();
+			} else if (day.slots?.length && ctx.slots) {
+				// As many exercises as the file: the day the file describes says nothing; its slots left
+				// unconfigured by an import cut short get their settings; a day configured otherwise is kept
+				const slots = slotPlans(day.slots, path);
+				const stored = ctx.slots
+					.filter((slot) => slot.program_day_id === existingDay.id)
+					.sort((a, b) => a.position - b.position);
+				const state = slots ? compareDaySlots(stored, slots) : "same";
+				if (slots && state === "unconfigured") {
+					steps.push({
+						kind: "slot_settings",
+						label: `Réglages des exercices de « ${label} »`,
+						slotIds: stored.map((slot) => slot.id),
+						slots,
+					});
+					summary.days.slots += 1;
+				} else if (state === "different") {
+					kept();
+				}
 			}
 		});
 	});
@@ -743,6 +919,7 @@ export function planImport(
 		const pathwayId = existing?.id ?? options.newId();
 		const hasBaseline = Boolean(pathway.baseline);
 		const confirmations: { criterionId: string; confirmedOn: DayKey }[] = [];
+		let unconfirmed = 0;
 		const saved = existing ? documentOf(existing) : null;
 
 		// A criterion of the file as the document holds it, reusing the id of an identical saved one
@@ -794,13 +971,23 @@ export function planImport(
 			const id = match?.draft.id ?? options.newId();
 			if (match) used.add(id);
 			if (
-				!existing &&
 				item.kind === "manual" &&
 				role === "advance" &&
 				"confirmed_on" in item &&
 				item.confirmed_on
 			) {
-				confirmations.push({ criterionId: id, confirmedOn: item.confirmed_on });
+				// A criterion this import creates gets its confirmation. One the account already has keeps
+				// its own: the user may have taken it back, or an import cut short never wrote it.
+				if (!match) {
+					confirmations.push({
+						criterionId: id,
+						confirmedOn: item.confirmed_on,
+					});
+				} else if (
+					!existing?.criteria.find((row) => row.id === id)?.confirmed_on
+				) {
+					unconfirmed += 1;
+				}
 			}
 			return { ...withGroup, id };
 		};
@@ -930,6 +1117,20 @@ export function planImport(
 			});
 			(existing ? summary.pathways.updated : summary.pathways.created).push(
 				name,
+			);
+		}
+		// Written after save_pathway for a pathway the import creates; for one the account has, the
+		// account's state is kept, and said (an import cut short, or the user's own change since)
+		if (existing && pathway.archived && !existing.archived_at) {
+			warnings.push(
+				`« ${name} » est archivé dans le fichier, pas dans ton compte : il est gardé tel quel.`,
+			);
+		}
+		if (unconfirmed > 0) {
+			warnings.push(
+				unconfirmed > 1
+					? `${unconfirmed} critères confirmés dans le fichier ne le sont pas dans « ${name} » : ils sont gardés tels quels.`
+					: `Un critère confirmé dans le fichier ne l’est pas dans « ${name} » : il est gardé tel quel.`,
 			);
 		}
 

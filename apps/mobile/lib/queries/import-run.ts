@@ -14,6 +14,7 @@ import type { Entry } from "../journal/values.ts";
 import {
 	ENTRY_BATCH,
 	type ExistingMovement,
+	type ExistingSlot,
 	type ImportContext,
 	type ImportStep,
 	type SlotPlan,
@@ -48,6 +49,7 @@ export async function readImportContext(
 		entries,
 		movementSettings,
 		sessions,
+		slots,
 	] = await Promise.all([
 		fetchAllPages<IndicatorRow>(
 			(from, to) =>
@@ -115,6 +117,20 @@ export async function readImportContext(
 					.range(from, to),
 			pages,
 		),
+		// The slots as configured: a day an import left unconfigured is finished (import-plan.ts)
+		fetchAllPages<ExistingSlot>(
+			(from, to) =>
+				client
+					.from("slots")
+					.select(
+						"id, program_day_id, position, movement_id, superset_group, progression_rule, rest_seconds, rest_per_side, tempo, note, is_key_lift, finisher_kind, finisher_count, finisher_load_step, finisher_rest_seconds, finisher_movement_id, set_prescriptions(position, rep_min, rep_max, load_rule, load_value, rest_seconds, label), slot_alternatives(movement_id, position, reason)",
+					)
+					.order("program_day_id", { ascending: true })
+					.order("position", { ascending: true })
+					.order("id", { ascending: true })
+					.range(from, to),
+			pages,
+		),
 	]);
 	return {
 		userId,
@@ -125,6 +141,7 @@ export async function readImportContext(
 		entries,
 		movementSettings,
 		sessions,
+		slots,
 	};
 }
 
@@ -170,7 +187,20 @@ async function writeSlots(client: Client, dayId: string, slots: SlotPlan[]) {
 			.eq("program_day_id", dayId)
 			.order("position", { ascending: true }),
 	);
-	const ids = saved.map((slot) => slot.id);
+	await configureSlots(
+		client,
+		saved.map((slot) => slot.id),
+		slots,
+	);
+}
+
+// The settings, supersets and sets of a day's slots (save_slot), then the reason of each alternative.
+// Also run alone on slots an import cut short left as save_program_day made them.
+async function configureSlots(
+	client: Client,
+	ids: string[],
+	slots: SlotPlan[],
+) {
 	for (const [i, slot] of slots.entries()) {
 		// The first slot of a superset is the partner of the others
 		const partner =
@@ -230,6 +260,9 @@ async function runStep(client: Client, step: ImportStep) {
 			return;
 		case "slots":
 			await writeSlots(client, step.dayId, step.slots);
+			return;
+		case "slot_settings":
+			await configureSlots(client, step.slotIds, step.slots);
 			return;
 		case "pathway":
 			unwrap(
