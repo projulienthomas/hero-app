@@ -39,3 +39,6 @@ export function trophyTitle(tier: string): string {
 	const name = trophyName(tier);
 	return name.charAt(0).toUpperCase() + name.slice(1);
 }
+
+/** The title of the alert of a trophy won: a narrow no-break space keeps « ! » on the line */
+export const NEW_TROPHY_TITLE = "Nouveau trophée ! 🏆";

@@ -57,7 +57,7 @@ import { performanceHistory } from "@/lib/progression/history";
 import { stagnationSentence } from "@/lib/progression/reason-text";
 import { targetsFor } from "@/lib/progression/slot-targets";
 import { useThemeColors } from "@/lib/theme";
-import { trophyTitle } from "@/lib/trophies";
+import { NEW_TROPHY_TITLE, trophyTitle } from "@/lib/trophies";
 import { cn } from "@/lib/utils";
 
 // Fixed height: the picker can list more movements than fit on screen
@@ -281,7 +281,7 @@ export default function NewLoggedExercise() {
 									`${trophyTitle(trophy.trophy_type)} (${trophy.description})`,
 							)
 							.join("\n");
-						Alert.alert("Nouveau trophée ! 🏆", names, [
+						Alert.alert(NEW_TROPHY_TITLE, names, [
 							{ text: "OK", onPress: goToSession },
 						]);
 					} else {

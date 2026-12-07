@@ -35,7 +35,7 @@ import {
 	TrashIcon,
 } from "lucide-react-native";
 import { createTapGuard } from "@/lib/tap-guard";
-import { trophyTitle } from "@/lib/trophies";
+import { NEW_TROPHY_TITLE, trophyTitle } from "@/lib/trophies";
 
 type FormState = {
 	body_weight: string;
@@ -312,7 +312,7 @@ export default function SessionDetail() {
 			setOriginalFormState(formState);
 			if (result.newTrophies.length > 0) {
 				Alert.alert(
-					"Nouveau trophée ! 🏆",
+					NEW_TROPHY_TITLE,
 					result.newTrophies
 						.map(
 							(trophy) =>

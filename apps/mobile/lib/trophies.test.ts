@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { levelName, trophyName, trophyTitle } from "./trophies.ts";
+import {
+	levelName,
+	NEW_TROPHY_TITLE,
+	trophyName,
+	trophyTitle,
+} from "./trophies.ts";
 
 test("each tier has a French name", () => {
 	assert.equal(levelName("silver"), "argent");
@@ -27,4 +32,9 @@ test("« de » is elided before a vowel", () => {
 test("the title starts with a capital", () => {
 	assert.equal(trophyTitle("gold"), "Trophée d’or");
 	assert.equal(trophyTitle("diamond"), "Trophée de diamant");
+});
+
+test("the new trophy title keeps « ! » on its line", () => {
+	assert.equal(NEW_TROPHY_TITLE, "Nouveau trophée ! 🏆");
+	assert.ok(!NEW_TROPHY_TITLE.includes(" !"));
 });
