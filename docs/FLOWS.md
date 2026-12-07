@@ -202,7 +202,7 @@ flowchart LR
   stag --> back["Back to the original movement later:<br/>target restarts about 5 % lower"]
 ```
 
-**Stagnation**: three sessions at one load that all missed the bottom of the range, or never beat the one before. The next target is a **deload**, about 10 % lighter (the same target, explained, where a lighter load makes no sense), and on a key lift the guided session also suggests the slot's alternative for a stagnation; the lifter accepts or ignores it. Coming back to the original movement after an alternative (about 5 % lower) is not built yet. The rules are in [ADR-0001](adr/0001-programs-as-data.md), "Note (2026-12-07)".
+**Stagnation**: three sessions at one load where none beat the one before (no more load, no more reps on any set); missing the bottom of the range alone is not stagnation. The next target is a **deload**, about 10 % lighter (the same target, explained, where a lighter load makes no sense), and on a key lift the guided session also suggests the slot's alternative for a stagnation; the lifter accepts or ignores it. Coming back to the original movement after an alternative (about 5 % lower) is not built yet. The rules are in [ADR-0001](adr/0001-programs-as-data.md), "Note (2026-12-07)".
 
 ### Track the body (v2)
 

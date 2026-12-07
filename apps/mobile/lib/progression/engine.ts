@@ -147,7 +147,7 @@ export function computeTargets(input: {
 		!first ||
 		input.progressionRule === "manual" ||
 		targets[0]?.reason !== "repeat" ||
-		!stagnates([lastSets, ...(input.earlierSets ?? [])], first.repMin)
+		!stagnates([lastSets, ...(input.earlierSets ?? [])])
 	)
 		return targets;
 	return applyStagnation(targets, lastSets, input);
@@ -160,14 +160,13 @@ export const DELOAD_FACTOR = 0.9;
 
 /**
  * Stagnation of a slot, from its movement's performances newest first: the last three were done at the
- * same load on the first working set, and either all three missed the bottom of the first set's rep
- * range, or none beat the one before it (more load or more reps on a set, see `improves`). A deload
- * lowers the load, so the sessions after it are at another load and never count as stagnation at once.
+ * same load on the first working set, and none beat the one before it (more load or more reps on a set,
+ * see `improves`). Missing the bottom of the rep range is not stagnation on its own: a lifter adding a
+ * rep each session below it (5, 6, 7 toward 8-12), or whose range was just raised, is progressing. A
+ * deload lowers the load, so the sessions after it are at another load and never count as stagnation
+ * at once.
  */
-export function stagnates(
-	performances: PerformedSet[][],
-	repMin: number | null,
-): boolean {
+export function stagnates(performances: PerformedSet[][]): boolean {
 	const recent = performances
 		.slice(0, STAGNATION_SESSIONS)
 		.map((sets) => performedSets(sets));
@@ -176,12 +175,7 @@ export function stagnates(
 	const firsts = recent.map((sets) => sets[0]);
 	if (!firsts.every((set) => sameLoad(set.weight, firsts[0].weight)))
 		return false;
-	const missedBottom =
-		repMin !== null && firsts.every((set) => set.reps < repMin);
-	const noProgress = recent
-		.slice(0, -1)
-		.every((sets, i) => !improves(sets, recent[i + 1]));
-	return missedBottom || noProgress;
+	return recent.slice(0, -1).every((sets, i) => !improves(sets, recent[i + 1]));
 }
 
 function sameLoad(a: number, b: number) {

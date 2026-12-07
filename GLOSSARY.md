@@ -165,7 +165,7 @@ The rule that decides when a set's load goes up: each set on its own once it rea
 _Avoid_: double progression (too vague)
 
 **Stagnation**:
-A slot whose last three sessions at one load all missed the bottom of the rep range on the first set, or never beat the session before; on a key lift, the app also suggests its alternative. The app cannot see sleep or food: they are the lifter's to judge.
+A slot whose last three sessions at one load never beat the session before: no more load and no more reps on any set. Missing the bottom of the rep range alone is not stagnation; on a key lift, the app also suggests its alternative. The app cannot see sleep or food: they are the lifter's to judge.
 _Avoid_: plateau
 
 **Deload**:

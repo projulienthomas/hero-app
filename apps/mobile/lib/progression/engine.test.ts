@@ -352,62 +352,50 @@ const topSet = (repMin: number, repMax: number): SetPrescription[] => [
 ];
 
 describe("stagnates", () => {
-	test("three sessions at one load all under the bottom of the range", () => {
-		// 72,5 × 3 on 4-6, three times: the case that proposed 72,5 kg forever
-		assert.equal(
-			stagnates([one(72.5, 3), one(72.5, 3), one(72.5, 3)], 4),
-			true,
-		);
-		// Under the bottom, even with a rep more in between (3, 2, 3 are all under 4)
-		assert.equal(
-			stagnates([one(72.5, 3), one(72.5, 2), one(72.5, 3)], 4),
-			true,
-		);
-	});
-
 	test("three sessions at one load without beating the one before", () => {
-		assert.equal(stagnates([one(80, 5), one(80, 5), one(80, 5)], 4), true);
-		assert.equal(stagnates([one(80, 4), one(80, 5), one(80, 5)], 4), true);
+		// 72,5 × 3 on 4-6, three times: the case that proposed 72,5 kg forever
+		assert.equal(stagnates([one(72.5, 3), one(72.5, 3), one(72.5, 3)]), true);
+		assert.equal(stagnates([one(80, 5), one(80, 5), one(80, 5)]), true);
+		assert.equal(stagnates([one(80, 4), one(80, 5), one(80, 5)]), true);
 	});
 
-	test("a rep more in the range is progress", () => {
-		assert.equal(stagnates([one(80, 5), one(80, 4), one(80, 4)], 4), false);
-		assert.equal(stagnates([one(80, 5), one(80, 5), one(80, 4)], 4), false);
+	test("a rep more is progress", () => {
+		assert.equal(stagnates([one(80, 5), one(80, 4), one(80, 4)]), false);
+		assert.equal(stagnates([one(80, 5), one(80, 5), one(80, 4)]), false);
+		// 3, 2, 3 (newest first): the last 3 beat the 2 before it
+		assert.equal(stagnates([one(72.5, 3), one(72.5, 2), one(72.5, 3)]), false);
 	});
 
-	test("reaching the bottom of the range once breaks the 'all missed' rule", () => {
-		// 3, 4, 3 (newest first): the 4 reached the range and beat the 3 before it
-		assert.equal(
-			stagnates([one(72.5, 3), one(72.5, 4), one(72.5, 3)], 4),
-			false,
-		);
+	test("adding reps below the bottom of the range is progress, not stagnation", () => {
+		// 5 → 6 → 7 toward 8-12 (newest first: 7, 6, 5), all under the bottom
+		assert.equal(stagnates([one(60, 7), one(60, 6), one(60, 5)]), false);
 	});
 
 	test("needs three performances", () => {
-		assert.equal(stagnates([one(72.5, 3), one(72.5, 3)], 4), false);
-		assert.equal(stagnates([], 4), false);
+		assert.equal(stagnates([one(72.5, 3), one(72.5, 3)]), false);
+		assert.equal(stagnates([]), false);
 	});
 
 	test("needs one load on the first set of all three", () => {
-		assert.equal(stagnates([one(72.5, 3), one(75, 3), one(72.5, 3)], 4), false);
+		assert.equal(stagnates([one(72.5, 3), one(75, 3), one(72.5, 3)]), false);
 		// After a deload the newest session is lighter: never stagnation at once
-		assert.equal(stagnates([one(65, 5), one(72.5, 3), one(72.5, 3)], 4), false);
+		assert.equal(stagnates([one(65, 5), one(72.5, 3), one(72.5, 3)]), false);
 	});
 
 	test("only the last three count", () => {
 		assert.equal(
-			stagnates([one(72.5, 3), one(72.5, 3), one(72.5, 3), one(70, 6)], 4),
+			stagnates([one(72.5, 3), one(72.5, 3), one(72.5, 3), one(70, 6)]),
 			true,
 		);
 		assert.equal(
-			stagnates([one(72.5, 5), one(72.5, 3), one(72.5, 3), one(72.5, 3)], 4),
+			stagnates([one(72.5, 5), one(72.5, 3), one(72.5, 3), one(72.5, 3)]),
 			false,
 		);
 	});
 
 	test("a performance without a done set is no performance", () => {
 		assert.equal(
-			stagnates([one(72.5, 3), [set(72.5, 0)], one(72.5, 3)], 4),
+			stagnates([one(72.5, 3), [set(72.5, 0)], one(72.5, 3)]),
 			false,
 		);
 	});
@@ -415,13 +403,8 @@ describe("stagnates", () => {
 	test("progress on a back-off set is progress", () => {
 		const a = [set(80, 5), set(72.5, 7)];
 		const b = [set(80, 5), set(72.5, 8)];
-		assert.equal(stagnates([b, a, a], 4), false);
-		assert.equal(stagnates([a, a, a], 4), true);
-	});
-
-	test("without a rep range, only the 'no progress' rule applies", () => {
-		assert.equal(stagnates([one(50, 3), one(50, 3), one(50, 3)], null), true);
-		assert.equal(stagnates([one(50, 3), one(50, 2), one(50, 3)], null), false);
+		assert.equal(stagnates([b, a, a]), false);
+		assert.equal(stagnates([a, a, a]), true);
 	});
 });
 
@@ -462,10 +445,21 @@ describe("computeTargets, stagnation and deload", () => {
 		earlierSets: [one(72.5, 3), one(72.5, 3)],
 	};
 
-	test("three sessions under the range: deload of about 10 %", () => {
+	test("three sessions at one load without a rep more: deload of about 10 %", () => {
 		const [target] = computeTargets(stuck);
 		assert.deepEqual([target.weight, target.reason], [65, "deload"]);
 		assert.deepEqual([target.repMin, target.repMax], [4, 6]);
+	});
+
+	test("a rep more each session below the range: the same load, no deload", () => {
+		// 5, 6, 7 toward 8-12, or a range just raised above what is lifted
+		const [target] = computeTargets({
+			prescriptions: topSet(8, 12),
+			progressionRule: "per_set",
+			lastSets: one(60, 7),
+			earlierSets: [one(60, 6), one(60, 5)],
+		});
+		assert.deepEqual([target.weight, target.reason], [60, "repeat"]);
 	});
 
 	test("two sessions only: the same load again", () => {
