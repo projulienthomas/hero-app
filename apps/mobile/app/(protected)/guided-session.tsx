@@ -30,6 +30,8 @@ import {
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import { formatNumber } from "@/lib/journal/values";
+import { setLabel, targetLabel } from "@/lib/load-format";
+import { parseSetNumber } from "@/lib/logged-sets";
 import { hasNoLoad } from "@/lib/queries/types";
 import type { SetTarget } from "@/lib/progression/engine";
 import { currentIndex } from "@/lib/session/draft";
@@ -39,34 +41,11 @@ import { useGuidedSession } from "@/lib/session/use-guided-session";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
-// "12,5" and "12.5" are both accepted; empty or invalid input is null
+// "12,5" and "12.5" are both accepted, like every set form; empty or unreadable input is null
 function parseNumber(value: string): number | null {
 	if (value.trim() === "") return null;
-	const parsed = parseFloat(value.replace(",", "."));
+	const parsed = parseSetNumber(value);
 	return Number.isNaN(parsed) ? null : parsed;
-}
-
-// A load as it is read: "67,5 kg", "PDC" for a body weight movement done without extra load
-function loadLabel(weight: number, bodyweight: boolean) {
-	return weight === 0 && bodyweight ? "PDC" : `${formatNumber(weight)} kg`;
-}
-
-function targetLabel(
-	target: SetTarget | null,
-	unit: "reps" | "s",
-	bodyweight: boolean,
-) {
-	if (!target) return null;
-	const reps =
-		target.repMin === null || target.repMax === null
-			? null
-			: target.repMin === target.repMax
-				? `${target.repMin}`
-				: `${target.repMin}-${target.repMax}`;
-	if (target.weight === null) return reps ? `${reps} ${unit}` : null;
-	const load = loadLabel(target.weight, bodyweight);
-	if (unit === "s") return reps ? `${load} · ${reps} s` : load;
-	return reps ? `${load} × ${reps}` : load;
 }
 
 // Why this target: the rule behind it, in a sentence
@@ -102,14 +81,6 @@ function reasonLabel(
 	}
 }
 
-// One set as "80×5", "PDC×8" (bodyweight), "45 s" or "10 kg · 45 s"
-function setLabel(set: { weight: number; count: number }, unit: "reps" | "s") {
-	const weight = formatNumber(set.weight);
-	if (unit === "s")
-		return set.weight > 0 ? `${weight} kg · ${set.count} s` : `${set.count} s`;
-	return `${set.weight > 0 ? weight : "PDC"}×${set.count}`;
-}
-
 function sideLabel(side: QueueStep["side"]) {
 	if (side === "left") return "côté gauche";
 	if (side === "right") return "côté droit";
@@ -139,8 +110,11 @@ export default function GuidedSession() {
 	const movement = step ? guided.movementOf(step) : null;
 	// Done without a load: nothing to enter, the set is logged at 0 kg
 	const noLoad = movement ? hasNoLoad(movement) : false;
-	// Body weight plus a load: 0 kg is the body weight alone
-	const bodyweight = movement?.load_type === "bodyweight_plus";
+	// How its loads read (PDC, no load): the step's movement, else an external load
+	const loadFormat = {
+		load_type: movement?.load_type ?? "external",
+		measure: step?.measure ?? "reps",
+	};
 
 	// Fill the inputs once per step and movement (an alternative picked before the slot's first set
 	// changes the target): what was logged, else the target load, else (calibration) the load of the
@@ -440,11 +414,12 @@ export default function GuidedSession() {
 								: "Pas d’historique : commence léger et trouve ta charge."}
 						</Text>
 					) : (
-						targetLabel(target, unit, bodyweight) && (
+						target &&
+						targetLabel(target, loadFormat) && (
 							<View className="gap-0.5">
 								<View className="flex-row items-center gap-1">
 									<Text className="text-base">
-										Objectif : {targetLabel(target, unit, bodyweight)}
+										Objectif : {targetLabel(target, loadFormat)}
 									</Text>
 									{target?.reason === "increase" && (
 										<ArrowUpIcon size={16} color={themeColors.brand} />
@@ -461,7 +436,7 @@ export default function GuidedSession() {
 					{last && (
 						<Text
 							className="text-sm text-muted"
-							accessibilityLabel={`La dernière fois, ${format(new Date(last.date), "EEEE d MMMM", { locale: fr })} : ${last.sets.map((set) => setLabel(set, unit)).join(", ")}`}
+							accessibilityLabel={`La dernière fois, ${format(new Date(last.date), "EEEE d MMMM", { locale: fr })} : ${last.sets.map((set) => setLabel(set, loadFormat)).join(", ")}`}
 						>
 							{`Dernière fois (${format(new Date(last.date), "EEE d MMM", { locale: fr })}) : `}
 							{last.sets.map((set, i) => (
@@ -475,7 +450,7 @@ export default function GuidedSession() {
 									)}
 								>
 									{i > 0 ? " · " : ""}
-									{setLabel(set, unit)}
+									{setLabel(set, loadFormat)}
 								</Text>
 							))}
 						</Text>
@@ -586,7 +561,6 @@ export default function GuidedSession() {
 					const logged = draft?.sets[s.key];
 					const skipped = draft?.skipped.includes(s.key);
 					const stepMovement = guided.movementOf(s);
-					const withoutLoad = stepMovement ? hasNoLoad(stepMovement) : false;
 					return (
 						<Pressable
 							key={s.key}
@@ -608,11 +582,13 @@ export default function GuidedSession() {
 							</Text>
 							<Text className="text-sm text-muted">
 								{logged
-									? withoutLoad
-										? `${logged.reps} ${s.measure === "duration" ? "s" : "reps"}`
-										: s.measure === "duration"
-											? `${formatNumber(logged.weight)} kg · ${logged.reps} s`
-											: `${formatNumber(logged.weight)} × ${logged.reps}`
+									? setLabel(
+											{ weight: logged.weight, count: logged.reps },
+											{
+												load_type: stepMovement?.load_type ?? "external",
+												measure: s.measure,
+											},
+										)
 									: skipped
 										? "passée"
 										: ""}

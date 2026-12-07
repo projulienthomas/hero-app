@@ -1,5 +1,5 @@
 // How a logged load reads on the screens that list sets (a logged exercise, a movement's history, the
-// statistics): "67,5 kg" with a decimal comma, "PDC" for a body weight set done without extra load, and
+// statistics, the guided session): "67,5 kg" with a decimal comma, "PDC" for a body weight set done without extra load, and
 // nothing for a movement done without a load. Pure, unit-tested with `npm test`.
 import { formatNumber } from "./journal/values.ts";
 
@@ -30,4 +30,32 @@ export function setLabel(
 	}
 	if (!load) return `${set.count} reps`;
 	return `${load === "PDC" ? load : formatNumber(set.weight)}×${set.count}`;
+}
+
+/**
+ * A set's target as the guided session announces it: "62,5 kg × 6-8", "PDC × 8", "5 kg · 30 s", or the
+ * reps or seconds alone ("8-12 reps") when there is no load target; null when there is nothing to say
+ */
+export function targetLabel(
+	target: {
+		weight: number | null;
+		repMin: number | null;
+		repMax: number | null;
+	},
+	movement: { load_type: string; measure: string },
+): string | null {
+	const unit = movement.measure === "duration" ? "s" : "reps";
+	const reps =
+		target.repMin === null || target.repMax === null
+			? null
+			: target.repMin === target.repMax
+				? `${target.repMin}`
+				: `${target.repMin}-${target.repMax}`;
+	const load =
+		target.weight === null
+			? null
+			: loadLabel(target.weight, movement.load_type);
+	if (!load) return reps ? `${reps} ${unit}` : null;
+	if (unit === "s") return reps ? `${load} · ${reps} s` : load;
+	return reps ? `${load} × ${reps}` : load;
 }

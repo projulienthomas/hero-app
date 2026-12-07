@@ -138,6 +138,7 @@ test("set numbers are read with a comma or a point; anything else is refused", (
 	assert.ok(Number.isNaN(parseSetNumber("-5")));
 	assert.ok(Number.isNaN(parseSetNumber("1,2,3")));
 	assert.ok(Number.isNaN(parseSetNumber("abc")));
+	assert.ok(Number.isNaN(parseSetNumber("12abc")));
 	assert.ok(Number.isNaN(parseSetNumber(",")));
 });
 
