@@ -2,8 +2,10 @@ import { Input, TextArea } from "heroui-native";
 import { View } from "react-native";
 
 import { DayField } from "@/components/day-field";
+import { FormError } from "@/components/form-error";
 import { Text } from "@/components/ui/text";
 import { dayKeyOf } from "@/lib/journal/dates";
+import { BODY_WEIGHT_MAX_LENGTH } from "@/lib/logged-sets";
 
 // The session's own fields, edited in place: its day, the body weight, the note. The day is saved
 // as soon as it is picked, the weight and the note when their field is left, each on its own.
@@ -11,6 +13,8 @@ export function SessionFields(props: {
 	/** The session's day, 'yyyy-MM-dd' */
 	day: string;
 	bodyWeight: string;
+	/** Why the weight typed is not saved (lib/logged-sets.ts bodyWeightProblem) */
+	bodyWeightError: string | null;
 	comment: string;
 	/** The last session's note, shown while this one has none */
 	lastComment: string | null;
@@ -36,11 +40,14 @@ export function SessionFields(props: {
 					value={props.bodyWeight}
 					onChangeText={props.onBodyWeightChange}
 					onEndEditing={props.onBodyWeightDone}
+					isInvalid={props.bodyWeightError !== null}
+					maxLength={BODY_WEIGHT_MAX_LENGTH}
 					keyboardType="decimal-pad"
 					returnKeyType="done"
 					placeholder="0"
 					accessibilityLabel="Poids de corps en kilos"
 				/>
+				<FormError message={props.bodyWeightError} />
 			</View>
 
 			<View>

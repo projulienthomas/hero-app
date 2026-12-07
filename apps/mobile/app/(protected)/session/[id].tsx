@@ -15,6 +15,7 @@ import {
 } from "@/components/session-next-exercise";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
+import { bodyWeightProblem, parseSetNumber } from "@/lib/logged-sets";
 import { dateOfDayKey, dayKeyOf } from "@/lib/journal/dates";
 import { useProgram } from "@/lib/queries/programs";
 import {
@@ -75,11 +76,6 @@ function mergeLoaded(
 	};
 }
 
-// A weight as typed, with a comma or a dot; NaN when it is not a number
-function parseWeight(value: string) {
-	return value.trim() === "" ? 0 : Number(value.trim().replace(",", "."));
-}
-
 export default function SessionDetail() {
 	const params = useLocalSearchParams<{ id: string }>();
 	const router = useRouter();
@@ -108,6 +104,8 @@ export default function SessionDetail() {
 	const [isCompleting, setIsCompleting] = useState(false);
 	const [refreshing, setRefreshing] = useState(false);
 	const [isDaySheetOpen, setIsDaySheetOpen] = useState(false);
+	// Why the body weight typed is not saved, once its field is left
+	const [bodyWeightError, setBodyWeightError] = useState<string | null>(null);
 	const [formState, setFormState] = useState<FormState>(EMPTY_FORM);
 	const [originalFormState, setOriginalFormState] =
 		useState<FormState>(EMPTY_FORM);
@@ -174,7 +172,7 @@ export default function SessionDetail() {
 				id: session.id,
 				changes: {
 					...(formFields.body_weight !== undefined
-						? { body_weight: parseWeight(formFields.body_weight) || 0 }
+						? { body_weight: parseSetNumber(formFields.body_weight) || 0 }
 						: {}),
 					...(formFields.comment !== undefined
 						? { comment: formFields.comment }
@@ -218,17 +216,13 @@ export default function SessionDetail() {
 		}
 	};
 
-	// Saved when the field is left; a value that is not a weight goes back to the saved one
+	// Saved when the field is left; a value that is not a body weight is not saved
 	const handleBodyWeightDone = async () => {
 		if (formState.body_weight === originalFormState.body_weight) return;
-		const weight = parseWeight(formState.body_weight);
-		if (!Number.isFinite(weight) || weight < 0) {
-			setFormState((prev) => ({
-				...prev,
-				body_weight: originalFormState.body_weight,
-			}));
-			return;
-		}
+		// Not saved while it is out of bounds: the field says why and keeps what was typed
+		const problem = bodyWeightProblem(formState.body_weight);
+		setBodyWeightError(problem);
+		if (problem) return;
 		await saveFields({ body_weight: formState.body_weight });
 	};
 
@@ -243,7 +237,13 @@ export default function SessionDetail() {
 	// chooses to finish without them.
 	const completeSession = async (withoutUnsent = false) => {
 		if (!session) return;
-		const weight = parseWeight(formState.body_weight);
+		const weightProblem = bodyWeightProblem(formState.body_weight);
+		if (weightProblem) {
+			setBodyWeightError(weightProblem);
+			Alert.alert("Poids de corps", weightProblem);
+			return;
+		}
+		const weight = parseSetNumber(formState.body_weight);
 		setIsCompleting(true);
 		try {
 			const result = await finishing.finish({
@@ -251,10 +251,7 @@ export default function SessionDetail() {
 				slots: day?.slots ?? null,
 				withoutUnsent,
 				changes: {
-					// A weight that is not one stays the saved one (see handleBodyWeightDone)
-					...(Number.isFinite(weight) && weight >= 0
-						? { body_weight: weight }
-						: {}),
+					body_weight: weight,
 					comment: formState.comment,
 					date_session: formState.date_session || session.date_session,
 				},
@@ -421,12 +418,14 @@ export default function SessionDetail() {
 								new Date(formState.date_session || session.date_session),
 							)}
 							bodyWeight={formState.body_weight}
+							bodyWeightError={bodyWeightError}
 							comment={formState.comment}
 							lastComment={lastSession?.comment || null}
 							onDayChange={handleDayChange}
-							onBodyWeightChange={(value) =>
-								setFormState((prev) => ({ ...prev, body_weight: value }))
-							}
+							onBodyWeightChange={(value) => {
+								setBodyWeightError(null);
+								setFormState((prev) => ({ ...prev, body_weight: value }));
+							}}
 							onBodyWeightDone={handleBodyWeightDone}
 							onCommentChange={(value) =>
 								setFormState((prev) => ({ ...prev, comment: value }))

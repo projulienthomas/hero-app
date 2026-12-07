@@ -32,7 +32,14 @@ import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import { formatNumber } from "@/lib/journal/values";
 import { setLabel, targetLabel } from "@/lib/load-format";
-import { parseSetNumber } from "@/lib/logged-sets";
+import {
+	COUNT_MAX_LENGTH,
+	countProblem,
+	LOAD_MAX_LENGTH,
+	loadProblem,
+	parseSetNumber,
+} from "@/lib/logged-sets";
+import { FormError } from "@/components/form-error";
 import { hasNoLoad } from "@/lib/queries/types";
 import type { SetTarget } from "@/lib/progression/engine";
 import { currentIndex } from "@/lib/session/draft";
@@ -110,6 +117,11 @@ export default function GuidedSession() {
 	const [filledFor, setFilledFor] = useState<string | null>(null);
 	const [isFinishing, setIsFinishing] = useState(false);
 	const [showFrames, setShowFrames] = useState(false);
+	// The value refused by « Série faite », shown under the fields until it is edited
+	const [entryProblem, setEntryProblem] = useState<{
+		field: "weight" | "reps";
+		message: string;
+	} | null>(null);
 
 	const draft = guided.draft;
 	const index = draft ? currentIndex(draft, guided.queue) : 0;
@@ -144,6 +156,7 @@ export default function GuidedSession() {
 		const fallback = previous ? draft.sets[previous.key].weight : null;
 		const load = logged ? logged.weight : (target?.weight ?? fallback);
 		setFilledFor(fillKey);
+		setEntryProblem(null);
 		setWeight(load === null ? "" : formatNumber(load));
 		// Warm-up reps are fixed: prefilled so the set is one tap
 		setReps(
@@ -168,19 +181,25 @@ export default function GuidedSession() {
 		const r =
 			parseNumber(reps) ??
 			(step.kind === "warmup" ? (target?.repMax ?? null) : null);
-		if (w === null || w < 0 || r === null || r < 0 || !Number.isInteger(r)) {
-			const count =
-				step.measure === "duration"
-					? "la durée en secondes (entier)"
-					: "un nombre entier de reps";
-			Alert.alert(
-				"Série",
-				noLoad ? `Indique ${count}.` : `Indique la charge et ${count}.`,
+		const sentence = (text: string) =>
+			text.replace(/^./, (c) => c.toUpperCase());
+		const countIssue =
+			r === null
+				? step.measure === "duration"
+					? "Indique la durée en secondes."
+					: "Indique le nombre de reps."
+				: countProblem(r, step.measure, true);
+		const loadIssue = w === null ? "Indique la charge." : loadProblem(w);
+		if (loadIssue || countIssue) {
+			setEntryProblem(
+				loadIssue
+					? { field: "weight", message: sentence(loadIssue) }
+					: { field: "reps", message: sentence(countIssue ?? "") },
 			);
 			return;
 		}
 		Keyboard.dismiss();
-		guided.complete(index, { weight: w, reps: r });
+		guided.complete(index, { weight: w ?? 0, reps: r ?? 0 });
 	};
 
 	const handleFinish = () => {
@@ -506,7 +525,12 @@ export default function GuidedSession() {
 								<Input
 									variant="secondary"
 									value={weight}
-									onChangeText={setWeight}
+									onChangeText={(value) => {
+										setWeight(value);
+										setEntryProblem(null);
+									}}
+									isInvalid={entryProblem?.field === "weight"}
+									maxLength={LOAD_MAX_LENGTH}
 									keyboardType="decimal-pad"
 									placeholder="0"
 									accessibilityLabel="Charge en kilos"
@@ -520,7 +544,12 @@ export default function GuidedSession() {
 							<Input
 								variant="secondary"
 								value={reps}
-								onChangeText={setReps}
+								onChangeText={(value) => {
+									setReps(value);
+									setEntryProblem(null);
+								}}
+								isInvalid={entryProblem?.field === "reps"}
+								maxLength={COUNT_MAX_LENGTH}
 								keyboardType="number-pad"
 								placeholder={target?.repMax?.toString() ?? "0"}
 								accessibilityLabel={
@@ -529,6 +558,8 @@ export default function GuidedSession() {
 							/>
 						</View>
 					</View>
+
+					<FormError message={entryProblem?.message} />
 
 					<Button onPress={handleDone}>
 						<CheckIcon

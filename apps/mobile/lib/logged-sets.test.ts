@@ -8,6 +8,9 @@ import {
 	numberedWorkingSets,
 	parseSetNumber,
 	readTypedSets,
+	bodyWeightProblem,
+	countProblem,
+	loadProblem,
 	type StoredSet,
 } from "./logged-sets.ts";
 
@@ -201,5 +204,81 @@ test("a session numbers its shown sets from 1, both sides of a set alike", () =>
 			[4, 1],
 			[5, 2],
 		],
+	);
+});
+
+test("reps, seconds and loads are bounded, with a French message on the field", () => {
+	const read = (count: string, weight: string, measure?: "reps" | "duration") =>
+		readTypedSets([{ count, weight }], false, measure);
+	assert.equal(read("200", "1000").error, null);
+	assert.equal(read("1", "0").error, null);
+	assert.deepEqual(read("1010", "60").problem, {
+		row: 0,
+		field: "count",
+		message: "Série 1 : entre 1 et 200 reps.",
+	});
+	assert.equal(read("7200", "0", "duration").error, null);
+	assert.equal(
+		read("7201", "0", "duration").error,
+		"Série 1 : entre 1 et 7 200 secondes.",
+	);
+	assert.equal(
+		read("12,5", "60").error,
+		"Série 1 : un nombre entier de reps, par exemple 12.",
+	);
+	assert.deepEqual(read("8", "1000,5").problem?.field, "weight");
+	assert.equal(
+		read("8", "1000,5").error,
+		"Série 1 : une charge entre 0 et 1 000 kg.",
+	);
+	assert.equal(read("8", "12,25").error, null);
+	assert.equal(
+		read("8", "12,125").error,
+		"Série 1 : deux décimales au plus, par exemple 12,25.",
+	);
+	// The problem names its row
+	const second = readTypedSets([
+		{ count: "8", weight: "60" },
+		{ count: "8", weight: "6000" },
+	]);
+	assert.deepEqual([second.problem?.row, second.problem?.field], [1, "weight"]);
+	// A row without reps is not a set: only its values must be readable
+	assert.equal(readTypedSets([{ count: "", weight: "6000" }]).error, null);
+	assert.match(
+		readTypedSets([{ count: "", weight: "x" }]).error ?? "",
+		/^Série 1/,
+	);
+	// Without a load, the load column is never checked
+	assert.equal(
+		readTypedSets([{ count: "10", weight: "6000" }], true).error,
+		null,
+	);
+});
+
+test("a set being logged needs at least one rep; floating point loads are not refused", () => {
+	assert.equal(countProblem(0), null);
+	assert.equal(countProblem(0, "reps", true), "entre 1 et 200 reps.");
+	assert.equal(countProblem(201, "duration"), null);
+	assert.equal(loadProblem(72.5), null);
+	assert.equal(loadProblem(0.1 + 0.2), null);
+	assert.equal(loadProblem(1000), null);
+	assert.ok(loadProblem(1000.01));
+	assert.ok(loadProblem(Number.NaN));
+});
+
+test("the session's body weight: 20 to 400 kg, empty is allowed", () => {
+	assert.equal(bodyWeightProblem(""), null);
+	assert.equal(bodyWeightProblem("72,5"), null);
+	assert.equal(bodyWeightProblem("20"), null);
+	assert.equal(bodyWeightProblem("400"), null);
+	assert.equal(bodyWeightProblem("19,9"), "Un poids entre 20 et 400 kg.");
+	assert.equal(bodyWeightProblem("4000"), "Un poids entre 20 et 400 kg.");
+	assert.equal(
+		bodyWeightProblem("72,555"),
+		"Deux décimales au plus, par exemple 72,25.",
+	);
+	assert.equal(
+		bodyWeightProblem("-70"),
+		"Saisis ton poids en kilos, par exemple 72,5.",
 	);
 });

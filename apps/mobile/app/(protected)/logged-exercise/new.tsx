@@ -25,10 +25,15 @@ import {
 import { errorMessage } from "@/lib/errors";
 import { formatNumber } from "@/lib/journal/values";
 import {
+	COUNT_MAX_LENGTH,
+	LOAD_MAX_LENGTH,
 	lastPerformedSets,
 	parseSetNumber,
 	readTypedSets,
+	type TypedSetsProblem,
 } from "@/lib/logged-sets";
+import { FormError } from "@/components/form-error";
+import { useFormScroll } from "@/components/form-screen";
 import { useUnsavedChangesGuard } from "@/components/form-guard";
 import { FormHeader } from "@/components/form-header";
 import { TimerCompact } from "@/components/timer-compact";
@@ -169,6 +174,9 @@ export default function NewLoggedExercise() {
 	const [showPrefillButton, setShowPrefillButton] = useState(false);
 	const [sets, setSets] = useState<SetDraft[]>([]);
 	const [comment, setComment] = useState("");
+	// The value refused on save, shown under its row until that row is edited
+	const [problem, setProblem] = useState<TypedSetsProblem | null>(null);
+	const scroll = useFormScroll();
 
 	// Something typed would be lost: the prefilled loads alone are not
 	const isDirty =
@@ -202,6 +210,7 @@ export default function NewLoggedExercise() {
 	}
 
 	const updateSet = (index: number, changes: Partial<SetDraft>) => {
+		if (problem?.row === index) setProblem(null);
 		setSets((prev) =>
 			prev.map((s, i) => (i === index ? { ...s, ...changes } : s)),
 		);
@@ -228,9 +237,11 @@ export default function NewLoggedExercise() {
 		const typed = readTypedSets(
 			sets.map((s) => ({ count: s.reps, weight: s.weight })),
 			noLoad,
+			movement.measure,
 		);
-		if (typed.error !== null) {
-			Alert.alert("Valeur invalide", typed.error);
+		if (typed.problem !== null) {
+			setProblem(typed.problem);
+			scroll.reveal(`${typed.problem.row}:${typed.problem.field}`);
 			return;
 		}
 
@@ -301,7 +312,7 @@ export default function NewLoggedExercise() {
 				onSave={handleSubmit}
 				onCancel={() => router.back()}
 			/>
-			<Screen keyboard>
+			<Screen keyboard form={scroll}>
 				{/* Movement selection */}
 				<View className="mb-4">
 					{isLoadingMovements ? (
@@ -435,35 +446,21 @@ export default function NewLoggedExercise() {
 								return (
 									<View
 										key={index}
-										className="flex-row justify-between items-center gap-1 px-2 mb-1"
+										ref={scroll.field(`${index}:count`, `${index}:weight`)}
+										className="px-2 mb-1"
 									>
-										<View className="flex-1 max-w-[25%]">
-											<Input
-												value={set.reps}
-												onChangeText={(reps) => updateSet(index, { reps })}
-												placeholder={lastSets[index]?.reps.toString() || "0"}
-												keyboardType="number-pad"
-												returnKeyType="done"
-												blurOnSubmit
-												onSubmitEditing={Keyboard.dismiss}
-												className="min-h-12 text-center text-3xl font-black"
-												// The big digits are already large: they keep their size so a load fits its column
-												maxFontSizeMultiplier={1}
-											/>
-										</View>
-										{!noLoad && (
-											<View className="flex-1 max-w-[35%]">
+										<View className="flex-row justify-between items-center gap-1">
+											<View className="flex-1 max-w-[25%]">
 												<Input
-													value={set.weight}
-													onChangeText={(weight) =>
-														updateSet(index, { weight })
+													ref={scroll.input(`${index}:count`)}
+													isInvalid={
+														problem?.row === index && problem.field === "count"
 													}
-													placeholder={
-														lastSets[index]
-															? formatNumber(lastSets[index].weight)
-															: "0"
-													}
-													keyboardType="numeric"
+													maxLength={COUNT_MAX_LENGTH}
+													value={set.reps}
+													onChangeText={(reps) => updateSet(index, { reps })}
+													placeholder={lastSets[index]?.reps.toString() || "0"}
+													keyboardType="number-pad"
 													returnKeyType="done"
 													blurOnSubmit
 													onSubmitEditing={Keyboard.dismiss}
@@ -472,24 +469,55 @@ export default function NewLoggedExercise() {
 													maxFontSizeMultiplier={1}
 												/>
 											</View>
-										)}
-										<View className="flex-1 max-w-[20%] min-h-12 flex-row items-center justify-center gap-1">
-											<Text className="text-muted font-light">
-												{rangeLabels[index] ?? "–"}
-											</Text>
-											{target?.reason === "increase" && (
-												<ArrowUpIcon size={14} color={themeColors.brand} />
+											{!noLoad && (
+												<View className="flex-1 max-w-[35%]">
+													<Input
+														ref={scroll.input(`${index}:weight`)}
+														isInvalid={
+															problem?.row === index &&
+															problem.field === "weight"
+														}
+														maxLength={LOAD_MAX_LENGTH}
+														value={set.weight}
+														onChangeText={(weight) =>
+															updateSet(index, { weight })
+														}
+														placeholder={
+															lastSets[index]
+																? formatNumber(lastSets[index].weight)
+																: "0"
+														}
+														keyboardType="numeric"
+														returnKeyType="done"
+														blurOnSubmit
+														onSubmitEditing={Keyboard.dismiss}
+														className="min-h-12 text-center text-3xl font-black"
+														// The big digits are already large: they keep their size so a load fits its column
+														maxFontSizeMultiplier={1}
+													/>
+												</View>
 											)}
-											{target?.reason === "deload" && (
-												<ArrowDownIcon size={14} color={themeColors.brand} />
-											)}
+											<View className="flex-1 max-w-[20%] min-h-12 flex-row items-center justify-center gap-1">
+												<Text className="text-muted font-light">
+													{rangeLabels[index] ?? "–"}
+												</Text>
+												{target?.reason === "increase" && (
+													<ArrowUpIcon size={14} color={themeColors.brand} />
+												)}
+												{target?.reason === "deload" && (
+													<ArrowDownIcon size={14} color={themeColors.brand} />
+												)}
+											</View>
+											<View className="flex-1 max-w-[20%] min-h-12 items-center justify-center">
+												<CheckboxComponent
+													isChecked={set.done}
+													onPress={() => updateSet(index, { done: !set.done })}
+												/>
+											</View>
 										</View>
-										<View className="flex-1 max-w-[20%] min-h-12 items-center justify-center">
-											<CheckboxComponent
-												isChecked={set.done}
-												onPress={() => updateSet(index, { done: !set.done })}
-											/>
-										</View>
+										<FormError
+											message={problem?.row === index ? problem.message : null}
+										/>
 									</View>
 								);
 							})}
@@ -513,7 +541,10 @@ export default function NewLoggedExercise() {
 								</TouchableOpacity>
 								{sets.length > 1 && (
 									<TouchableOpacity
-										onPress={() => setSets((prev) => prev.slice(0, -1))}
+										onPress={() => {
+											setProblem(null);
+											setSets((prev) => prev.slice(0, -1));
+										}}
 									>
 										<Text className="text-xs italic text-muted">
 											Retirer une série ↑
