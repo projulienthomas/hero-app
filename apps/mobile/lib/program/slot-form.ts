@@ -2,6 +2,7 @@
 // step, and the finisher. Each problem is tied to the field it concerns so the form can show it there.
 // Pure, unit-tested with `npm test`.
 import { parseOptional, type FieldIssue } from "../form.ts";
+import { formatNumber } from "../journal/values.ts";
 
 /** The fields a problem can point at: `set:<index>` for one set of the list */
 export type SlotFormField =
@@ -34,6 +35,11 @@ export type SlotFormInput = {
 		restSeconds: string;
 	}[];
 };
+
+/** A stored load (a set's load step, a finisher's) as the form shows it: "2,5", "" when there is none */
+export function loadText(value: number | null): string {
+	return value === null ? "" : formatNumber(value);
+}
 
 /** A set as save_slot takes it: the first one has no load rule, "same" has no value */
 export function parsedSet<S extends SlotFormInput["sets"][number]>(
