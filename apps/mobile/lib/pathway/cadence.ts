@@ -13,6 +13,8 @@ export type DueItem = {
 	name: string;
 	programName: string;
 	cadence: "per_day" | "per_week";
+	/** Sessions the cadence asks for, a day (per_day) or a week (per_week) */
+	count: number;
 	status: DueStatus;
 	/** Done sessions of the day today, and how many are expected (per_day) */
 	doneToday: number;
@@ -92,6 +94,7 @@ export function dueToday(
 			name: day.name,
 			programName: day.programName,
 			cadence: day.cadence,
+			count: day.count,
 			status,
 			doneToday,
 			targetToday,
@@ -149,26 +152,4 @@ export function availabilityText(at: number, now: Date): string {
 	const dayOfMonth = String(date.getDate()).padStart(2, "0");
 	const month = String(date.getMonth() + 1).padStart(2, "0");
 	return `le ${dayOfMonth}/${month} à ${clock}`;
-}
-
-/**
- * The ring of the day: one segment per session expected today (per_day days), and one for the
- * journal once every indicator has a value. Weekly days have their own bar and stay out of it.
- */
-export function dayRing(
-	items: DueItem[],
-	journal: { filled: number; total: number },
-): { done: number; total: number } {
-	let done = 0;
-	let total = 0;
-	for (const item of items) {
-		if (item.targetToday === null) continue;
-		total += item.targetToday;
-		done += Math.min(item.doneToday, item.targetToday);
-	}
-	if (journal.total > 0) {
-		total += 1;
-		if (journal.filled >= journal.total) done += 1;
-	}
-	return { done, total };
 }

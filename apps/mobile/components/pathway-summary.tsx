@@ -1,11 +1,10 @@
 import { useRouter } from "expo-router";
-import { Button } from "heroui-native";
-import { AlertTriangle, ChevronRight, Flag, Plus } from "lucide-react-native";
+import { AlertTriangle, ChevronRight, Flag } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 
-import { PathwayTimeline, StageDots } from "@/components/pathway-timeline";
+import { HomeSection } from "@/components/home-section";
 import { Text } from "@/components/ui/text";
-import { stageSummaryText } from "@/lib/pathway/explain";
+import { stageLineText } from "@/lib/pathway/home";
 import type { PathwayOverview } from "@/lib/pathway/overview";
 import type { PathwayDetail } from "@/lib/queries/types";
 import { useThemeColors } from "@/lib/theme";
@@ -29,160 +28,155 @@ export function positionText(item: PathwayWithOverview): string {
 		: (state.stageName ?? "Étape supprimée");
 }
 
-// What the app proposes for a pathway's current stage, as a banner that opens the stage (no modal)
-export function ProposalBanner(props: { item: PathwayWithOverview }) {
+/** What the app proposes for a pathway's current stage, in words; null when nothing is proposed */
+function proposalText(item: PathwayWithOverview): string | null {
+	const proposal = item.overview.proposal;
+	if (!proposal || !item.overview.state.stageId) return null;
+	if (proposal.kind === "confirm_needed") {
+		return `Reste à confirmer : ${proposal.pending.join(" · ")}`;
+	}
+	if (proposal.kind === "alert" || proposal.kind === "retreat") {
+		return `Point de vigilance : « ${proposal.reasons[0]} »`;
+	}
+	const target = item.pathway.stages.find(
+		(stage) => stage.id === proposal.toStageId,
+	);
+	return target
+		? `Passage proposé vers « ${target.name} »`
+		: "Fin du parcours proposée";
+}
+
+/** Where a pathway opens: its current stage, else the pathway */
+const hrefOf = (item: PathwayWithOverview) =>
+	item.overview.state.stageId
+		? (`/stage/${item.overview.state.stageId}` as const)
+		: (`/pathway/${item.pathway.id}` as const);
+
+// A proposal inside the card, under the pathway it is for: tinted, it opens the stage
+function ProposalRow(props: { item: PathwayWithOverview; text: string }) {
 	const router = useRouter();
 	const colors = useThemeColors();
-	const proposal = props.item.overview.proposal;
-	const stageId = props.item.overview.state.stageId;
-	if (!proposal || !stageId) return null;
-	const watch = proposal.kind === "retreat" || proposal.kind === "alert";
-	const target =
-		proposal.kind === "advance" || proposal.kind === "retreat"
-			? props.item.pathway.stages.find(
-					(stage) => stage.id === proposal.toStageId,
-				)
-			: null;
-	const text =
-		proposal.kind === "advance"
-			? target
-				? `Passage proposé vers « ${target.name} »`
-				: "Fin du parcours proposée"
-			: proposal.kind === "confirm_needed"
-				? `Reste à confirmer : ${proposal.pending.join(" · ")}`
-				: `Point de vigilance : « ${proposal.reasons[0]} »`;
-
+	const kind = props.item.overview.proposal?.kind;
+	const watch = kind === "retreat" || kind === "alert";
 	return (
 		<Pressable
-			onPress={() => router.push(`/stage/${stageId}`)}
+			onPress={() => router.push(hrefOf(props.item))}
 			accessibilityRole="button"
+			accessibilityLabel={`${props.item.pathway.name} : ${props.text}`}
 			className={cn(
-				"flex-row items-center gap-3 rounded-2xl p-4 active:opacity-70",
+				"mb-3 flex-row items-center gap-3 rounded-xl p-3 active:opacity-70",
 				watch ? "bg-warning-soft" : "bg-accent-soft",
 			)}
 		>
 			{watch ? (
-				<AlertTriangle size={20} color={colors.warning} />
+				<AlertTriangle size={18} color={colors.warning} />
 			) : (
-				<Flag size={20} color={colors.brand} />
+				<Flag size={18} color={colors.brand} />
 			)}
-			<View className="flex-1">
-				<Text className="text-xs text-muted" numberOfLines={1}>
-					{props.item.pathway.name}
-				</Text>
-				<Text className="text-base font-medium">{text}</Text>
-			</View>
-			<ChevronRight size={18} color={colors.mutedForeground} />
+			<Text className="flex-1 text-sm font-medium">{props.text}</Text>
+			<ChevronRight size={16} color={colors.mutedForeground} />
 		</Pressable>
 	);
 }
 
-// The pathways on the home screen: the main one with its timeline, its current stage and how many of
-// its criteria are met, then one line per parallel pathway. Everything opens the pathway.
-export function PathwaySummary(props: {
+// « Mon parcours » on the home screen: the main pathway's current stage in one row (its day, the
+// criteria met and a thin bar of them), then one compact line per parallel track. The app's proposal
+// for a pathway stands under it, inside the card. Everything opens the stage, or the pathway when none
+// is current. Hidden without a pathway.
+export function PathwayCard(props: {
 	main: PathwayWithOverview | null;
 	tracks: PathwayWithOverview[];
 }) {
 	const router = useRouter();
 	const colors = useThemeColors();
-
-	if (!props.main) {
-		return (
-			<View className="gap-3 rounded-2xl bg-surface p-4">
-				<View className="gap-0.5">
-					<Text className="text-base font-semibold">
-						Suis un parcours en étapes
-					</Text>
-					<Text className="text-sm text-muted">
-						Des étapes, les critères que tu fixes pour passer à la suite, et ta
-						progression jour après jour.
-					</Text>
-				</View>
-				<View className="flex-row">
-					<Button
-						variant="secondary"
-						onPress={() => router.push("/pathway-edit/new")}
-					>
-						<Plus size={16} color={colors.foreground} />
-						<Button.Label>Créer un parcours</Button.Label>
-					</Button>
-				</View>
-			</View>
-		);
-	}
-
 	const main = props.main;
+	if (!main) return null;
+
 	const state = main.overview.state;
 	const evaluation = main.overview.evaluation;
 	const stage = main.pathway.stages.find((item) => item.id === state.stageId);
-	const details = [
-		positionText(main),
-		state.status === "active" ? `jour ${state.daysInStage}` : null,
-		stage?.expected_days ? `durée indicative ${stage.expected_days} j` : null,
-	]
-		.filter(Boolean)
-		.join(" · ");
+	const title =
+		state.status === "active"
+			? (state.stageName ?? "Étape supprimée")
+			: main.pathway.name;
+	const line =
+		state.status === "active"
+			? stageLineText(state, stage?.expected_days ?? null, evaluation)
+			: positionText(main);
+	const share =
+		evaluation && evaluation.total > 0
+			? evaluation.met / evaluation.total
+			: null;
+	const mainProposal = proposalText(main);
 
 	return (
-		<View className="gap-2">
+		<HomeSection label="Mon parcours">
 			<Pressable
-				onPress={() => router.push(`/pathway/${main.pathway.id}`)}
+				onPress={() => router.push(hrefOf(main))}
 				accessibilityRole="button"
-				className="gap-3 rounded-2xl bg-surface p-4 active:opacity-70"
+				accessibilityLabel={[
+					state.status === "active" ? main.pathway.name : null,
+					title,
+					line,
+				]
+					.filter(Boolean)
+					.join(", ")}
+				accessibilityHint="Ouvre l’étape"
+				className="flex-row items-center gap-3 py-3 active:opacity-70"
 			>
-				<View className="flex-row items-center gap-2">
-					<View className="flex-1">
-						<Text className="text-xs font-semibold uppercase tracking-wide text-muted">
-							Parcours
-						</Text>
-						<Text className="text-lg font-semibold" numberOfLines={1}>
+				<View className="flex-1 gap-0.5">
+					{state.status === "active" && (
+						<Text className="text-xs text-muted" numberOfLines={1}>
 							{main.pathway.name}
 						</Text>
-					</View>
-					<ChevronRight size={18} color={colors.mutedForeground} />
+					)}
+					<Text className="text-base font-medium" numberOfLines={2}>
+						{title}
+					</Text>
+					{line ? <Text className="text-sm text-muted">{line}</Text> : null}
+					{share !== null && (
+						<View className="mt-1.5 h-1 overflow-hidden rounded-full bg-default">
+							<View
+								className="h-full rounded-full bg-accent"
+								style={{ width: `${share * 100}%` }}
+							/>
+						</View>
+					)}
 				</View>
-				{main.pathway.stages.length > 0 && (
-					<PathwayTimeline segments={main.overview.segments} compact />
-				)}
-				<View className="gap-0.5">
-					{state.status === "active" && (
-						<Text className="text-base font-medium" numberOfLines={1}>
-							{state.stageName ?? "Étape supprimée"}
-						</Text>
-					)}
-					<Text className="text-sm text-muted">{details}</Text>
-					{evaluation && evaluation.total > 0 && (
-						<Text
-							className={cn(
-								"text-sm",
-								evaluation.met === evaluation.total
-									? "font-medium text-accent"
-									: "text-muted",
-							)}
-						>
-							{stageSummaryText(evaluation.met, evaluation.total)}
-						</Text>
-					)}
+				<View className="flex-row items-center">
+					<Text className="text-sm text-accent">Voir</Text>
+					<ChevronRight size={15} color={colors.brand} />
 				</View>
 			</Pressable>
+			{mainProposal && <ProposalRow item={main} text={mainProposal} />}
 
-			{props.tracks.map((track) => (
-				<Pressable
-					key={track.pathway.id}
-					onPress={() => router.push(`/pathway/${track.pathway.id}`)}
-					accessibilityRole="button"
-					className="flex-row items-center gap-3 rounded-2xl bg-surface px-4 py-3 active:opacity-70"
-				>
-					<View className="flex-1 gap-1.5">
-						<Text className="text-base font-medium" numberOfLines={1}>
-							{track.pathway.name}
-						</Text>
-						<StageDots segments={track.overview.segments} />
+			{props.tracks.map((track) => {
+				const trackState = track.overview.state;
+				const where =
+					trackState.status === "active"
+						? (trackState.stageName ?? "Étape supprimée")
+						: positionText(track);
+				const proposal = proposalText(track);
+				return (
+					<View key={track.pathway.id}>
+						<Pressable
+							onPress={() => router.push(hrefOf(track))}
+							accessibilityRole="button"
+							accessibilityLabel={`Piste ${track.pathway.name} : ${where}`}
+							className="flex-row items-center gap-2 border-t border-border py-3 active:opacity-70"
+						>
+							<Text className="flex-1 text-sm" numberOfLines={2}>
+								<Text className="text-sm font-medium">
+									{track.pathway.name}
+								</Text>
+								<Text className="text-sm text-muted"> · {where}</Text>
+							</Text>
+							<ChevronRight size={15} color={colors.mutedForeground} />
+						</Pressable>
+						{proposal && <ProposalRow item={track} text={proposal} />}
 					</View>
-					<Text className="text-sm text-muted">{positionText(track)}</Text>
-					<ChevronRight size={16} color={colors.mutedForeground} />
-				</Pressable>
-			))}
-		</View>
+				);
+			})}
+		</HomeSection>
 	);
 }

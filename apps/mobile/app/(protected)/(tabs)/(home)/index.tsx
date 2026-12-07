@@ -2,50 +2,45 @@ import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale/fr";
 import { useNavigation, useRouter } from "expo-router";
-import { Flame, Gauge, Trophy } from "lucide-react-native";
+import { Button } from "heroui-native";
 import { useEffect, useState } from "react";
-import { AppState, Pressable, RefreshControl, View } from "react-native";
+import {
+	ActivityIndicator,
+	AppState,
+	RefreshControl,
+	View,
+} from "react-native";
 
 import { DayStrip } from "@/components/day-strip";
-import { PathwaySummary, ProposalBanner } from "@/components/pathway-summary";
-import { ProgressRing } from "@/components/progress-ring";
+import {
+	HomeRow,
+	HomeSection,
+	RowMark,
+	SectionLabel,
+} from "@/components/home-section";
+import { PathwayCard } from "@/components/pathway-summary";
 import { Screen } from "@/components/screen";
-import { TimerHomeEntry } from "@/components/timer-home-entry";
-import { TodayCard } from "@/components/today-card";
+import {
+	NextDayCard,
+	TodayCard,
+	WeekCard,
+	type Starter,
+} from "@/components/today-card";
 import { Text } from "@/components/ui/text";
-import { WeeklyBars } from "@/components/weekly-bars";
-import {
-	compareToStart,
-	seriesOf,
-	trendOf,
-	type StartComparison,
-} from "@/lib/journal/aggregates";
+import { errorMessage } from "@/lib/errors";
 import { addDays, dateOfDayKey, dayKeyOf } from "@/lib/journal/dates";
-import {
-	activeIndicators,
-	pinnedIndicators,
-	type Indicator,
-} from "@/lib/journal/indicators";
-import {
-	entryDateFor,
-	formatNumber,
-	indexEntries,
-	journalProgress,
-} from "@/lib/journal/values";
-import { dayRing, dueToday } from "@/lib/pathway/cadence";
+import { activeIndicators } from "@/lib/journal/indicators";
+import { journalProgress } from "@/lib/journal/values";
+import { dueToday } from "@/lib/pathway/cadence";
+import { homePlan, isEmptyHome, regularityText } from "@/lib/pathway/home";
 import { activeDays, criteriaDays, sessionFacts } from "@/lib/pathway/model";
 import {
 	currentPathways,
 	overviewOf,
 	stageLinks,
 } from "@/lib/pathway/overview";
-import {
-	activeDayCount,
-	dayStatuses,
-	streak,
-	weeklyActiveDays,
-} from "@/lib/pathway/streaks";
-import { activeProgramOf, nextProgramDay } from "@/lib/program/rotation";
+import { dayStatuses } from "@/lib/pathway/streaks";
+import { activeProgramOf } from "@/lib/program/rotation";
 import { useIndicatorEntries, useIndicators } from "@/lib/queries/journal";
 import {
 	PATHWAY_HISTORY_DAYS,
@@ -54,66 +49,64 @@ import {
 } from "@/lib/queries/pathways";
 import { useProfile } from "@/lib/queries/profile";
 import { usePrograms } from "@/lib/queries/programs";
-import {
-	useLastSession,
-	useSessionsCount,
-	useSessionsRange,
-} from "@/lib/queries/sessions";
-import { useTrophies } from "@/lib/queries/trophies";
+import { useSessionsRange } from "@/lib/queries/sessions";
+import { useStartSession } from "@/lib/session/use-start-session";
 import { useThemeColors } from "@/lib/theme";
 
-// Streaks and weekly bars look back a year at most (the pathway screens read the same range)
+// Streaks look back a year at most (the pathway screens read the same range)
 const HISTORY_DAYS = PATHWAY_HISTORY_DAYS;
-const WEEKS_SHOWN = 8;
 
-const rounded = (value: number) => formatNumber(Math.round(value * 10) / 10);
+/** « Lundi 7 décembre »: only the first letter is a capital */
+function dateTitle(date: Date): string {
+	const text = format(date, "EEEE d MMMM", { locale: fr });
+	return text.charAt(0).toUpperCase() + text.slice(1);
+}
 
-// A pinned indicator now against its beginning: "3,1 en moyenne sur 7 jours · 5,4 au début"
-function StartComparisonRow(props: {
-	indicator: Indicator;
-	comparison: StartComparison;
-}) {
-	const weekly = props.indicator.cadence === "weekly";
-	const span = weekly ? "4 semaines" : "7 jours";
-	const unit = props.indicator.unit ? ` ${props.indicator.unit}` : "";
-	const comparison = props.comparison;
-	const trend = trendOf(comparison.delta, props.indicator.lower_is_better);
-
+// What a brand-new account can do first, instead of empty sections
+function FirstSteps() {
+	const router = useRouter();
 	return (
-		<View className="gap-0.5">
-			<Text className="text-sm font-medium">{props.indicator.name}</Text>
-			{comparison.current === null ? (
-				<Text className="text-sm text-muted">
-					Aucune valeur sur les{" "}
-					{weekly ? "4 dernières semaines" : "7 derniers jours"}
-				</Text>
-			) : (
-				<Text className="text-sm text-muted">
-					<Text
-						className={
-							trend?.tone === "good"
-								? "text-sm font-semibold text-success"
-								: "text-sm font-semibold"
-						}
+		<HomeSection label="Pour commencer">
+			<HomeRow
+				isFirst
+				mark={<RowMark state="next" />}
+				title="Écris ton programme"
+				subtitle="Tes jours d’entraînement et leurs exercices : l’accueil te proposera la séance du jour."
+				accessibilityLabel="Écris ton programme : tes jours d’entraînement et leurs exercices"
+				action={
+					<Button size="sm" onPress={() => router.push("/program")}>
+						<Button.Label>Ouvrir</Button.Label>
+					</Button>
+				}
+			/>
+			<HomeRow
+				isFirst={false}
+				mark={<RowMark state="todo" />}
+				title="Tiens un journal"
+				subtitle="Note chaque jour ce que tu choisis de suivre."
+				accessibilityLabel="Tiens un journal : note chaque jour ce que tu choisis de suivre"
+				action={
+					<Button
+						size="sm"
+						variant="secondary"
+						onPress={() => router.push("/indicator-edit/new")}
 					>
-						{rounded(comparison.current)}
-						{unit}
-					</Text>{" "}
-					en moyenne sur {span}
-					{comparison.start !== null &&
-						` · ${rounded(comparison.start)}${unit} au début`}
-				</Text>
-			)}
-		</View>
+						<Button.Label>Créer</Button.Label>
+					</Button>
+				}
+			/>
+		</HomeSection>
 	);
 }
 
-// The home screen: today's sessions and journal first, then how the last days and weeks went
+// The home screen, four short sections: what is due today, what is due this week (and the program's
+// next day), where the pathway stands, and the week's regularity. The details are on « Progression ».
 export default function Home() {
 	const router = useRouter();
 	const navigation = useNavigation();
 	const queryClient = useQueryClient();
 	const colors = useThemeColors();
+	const startSession = useStartSession();
 	// The moment the screen computes from: refreshed on focus, when the app comes back, at midnight and
 	// when a waiting day becomes available
 	const [now, setNow] = useState(() => new Date());
@@ -124,15 +117,14 @@ export default function Home() {
 	const programs = usePrograms();
 	const sessionsRange = useSessionsRange(since, today);
 	const indicatorsQuery = useIndicators();
+	// Every entry up to today: the Progression screen reads the same query to compare with the start
 	const entriesQuery = useIndicatorEntries(null, today);
-	const sessionsCount = useSessionsCount();
-	const trophiesQuery = useTrophies();
-	const lastSession = useLastSession();
 	const pathwaysQuery = usePathways();
 	const snoozes = useSnoozes();
 	const [refreshing, setRefreshing] = useState(false);
 
-	const facts = sessionFacts(sessionsRange.data ?? []);
+	const sessions = sessionsRange.data ?? [];
+	const facts = sessionFacts(sessions);
 	const pathways = pathwaysQuery.data ?? [];
 	// A program day linked to stages is only due while one of them is current
 	const links = stageLinks(pathways, today);
@@ -142,34 +134,22 @@ export default function Home() {
 	const allIndicators = indicatorsQuery.data ?? [];
 	const indicators = activeIndicators(allIndicators);
 	const entries = entriesQuery.data ?? [];
-	const index = indexEntries(entries);
-	const journal =
-		indicators.length > 0 ? journalProgress(indicators, entries, today) : null;
-	const ring = dayRing(items, journal ?? { filled: 0, total: 0 });
-	const pinned = pinnedIndicators(allIndicators);
 
-	// The active program's next day, among its days without a cadence (those are listed above). The
-	// profile's active program when it is not archived, else the oldest one not archived.
+	// The profile's active program when it is not archived, else the oldest one not archived
 	const activeProgram = activeProgramOf(
 		programs.data ?? [],
 		profile.data?.active_program_id ?? null,
 	);
-	const activeIds = new Set(days.map((day) => day.id));
-	const freeDays = (activeProgram?.program_days ?? []).filter(
-		(day) => day.cadence === "free" && activeIds.has(day.id),
-	);
-	const nextDayId = nextProgramDay(freeDays, sessionsRange.data ?? []);
-	const nextDayRow = freeDays.find((day) => day.id === nextDayId);
-	const nextDay =
-		nextDayRow && activeProgram
-			? {
-					id: nextDayRow.id,
-					name: nextDayRow.name,
-					programName: activeProgram.name,
-				}
-			: null;
-
-	const statuses = dayStatuses(since, today, facts, allIndicators, entries);
+	const plan = homePlan({
+		days,
+		items,
+		activeProgramId: activeProgram?.id ?? null,
+		sessions,
+		journal:
+			indicators.length > 0
+				? journalProgress(indicators, entries, today)
+				: null,
+	});
 
 	// The pathways: the main one first, the others as parallel tracks
 	const journalData = {
@@ -184,28 +164,19 @@ export default function Home() {
 		pathway,
 		overview: overviewOf(pathway, journalData, snoozes.data ?? {}),
 	}));
-	const currentStreak = streak(statuses, today);
+	const statuses = dayStatuses(since, today, facts, allIndicators, entries);
 
-	const comparisons = pinned
-		.filter(
-			(indicator) => indicator.kind === "scale" || indicator.kind === "number",
-		)
-		.map((indicator) => {
-			const weekly = indicator.cadence === "weekly";
-			return {
-				indicator,
-				comparison: compareToStart(
-					seriesOf(entries, indicator.id, null),
-					today,
-					weekly ? 28 : 7,
-					weekly ? 4 : 7,
-				),
-			};
-		});
-
-	const trophies = trophiesQuery.data ?? [];
-	const achievedTrophies = trophies.filter((t) => t.achieved).length;
-	const weight = lastSession.data?.body_weight ?? null;
+	const isEmpty = isEmptyHome({
+		programs: programs.data ?? [],
+		sessionCount: sessions.length,
+		indicatorCount: indicators.length,
+		pathwayCount: followed.length,
+	});
+	const starter: Starter = {
+		pendingDayId: startSession.pendingDayId,
+		start: (day) => startSession.start(day),
+		resume: (sessionId) => router.push(`/session/${sessionId}`),
+	};
 
 	const isLoading =
 		programs.isLoading ||
@@ -219,6 +190,7 @@ export default function Home() {
 		(!sessionsRange.data && sessionsRange.error) ||
 		(!indicatorsQuery.data && indicatorsQuery.error) ||
 		(!entriesQuery.data && entriesQuery.error) ||
+		(!pathwaysQuery.data && pathwaysQuery.error) ||
 		null;
 
 	// The next moment something changes on its own: a waiting day available again, or midnight
@@ -267,6 +239,53 @@ export default function Home() {
 		return () => clearTimeout(timer);
 	}, [wakeAt]);
 
+	let content;
+	if (isLoading) {
+		content = (
+			<View className="items-center rounded-2xl bg-surface p-8">
+				<ActivityIndicator />
+			</View>
+		);
+	} else if (error) {
+		content = (
+			<View className="items-center gap-4 rounded-2xl bg-surface p-6">
+				<Text className="text-center text-muted">
+					{errorMessage(error, "Impossible de charger la journée.")}
+				</Text>
+				<Button variant="secondary" onPress={retry}>
+					<Button.Label>Réessayer</Button.Label>
+				</Button>
+			</View>
+		);
+	} else if (isEmpty) {
+		content = <FirstSteps />;
+	} else {
+		content = (
+			<>
+				<TodayCard plan={plan} now={now} starter={starter} />
+				<WeekCard plan={plan} now={now} starter={starter} />
+				<NextDayCard day={plan.next} starter={starter} />
+				<PathwayCard main={followed[0] ?? null} tracks={followed.slice(1)} />
+				<View className="gap-2">
+					<SectionLabel
+						label="Ma progression"
+						link={{
+							label: "Tout voir",
+							hint: "Ouvre ta progression",
+							onPress: () => router.push("/progress"),
+						}}
+					/>
+					<View className="gap-3 rounded-2xl bg-surface p-4">
+						<DayStrip statuses={statuses} today={today} />
+						<Text className="text-sm text-muted">
+							{regularityText(statuses, today)}
+						</Text>
+					</View>
+				</View>
+			</>
+		);
+	}
+
 	return (
 		// The native tab bar leaves room for itself at the bottom
 		<Screen
@@ -287,120 +306,11 @@ export default function Home() {
 						Bonjour {profile.data.first_name}
 					</Text>
 				) : null}
-				<Text className="text-3xl font-bold capitalize tracking-tight">
-					{format(now, "EEEE d MMMM", { locale: fr })}
+				<Text className="text-3xl font-bold tracking-tight">
+					{dateTitle(now)}
 				</Text>
 			</View>
-
-			<TodayCard
-				now={now}
-				today={today}
-				items={items}
-				activeProgramDayIds={(activeProgram?.program_days ?? []).map(
-					(day) => day.id,
-				)}
-				ring={ring}
-				nextDay={nextDay}
-				journal={journal}
-				pinned={pinned}
-				pinnedValue={(indicator) =>
-					index.get(indicator.id, entryDateFor(indicator, today))
-				}
-				streak={currentStreak}
-				activeDays30={activeDayCount(statuses, today, 30)}
-				isLoading={isLoading}
-				error={error}
-				onRetry={retry}
-			/>
-
-			{!isLoading &&
-				!error &&
-				followed.map((item) => (
-					<ProposalBanner key={item.pathway.id} item={item} />
-				))}
-
-			{!isLoading && !error && pathwaysQuery.data && (
-				<PathwaySummary main={followed[0] ?? null} tracks={followed.slice(1)} />
-			)}
-
-			<TimerHomeEntry />
-
-			<View className="gap-3">
-				<Text className="text-xl font-bold">Progression</Text>
-
-				{!isLoading && !error && (
-					<>
-						<DayStrip statuses={statuses} today={today} />
-						<WeeklyBars
-							weeks={weeklyActiveDays(statuses, today, WEEKS_SHOWN)}
-						/>
-					</>
-				)}
-
-				{comparisons.length > 0 && (
-					<View className="gap-3 rounded-2xl bg-surface p-4">
-						<Text className="text-sm font-medium text-muted">
-							Depuis le début
-						</Text>
-						{comparisons.map((row) => (
-							<StartComparisonRow
-								key={row.indicator.id}
-								indicator={row.indicator}
-								comparison={row.comparison}
-							/>
-						))}
-					</View>
-				)}
-
-				<View className="flex-row gap-3">
-					<View className="flex-1 justify-between gap-2 rounded-2xl bg-surface p-3">
-						<View className="flex-row items-center gap-1">
-							<Flame size={15} color={colors.mutedForeground} />
-							<Text className="text-xs text-muted">Séances</Text>
-						</View>
-						<Text className="text-2xl font-bold">
-							{sessionsCount.data ?? "–"}
-						</Text>
-					</View>
-
-					<Pressable
-						onPress={() => router.push("/trophies")}
-						accessibilityRole="button"
-						accessibilityLabel={`Trophées : ${achievedTrophies} sur ${trophies.length}`}
-						className="flex-1 justify-between gap-2 rounded-2xl bg-surface p-3 active:opacity-70"
-					>
-						<View className="flex-row items-center gap-1">
-							<Trophy size={15} color={colors.mutedForeground} />
-							<Text className="text-xs text-muted">Trophées</Text>
-						</View>
-						<View className="flex-row items-center gap-2">
-							<ProgressRing
-								value={
-									trophies.length > 0 ? achievedTrophies / trophies.length : 0
-								}
-								size={26}
-								strokeWidth={3.5}
-							/>
-							<Text className="text-lg font-bold">
-								{trophiesQuery.data
-									? `${achievedTrophies}/${trophies.length}`
-									: "–"}
-							</Text>
-						</View>
-					</Pressable>
-
-					<View className="flex-1 justify-between gap-2 rounded-2xl bg-surface p-3">
-						<View className="flex-row items-center gap-1">
-							<Gauge size={15} color={colors.mutedForeground} />
-							<Text className="text-xs text-muted">Poids</Text>
-						</View>
-						<Text className="text-2xl font-bold">
-							{weight ? formatNumber(weight) : "–"}
-							{weight ? <Text className="text-sm text-muted"> kg</Text> : null}
-						</Text>
-					</View>
-				</View>
-			</View>
+			{content}
 		</Screen>
 	);
 }

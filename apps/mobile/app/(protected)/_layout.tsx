@@ -99,6 +99,10 @@ export default function ProtectedLayout() {
 					options={{ ...EDIT_MODAL, headerTitle: "Indicateur" }}
 				/>
 				<Stack.Screen name="days" options={{ headerTitle: "Jour par jour" }} />
+				<Stack.Screen
+					name="progress"
+					options={{ headerTitle: "Progression" }}
+				/>
 				<Stack.Screen name="pathways" options={{ headerTitle: "Parcours" }} />
 				<Stack.Screen
 					name="pathway/[id]"

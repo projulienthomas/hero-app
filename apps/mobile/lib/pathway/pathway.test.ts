@@ -7,7 +7,6 @@ import type { Entry } from "../journal/values.ts";
 import {
 	availabilityText,
 	cadenceText,
-	dayRing,
 	dueToday,
 	weekTarget,
 } from "./cadence.ts";
@@ -358,25 +357,6 @@ test("when a waiting day is available again reads in local time", () => {
 		availabilityText(local(2026, 6, 24, 7).getTime(), now),
 		"le 24/06 à 7 h",
 	);
-});
-
-test("the ring counts each session expected today and the journal", () => {
-	const sessions = sessionFacts([
-		row("j1", local(2026, 6, 10, 8)),
-		row("j1", local(2026, 6, 10, 9)),
-		row("j1", local(2026, 6, 10, 10)),
-	]);
-	const items = dueToday([twice, thrice], sessions, local(2026, 6, 10, 20));
-	// A third session does not count twice; the weekly day stays out
-	assert.deepEqual(dayRing(items, { filled: 2, total: 3 }), {
-		done: 2,
-		total: 3,
-	});
-	assert.deepEqual(dayRing(items, { filled: 3, total: 3 }), {
-		done: 3,
-		total: 3,
-	});
-	assert.deepEqual(dayRing([], { filled: 0, total: 0 }), { done: 0, total: 0 });
 });
 
 // Active days and streaks ---------------------------------------------------------------------------

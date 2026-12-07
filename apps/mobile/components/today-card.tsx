@@ -1,391 +1,257 @@
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { Button } from "heroui-native";
-import {
-	Check,
-	ChevronRight,
-	Clock,
-	NotebookPen,
-	Play,
-} from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { NotebookPen } from "lucide-react-native";
+import { useEffect, useRef } from "react";
+import { View } from "react-native";
 
-import { IndicatorInput } from "@/components/indicator-input";
-import { ProgressRing } from "@/components/progress-ring";
-import { Text } from "@/components/ui/text";
-import { errorMessage } from "@/lib/errors";
-import type { Indicator } from "@/lib/journal/indicators";
 import {
-	entryDateFor,
-	normalizeValue,
-	type EntryValue,
-} from "@/lib/journal/values";
-import { availabilityText, type DueItem } from "@/lib/pathway/cadence";
-import { useSaveEntry } from "@/lib/queries/journal";
-import { useStartSession } from "@/lib/session/use-start-session";
+	HomeRow,
+	HomeSection,
+	RowMark,
+	StartButton,
+} from "@/components/home-section";
+import type { DueItem } from "@/lib/pathway/cadence";
+import {
+	dailyText,
+	isDayDone,
+	isJournalDone,
+	journalText,
+	sharedNames,
+	todayLabel,
+	weekDots,
+	weekDotsLabel,
+	weeklyText,
+	type HomePlan,
+} from "@/lib/pathway/home";
+import type { ActiveDay } from "@/lib/pathway/model";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
-type NextDay = { id: string; name: string; programName: string };
-
-const plural = (count: number, word: string) =>
-	`${count} ${word}${count > 1 ? "s" : ""}`;
-
-// The start button of a row: resumes the session of the day started today, or starts a new one
-function StartButton(props: {
-	label: string;
-	isPending: boolean;
-	isDisabled: boolean;
-	onPress: () => void;
-}) {
-	const colors = useThemeColors();
-	return (
-		<Button
-			size="sm"
-			onPress={props.onPress}
-			isDisabled={props.isDisabled}
-			accessibilityLabel={props.label}
-		>
-			{props.isPending ? (
-				<ActivityIndicator size="small" color={colors.accentForeground} />
-			) : (
-				<Play
-					size={14}
-					color={colors.accentForeground}
-					fill={colors.accentForeground}
-				/>
-			)}
-			<Button.Label>{props.label}</Button.Label>
-		</Button>
-	);
-}
-
-// One program day with a cadence: what is done today or this week, and what to do next. The name of its
-// program is shown when it is not the active one.
-function DueRow(props: {
-	item: DueItem;
-	showProgram: boolean;
-	now: Date;
+/** Starting a session from a row: one for the whole screen, so one start runs at a time */
+export type Starter = {
+	/** The day being started; undefined when nothing is starting */
 	pendingDayId: string | null | undefined;
-	onStart: () => void;
-	onResume: (sessionId: string) => void;
-}) {
-	const colors = useThemeColors();
-	const item = props.item;
-	const finished = item.status === "done" || item.status === "week_done";
-	const weekly = item.cadence === "per_week";
-	const progress = weekly
-		? `${item.doneWeek} sur ${item.targetWeek} cette semaine`
-		: `${item.doneToday} sur ${item.targetToday} aujourd’hui`;
-	const weekShare =
-		weekly && item.targetWeek
-			? Math.min(1, item.doneWeek / item.targetWeek)
-			: null;
+	start: (day: { id: string; name: string }) => void;
+	resume: (sessionId: string) => void;
+};
 
+/** The program's name over a day whose name another row shares (sharedNames) */
+const overlineOf = (item: DueItem, plan: HomePlan) =>
+	sharedNames(plan).has(item.name) ? item.programName : null;
+
+function DayAction(props: {
+	item: DueItem;
+	variant: "primary" | "secondary";
+	starter: Starter;
+}) {
+	const item = props.item;
+	if (isDayDone(item) || item.status === "waiting") return null;
+	const label = item.inProgressId ? "Reprendre" : "Démarrer";
 	return (
-		<View className="gap-2 border-t border-border py-3">
-			<View className="flex-row items-center gap-3">
-				<View
-					className={cn(
-						"h-8 w-8 items-center justify-center rounded-full",
-						finished ? "bg-accent" : "bg-default",
-					)}
-				>
-					{finished ? (
-						<Check
-							size={16}
-							color={colors.accentForeground}
-							strokeWidth={2.5}
-						/>
-					) : item.status === "waiting" ? (
-						<Clock size={16} color={colors.mutedForeground} />
-					) : (
-						<View className="h-2 w-2 rounded-full bg-accent" />
-					)}
-				</View>
-				<View className="flex-1">
-					<Text className="text-base font-medium" numberOfLines={1}>
-						{item.name}
-					</Text>
-					{props.showProgram && (
-						<Text className="text-xs text-muted" numberOfLines={1}>
-							{item.programName}
-						</Text>
-					)}
-					<Text className="text-sm text-muted" numberOfLines={1}>
-						{item.status === "waiting" && item.availableAt !== null
-							? `${progress} · disponible ${availabilityText(item.availableAt, props.now)}`
-							: progress}
-					</Text>
-				</View>
-				{!finished && item.status !== "waiting" && (
-					<StartButton
-						label={item.inProgressId ? "Reprendre" : "Démarrer"}
-						isPending={props.pendingDayId === item.dayId}
-						isDisabled={props.pendingDayId !== undefined}
-						onPress={() =>
-							item.inProgressId
-								? props.onResume(item.inProgressId)
-								: props.onStart()
-						}
-					/>
-				)}
-			</View>
-			{weekShare !== null && (
-				<View className="ml-11 h-1.5 overflow-hidden rounded-full bg-default">
-					<View
-						className="h-full rounded-full bg-accent"
-						style={{ width: `${weekShare * 100}%` }}
-					/>
-				</View>
-			)}
-		</View>
+		<StartButton
+			label={label}
+			variant={props.variant}
+			accessibilityLabel={`${label} ${item.name}`}
+			isPending={props.starter.pendingDayId === item.dayId}
+			isDisabled={props.starter.pendingDayId !== undefined}
+			onPress={() =>
+				item.inProgressId
+					? props.starter.resume(item.inProgressId)
+					: props.starter.start({ id: item.dayId, name: item.name })
+			}
+		/>
 	);
 }
 
-// "Aujourd'hui" on the home screen: the ring of the day, the program days due with their cadence, the
-// program's next day, the journal and the pinned indicators, and the regularity of the last days.
+// « Aujourd’hui · 1 sur 2 »: only what is due every day, the program days done n times a day and the
+// journal, one row each. The label counts these rows and says calmly when everything is done.
 export function TodayCard(props: {
+	plan: HomePlan;
 	now: Date;
-	today: string;
-	items: DueItem[];
-	/** The days of the active program: a due day of another program shows its program's name */
-	activeProgramDayIds: string[];
-	ring: { done: number; total: number };
-	nextDay: NextDay | null;
-	/** null: no indicator yet */
-	journal: { filled: number; total: number } | null;
-	pinned: Indicator[];
-	pinnedValue: (indicator: Indicator) => EntryValue | null;
-	streak: { current: number; best: number };
-	activeDays30: number;
-	isLoading: boolean;
-	error: unknown;
-	onRetry: () => void;
+	starter: Starter;
 }) {
 	const router = useRouter();
 	const colors = useThemeColors();
-	const startSession = useStartSession();
-	const saveEntry = useSaveEntry();
-	const [errors, setErrors] = useState<Record<string, string>>({});
+	const today = props.plan.today;
+	const complete = today.total > 0 && today.done >= today.total;
 	// Whether everything was done at the last render: the haptic is for the moment it becomes true
 	const wasComplete = useRef<boolean | null>(null);
 
-	const ring = props.ring;
-	const complete = ring.total > 0 && ring.done >= ring.total;
-	const pendingDayId = startSession.pendingDayId;
-
-	const savePinned = (
-		indicator: Indicator,
-		raw: number | string | boolean | null,
-	) => {
-		const date = entryDateFor(indicator, props.today);
-		const key = `${indicator.id}|${date}`;
-		const setError = (message: string | null) =>
-			setErrors((previous) => {
-				const { [key]: _cleared, ...others } = previous;
-				return message === null ? others : { ...others, [key]: message };
-			});
-		const result = normalizeValue(indicator, raw);
-		if (!result.ok) {
-			setError(result.message);
-			return;
-		}
-		setError(null);
-		Haptics.selectionAsync();
-		saveEntry
-			.mutateAsync({ indicatorId: indicator.id, date, value: result.value })
-			.catch((error) =>
-				setError(errorMessage(error, "Impossible d’enregistrer cette valeur.")),
-			);
-	};
-
 	useEffect(() => {
-		if (props.isLoading) return;
 		// A light tap when the day becomes complete, not when the screen opens on a complete day
 		if (wasComplete.current === false && complete) {
 			Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 		}
 		wasComplete.current = complete;
-	}, [complete, props.isLoading]);
+	}, [complete]);
 
-	if (props.isLoading) {
-		return (
-			<View className="items-center rounded-2xl bg-surface p-8">
-				<ActivityIndicator />
-			</View>
-		);
-	}
-
-	if (props.error) {
-		return (
-			<View className="items-center gap-4 rounded-2xl bg-surface p-6">
-				<Text className="text-center text-muted">
-					{errorMessage(props.error, "Impossible de charger la journée.")}
-				</Text>
-				<Button variant="secondary" onPress={props.onRetry}>
-					<Button.Label>Réessayer</Button.Label>
-				</Button>
-			</View>
-		);
-	}
-
-	const remaining = ring.total - ring.done;
-	const headline =
-		ring.total === 0
-			? "Ta journée"
-			: complete
-				? "Tout est fait pour aujourd’hui"
-				: `Encore ${remaining} à faire`;
-	const subline =
-		ring.total === 0
-			? "Règle la cadence d’un jour de programme pour le suivre ici."
-			: `${ring.done} sur ${ring.total} pour aujourd’hui`;
+	if (today.total === 0) return null;
+	const journal = props.plan.journal;
 
 	return (
-		<View className="rounded-2xl bg-surface p-4">
-			<View className="flex-row items-center gap-4 pb-2">
-				<ProgressRing
-					value={ring.done}
-					segments={ring.total}
-					size={76}
-					strokeWidth={7}
-					accessibilityLabel={`${ring.done} sur ${ring.total} pour aujourd’hui`}
-				>
-					{complete ? (
-						<Check size={26} color={colors.brand} strokeWidth={2.5} />
-					) : (
-						<Text className="text-lg font-semibold">
-							{ring.total === 0 ? "–" : `${ring.done}/${ring.total}`}
-						</Text>
-					)}
-				</ProgressRing>
-				<View className="flex-1 gap-0.5">
-					<Text className="text-xs font-semibold uppercase tracking-wide text-muted">
-						Aujourd’hui
-					</Text>
-					<Text className="text-lg font-semibold">{headline}</Text>
-					<Text className="text-sm text-muted">{subline}</Text>
-				</View>
-			</View>
-
-			<View>
-				{props.items.map((item) => (
-					<DueRow
+		<HomeSection label={todayLabel(today)}>
+			{props.plan.daily.map((item, index) => {
+				const done = isDayDone(item);
+				const subtitle = dailyText(item, props.now);
+				const overline = overlineOf(item, props.plan);
+				return (
+					<HomeRow
 						key={item.dayId}
-						item={item}
-						showProgram={!props.activeProgramDayIds.includes(item.dayId)}
-						now={props.now}
-						pendingDayId={pendingDayId}
-						onStart={() =>
-							startSession.start({ id: item.dayId, name: item.name })
+						isFirst={index === 0}
+						mark={
+							<RowMark
+								state={
+									done ? "done" : item.status === "waiting" ? "waiting" : "todo"
+								}
+							/>
 						}
-						onResume={(sessionId) => router.push(`/session/${sessionId}`)}
+						overline={overline}
+						title={item.name}
+						subtitle={subtitle}
+						isDone={done}
+						accessibilityLabel={[
+							item.name,
+							overline,
+							subtitle,
+							done ? "fait aujourd’hui" : "à faire aujourd’hui",
+						]
+							.filter(Boolean)
+							.join(", ")}
+						action={
+							<DayAction
+								item={item}
+								variant="primary"
+								starter={props.starter}
+							/>
+						}
 					/>
-				))}
-
-				{props.nextDay && (
-					<View className="flex-row items-center gap-3 border-t border-border py-3">
-						<View className="h-8 w-8 items-center justify-center rounded-full bg-default">
-							<Play size={14} color={colors.mutedForeground} />
-						</View>
-						<View className="flex-1">
-							<Text className="text-sm text-muted">Séance suivante</Text>
-							<Text className="text-base font-medium" numberOfLines={1}>
-								{props.nextDay.name}
-							</Text>
-						</View>
-						<StartButton
-							label="Démarrer"
-							isPending={pendingDayId === props.nextDay.id}
-							isDisabled={pendingDayId !== undefined}
-							onPress={() => {
-								const next = props.nextDay;
-								if (next) startSession.start({ id: next.id, name: next.name });
-							}}
-						/>
-					</View>
-				)}
-
-				<Pressable
-					onPress={() =>
-						router.push(props.journal ? "/journal" : "/indicator-edit/new")
-					}
-					accessibilityRole="button"
-					className="flex-row items-center gap-3 border-t border-border py-3 active:opacity-70"
-				>
-					<View
-						className={cn(
-							"h-8 w-8 items-center justify-center rounded-full",
-							props.journal && props.journal.filled >= props.journal.total
-								? "bg-accent"
-								: "bg-default",
-						)}
-					>
-						{props.journal && props.journal.filled >= props.journal.total ? (
-							<Check
-								size={16}
-								color={colors.accentForeground}
-								strokeWidth={2.5}
-							/>
+				);
+			})}
+			{journal && (
+				<HomeRow
+					isFirst={props.plan.daily.length === 0}
+					mark={
+						isJournalDone(journal) ? (
+							<RowMark state="done" />
 						) : (
-							<NotebookPen size={15} color={colors.mutedForeground} />
-						)}
-					</View>
-					<View className="flex-1">
-						<Text className="text-base font-medium">
-							{props.journal ? "Journal" : "Commencer un journal"}
-						</Text>
-						<Text className="text-sm text-muted">
-							{props.journal
-								? `${props.journal.filled} sur ${props.journal.total} renseigné${props.journal.filled > 1 ? "s" : ""}`
-								: "Note chaque jour ce que tu choisis de suivre"}
-						</Text>
-					</View>
-					<ChevronRight size={18} color={colors.mutedForeground} />
-				</Pressable>
-			</View>
-
-			{props.pinned.length > 0 && (
-				<View className="gap-4 border-t border-border pt-4">
-					{props.pinned.map((indicator) => {
-						const date = entryDateFor(indicator, props.today);
-						return (
-							<IndicatorInput
-								key={`${indicator.id}|${date}`}
-								indicator={indicator}
-								value={props.pinnedValue(indicator)}
-								error={errors[`${indicator.id}|${date}`]}
-								onChange={(raw) => savePinned(indicator, raw)}
-							/>
-						);
-					})}
-				</View>
+							<View className="h-7 w-7 items-center justify-center rounded-full border-2 border-muted/50">
+								<NotebookPen size={13} color={colors.mutedForeground} />
+							</View>
+						)
+					}
+					title="Journal du jour"
+					subtitle={journalText(journal)}
+					isDone={isJournalDone(journal)}
+					accessibilityLabel={`Journal du jour, ${journalText(journal)}${isJournalDone(journal) ? ", fait aujourd’hui" : ""}`}
+					action={
+						isJournalDone(journal) ? null : (
+							<Button
+								size="sm"
+								variant="primary"
+								onPress={() => router.push("/journal")}
+								accessibilityLabel="Remplir le journal du jour"
+							>
+								<Button.Label>Remplir</Button.Label>
+							</Button>
+						)
+					}
+				/>
 			)}
+		</HomeSection>
+	);
+}
 
-			<View className="mt-3 flex-row flex-wrap items-center gap-x-2 border-t border-border pt-3">
-				{props.streak.current > 0 && (
-					<Text className="text-sm font-medium">
-						Série : {plural(props.streak.current, "jour")}
-					</Text>
-				)}
-				{props.streak.current > 0 && (
-					<Text className="text-sm text-muted">·</Text>
-				)}
-				<Text className="text-sm text-muted">
-					{props.activeDays30} jour{props.activeDays30 > 1 ? "s" : ""} actif
-					{props.activeDays30 > 1 ? "s" : ""} sur 30
-				</Text>
-				{props.streak.best > 1 && props.streak.best > props.streak.current && (
-					<>
-						<Text className="text-sm text-muted">·</Text>
-						<Text className="text-sm text-muted">
-							meilleure série : {props.streak.best}
-						</Text>
-					</>
-				)}
-			</View>
+/** One dot per session expected this week, the done ones filled */
+function WeekDots(props: { item: DueItem }) {
+	const dots = weekDots(props.item);
+	return (
+		<View className="w-8 flex-row flex-wrap items-center justify-center gap-1">
+			{Array.from({ length: dots.total }, (_, index) => (
+				<View
+					key={index}
+					className={cn(
+						"h-2 w-2 rounded-full",
+						index < dots.done ? "bg-accent" : "border-[1.5px] border-muted",
+					)}
+				/>
+			))}
 		</View>
+	);
+}
+
+// « Cette semaine »: the program days done n times a week, whenever the user wants within the week. Never
+// counted in today's rows. Hidden when there is none.
+export function WeekCard(props: {
+	plan: HomePlan;
+	now: Date;
+	starter: Starter;
+}) {
+	if (props.plan.weekly.length === 0) return null;
+	return (
+		<HomeSection label="Cette semaine">
+			{props.plan.weekly.map((item, index) => {
+				const subtitle = weeklyText(item, props.now);
+				const overline = overlineOf(item, props.plan);
+				return (
+					<HomeRow
+						key={item.dayId}
+						isFirst={index === 0}
+						mark={<WeekDots item={item} />}
+						overline={overline}
+						title={item.name}
+						subtitle={subtitle}
+						isDone={isDayDone(item)}
+						accessibilityLabel={[
+							item.name,
+							overline,
+							weekDotsLabel(item),
+							subtitle,
+						]
+							.filter(Boolean)
+							.join(", ")}
+						action={
+							<DayAction
+								item={item}
+								variant="secondary"
+								starter={props.starter}
+							/>
+						}
+					/>
+				);
+			})}
+		</HomeSection>
+	);
+}
+
+// « Programme »: the active program's next day, for its days without a cadence, which come in the
+// program's order rather than on a schedule. Hidden when the active program has none.
+export function NextDayCard(props: {
+	day: ActiveDay | null;
+	starter: Starter;
+}) {
+	const day = props.day;
+	if (!day) return null;
+	return (
+		<HomeSection label="Programme">
+			<HomeRow
+				isFirst
+				mark={<RowMark state="next" />}
+				overline="Séance suivante"
+				title={day.name}
+				subtitle={day.programName}
+				accessibilityLabel={`Séance suivante : ${day.name}, ${day.programName}`}
+				action={
+					<StartButton
+						label="Démarrer"
+						variant="primary"
+						accessibilityLabel={`Démarrer ${day.name}`}
+						isPending={props.starter.pendingDayId === day.id}
+						isDisabled={props.starter.pendingDayId !== undefined}
+						onPress={() => props.starter.start({ id: day.id, name: day.name })}
+					/>
+				}
+			/>
+		</HomeSection>
 	);
 }

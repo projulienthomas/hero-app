@@ -167,6 +167,7 @@ test("several days due are named together", () => {
 			name,
 			programName: "Programme 1",
 			cadence: "per_day" as const,
+			count: 1,
 			status: "due" as const,
 			doneToday: 0,
 			targetToday: 1,
