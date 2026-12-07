@@ -44,6 +44,7 @@ import {
 import { loadDraft, saveDraft } from "./draft-storage";
 import { adjustRest, type RestTimer } from "./rest";
 import { scheduleRestNotification } from "./rest-notification";
+import { createSendGate } from "./send-gate";
 import { dropDraft, useFinishSession } from "./use-finish-session";
 import {
 	buildSetQueue,
@@ -145,10 +146,12 @@ export function useGuidedSession(sessionId: string) {
 	const [now, setNow] = useState(() => Date.now());
 	const [sendError, setSendError] = useState<string | null>(null);
 	const [isSending, setIsSending] = useState(false);
-	const [newTrophies, setNewTrophies] = useState<Trophy[]>([]);
 	const [waitedTooLong, setWaitedTooLong] = useState(false);
 	const draftRef = useRef<SessionDraft | null>(null);
-	const sendingRef = useRef(false);
+	// One send at a time; finishing waits for the one in flight (send-gate.ts)
+	const gateRef = useRef(createSendGate());
+	// Every trophy unlocked by this screen's sends, for the alert when the session is finished
+	const trophiesRef = useRef<Trophy[]>([]);
 	// False once the screen is gone: a request still running must not write the draft back
 	const mountedRef = useRef(true);
 
@@ -278,11 +281,11 @@ export function useGuidedSession(sessionId: string) {
 			: [];
 	};
 
-	const send = async (options: { includeIncomplete?: boolean } = {}) => {
-		if (sendingRef.current || !draftRef.current) return;
+	// Sends the exercises ready to go; never throws, the error is kept in sendError
+	const sendNow = async (options: { includeIncomplete?: boolean }) => {
+		if (!draftRef.current) return;
 		const payloads = exercisesToSend(draftRef.current, queue, options);
 		if (payloads.length === 0) return;
-		sendingRef.current = true;
 		setIsSending(true);
 		try {
 			for (const payload of payloads) {
@@ -290,9 +293,7 @@ export function useGuidedSession(sessionId: string) {
 				// The screen left, or the draft dropped (session finished, discarded or deleted) while the
 				// request ran: nothing to record, and the draft must not be written back
 				if (!mountedRef.current || !draftRef.current) return;
-				if (trophies.length > 0) {
-					setNewTrophies((prev) => [...prev, ...trophies]);
-				}
+				trophiesRef.current = [...trophiesRef.current, ...trophies];
 				apply((current) => markSent(current, payload.slotId, payload.revision));
 			}
 			setSendError(null);
@@ -300,9 +301,12 @@ export function useGuidedSession(sessionId: string) {
 			if (!mountedRef.current) return;
 			setSendError(error instanceof Error ? error.message : "Envoi impossible");
 		} finally {
-			sendingRef.current = false;
 			if (mountedRef.current) setIsSending(false);
 		}
+	};
+	// Automatic: dropped while a send runs, which picks up the next change itself
+	const send = async () => {
+		await gateRef.current.tryRun(() => sendNow({}));
 	};
 
 	const nextLabel = (index: number) => {
@@ -367,18 +371,23 @@ export function useGuidedSession(sessionId: string) {
 			);
 		});
 
-	// Sends what is left, then closes the session. False when something could not be sent.
-	const finish = async (): Promise<boolean> => {
-		await send({ includeIncomplete: true });
-		if (!draftRef.current || hasUnsent(draftRef.current)) return false;
+	// Waits for the send in flight, sends what is left, then closes the session. Not closed when
+	// something could not be sent. The trophies are every one this screen's sends unlocked, those of
+	// this last send included.
+	const finish = async (): Promise<{ closed: boolean; trophies: Trophy[] }> => {
+		await gateRef.current.runAfter(() => sendNow({ includeIncomplete: true }));
+		const trophies = trophiesRef.current;
+		if (!draftRef.current || hasUnsent(draftRef.current)) {
+			return { closed: false, trophies };
+		}
 		const session = sessionQuery.data;
-		if (!session) return false;
+		if (!session) return { closed: false, trophies };
 		// The same end time as a session finished from its screen (use-finish-session.ts)
 		await finishing.markDone(session);
 		// Closed: later changes (a late confirmation, an effect) must not write the draft back
 		draftRef.current = null;
 		await dropDraft(sessionId);
-		return true;
+		return { closed: true, trophies };
 	};
 
 	const discard = async () => {
@@ -514,7 +523,6 @@ export function useGuidedSession(sessionId: string) {
 		hasUnsent: draft ? hasUnsent(draft) : false,
 		isSending,
 		sendError,
-		newTrophies,
 		slotOf,
 		movementOf,
 		targetOf,

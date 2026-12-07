@@ -10,7 +10,7 @@ import {
 	CloudOffIcon,
 	SkipForwardIcon,
 } from "lucide-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
 	ActivityIndicator,
 	Alert,
@@ -46,6 +46,7 @@ import { currentIndex } from "@/lib/session/draft";
 import { restPhase } from "@/lib/session/rest";
 import { partLabel, type QueueStep } from "@/lib/session/set-queue";
 import { useGuidedSession } from "@/lib/session/use-guided-session";
+import { createTapGuard } from "@/lib/tap-guard";
 import { useThemeColors } from "@/lib/theme";
 import { trophyTitle } from "@/lib/trophies";
 import { cn } from "@/lib/utils";
@@ -122,6 +123,9 @@ export default function GuidedSession() {
 		field: "weight" | "reps";
 		message: string;
 	} | null>(null);
+
+	// Held from the tap on « Terminer la séance » until it is cancelled or done (tap-guard.ts)
+	const finishGuard = useRef(createTapGuard()).current;
 
 	const draft = guided.draft;
 	const index = draft ? currentIndex(draft, guided.queue) : 0;
@@ -203,11 +207,13 @@ export default function GuidedSession() {
 	};
 
 	const handleFinish = () => {
+		// A second tap stacks no alert and finishes nothing twice
+		if (!finishGuard.take()) return;
 		const run = async () => {
 			setIsFinishing(true);
 			try {
-				const closed = await guided.finish();
-				if (!closed) {
+				const result = await guided.finish();
+				if (!result.closed) {
 					Alert.alert(
 						"Pas encore envoyé",
 						"Des séries n'ont pas pu être envoyées. Elles restent sur le téléphone : réessaie quand tu as du réseau.",
@@ -221,10 +227,10 @@ export default function GuidedSession() {
 						pathname: "/(protected)/session/[id]",
 						params: { id: params.sessionId },
 					});
-				if (guided.newTrophies.length > 0) {
+				if (result.trophies.length > 0) {
 					Alert.alert(
 						"Nouveaux trophées 🏆",
-						guided.newTrophies
+						result.trophies
 							.map(
 								(t) =>
 									`${t.name} : ${trophyTitle(t.trophy_type)} (${t.description})`,
@@ -242,6 +248,7 @@ export default function GuidedSession() {
 				);
 			} finally {
 				setIsFinishing(false);
+				finishGuard.release();
 			}
 		};
 		if (guided.isFinished) {
@@ -252,9 +259,14 @@ export default function GuidedSession() {
 			"Terminer la séance ?",
 			"Les séries restantes ne seront pas enregistrées.",
 			[
-				{ text: "Continuer", style: "cancel" },
+				{
+					text: "Continuer",
+					style: "cancel",
+					onPress: () => finishGuard.release(),
+				},
 				{ text: "Terminer", style: "destructive", onPress: run },
 			],
+			{ onDismiss: () => finishGuard.release() },
 		);
 	};
 
