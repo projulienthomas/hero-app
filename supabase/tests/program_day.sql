@@ -86,4 +86,77 @@ begin
   end if;
 end $$;
 
+-- The data repair of 20261209110000_program_day_superset_and_timed_defaults.sql moves a timed slot
+-- still on the untouched 3 × 8-12 default to 30-45 seconds, and leaves every other prescription
+-- alone: one whose bounds are null, one with 4 sets, one with a rest of its own.
+insert into public.program_days (program_id, name, position) values (:'program_id', 'Jour 2', 2)
+returning id as day2_id \gset
+insert into public.slots (program_day_id, position, movement_id) values (:'day2_id', 1, :'m3')
+returning id as t_default \gset
+insert into public.slots (program_day_id, position, movement_id) values (:'day2_id', 2, :'m3')
+returning id as t_null \gset
+insert into public.slots (program_day_id, position, movement_id) values (:'day2_id', 3, :'m3')
+returning id as t_four \gset
+insert into public.slots (program_day_id, position, movement_id) values (:'day2_id', 4, :'m3')
+returning id as t_rest \gset
+insert into public.set_prescriptions (slot_id, position, rep_min, rep_max, load_rule, rest_seconds)
+select s.id, g,
+       case when s.id = :'t_null'::uuid then null else 8 end,
+       case when s.id = :'t_null'::uuid then null else 12 end,
+       case when g = 1 then 'none'::public.load_rule else 'same' end,
+       case when s.id = :'t_rest'::uuid and g = 2 then 90 end
+from public.slots s
+cross join generate_series(1, 4) g
+where s.program_day_id = :'day2_id' and (g <= 3 or s.id = :'t_four'::uuid);
+select set_config('test.t_default', :'t_default', true);
+select set_config('test.t_null', :'t_null', true);
+select set_config('test.t_four', :'t_four', true);
+select set_config('test.t_rest', :'t_rest', true);
+
+-- The migration's statement, as it is written there
+update public.set_prescriptions p
+set rep_min = 30, rep_max = 45
+where p.slot_id in (
+  select s.id
+  from public.slots s
+  join public.movements m on m.id = s.movement_id
+  where m.measure = 'duration'
+    and (select count(*) from public.set_prescriptions x where x.slot_id = s.id) = 3
+    and not exists (
+      select 1 from public.set_prescriptions x
+      where x.slot_id = s.id
+        and not (x.position between 1 and 3
+                 and x.rep_min is not distinct from 8 and x.rep_max is not distinct from 12
+                 and x.load_value is null and x.rest_seconds is null and x.label is null
+                 and x.load_rule is not distinct from
+                     case when x.position = 1 then 'none'::public.load_rule
+                          else 'same'::public.load_rule end))
+);
+
+do $$
+declare
+  v_ranges text[];
+begin
+  select array_agg(coalesce(rep_min || '-' || rep_max, 'none') order by position) into v_ranges
+  from public.set_prescriptions where slot_id = current_setting('test.t_default')::uuid;
+  if v_ranges is distinct from '{30-45,30-45,30-45}' then
+    raise exception 'an untouched timed default is not repaired: %', v_ranges;
+  end if;
+  select array_agg(coalesce(rep_min || '-' || rep_max, 'none') order by position) into v_ranges
+  from public.set_prescriptions where slot_id = current_setting('test.t_null')::uuid;
+  if v_ranges is distinct from '{none,none,none}' then
+    raise exception 'a timed slot whose bounds are null is overwritten: %', v_ranges;
+  end if;
+  select array_agg(coalesce(rep_min || '-' || rep_max, 'none') order by position) into v_ranges
+  from public.set_prescriptions where slot_id = current_setting('test.t_four')::uuid;
+  if v_ranges is distinct from '{8-12,8-12,8-12,8-12}' then
+    raise exception 'a timed slot with 4 sets is overwritten: %', v_ranges;
+  end if;
+  select array_agg(coalesce(rep_min || '-' || rep_max, 'none') order by position) into v_ranges
+  from public.set_prescriptions where slot_id = current_setting('test.t_rest')::uuid;
+  if v_ranges is distinct from '{8-12,8-12,8-12}' then
+    raise exception 'a timed slot with a rest of its own is overwritten: %', v_ranges;
+  end if;
+end $$;
+
 rollback;

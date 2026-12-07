@@ -88,7 +88,10 @@ where s.superset_group is not null
                     and o.superset_group = s.superset_group
                     and o.id <> s.id);
 
--- Data: timed slots still on the untouched 3 × 8-12 default
+-- Data: timed slots still on the untouched 3 × 8-12 default. Every column compared can be null
+-- (rep_min, rep_max, load_value, rest_seconds, label): each test is null-safe, so a set whose bounds
+-- are null is not the default and its slot is left alone. supabase/tests/program_day.sql runs this
+-- same statement on fixtures.
 update public.set_prescriptions p
 set rep_min = 30, rep_max = 45
 where p.slot_id in (
@@ -101,8 +104,9 @@ where p.slot_id in (
       select 1 from public.set_prescriptions x
       where x.slot_id = s.id
         and not (x.position between 1 and 3
-                 and x.rep_min = 8 and x.rep_max = 12
+                 and x.rep_min is not distinct from 8 and x.rep_max is not distinct from 12
                  and x.load_value is null and x.rest_seconds is null and x.label is null
-                 and x.load_rule = case when x.position = 1 then 'none'::public.load_rule
-                                        else 'same'::public.load_rule end))
+                 and x.load_rule is not distinct from
+                     case when x.position = 1 then 'none'::public.load_rule
+                          else 'same'::public.load_rule end))
 );
