@@ -50,7 +50,7 @@ What the user notes in the journal ([ADR-0003](adr/0003-journal-indicators.md)).
 | `type`            | yes                                      | `scale` (a whole note), `number`, `yes_no`, `choice`                                         |
 | `min`, `max`      | scale: no (default 0 and 10); number: no | scale: whole numbers, `max` > `min`, at most 20 apart. number: optional bounds               |
 | `unit`            | no                                       | number only, up to 12 characters (`"min"`, `"h"`)                                            |
-| `choices`         | choice: yes                              | 2 to 12 different texts                                                                      |
+| `choices`         | choice: yes                              | 2 to 12 different texts, trimmed; an empty one is dropped, two alike (any case) are refused  |
 | `group`           | no                                       | up to 40 characters; indicators of a group are shown together                                |
 | `cadence`         | no                                       | `daily` (default) or `weekly` (noted on the Monday of the week)                              |
 | `lower_is_better` | no                                       | `true`, `false` or `null` (neither); only colors trends. Ignored for a choice                |
@@ -247,7 +247,7 @@ Oldest first.
 | `done`                   | no       | `true`: a session finished                                                                                                               |
 | `exercises`              | no       | in the order they were logged: `movement` (a name, resolved as for a slot; unknown is an error), `comment` (200 characters), `sets`      |
 
-A **set**: `type` (`warmup`, `working` by default, `drop`, `cheat`, `switch`, `mini`), `side` (`left` / `right`), `load_kg` (required, ≥ 0), `reps` (missing: 0, for a timed set), `duration_seconds`, `completed_at`, and `target` (`load_kg`, `rep_min`, `rep_max`, `reason`: `increase`, `repeat`, `derived` or `calibration`): what the app proposed. An exercise without a set is left out (a warning counts them).
+A **set**: `type` (`warmup`, `working` by default, `drop`, `cheat`, `switch`, `mini`), `side` (`left` / `right`), `load_kg` (required, ≥ 0), `reps` (missing: 0, for a timed set), `duration_seconds`, `completed_at`, and `target` (`load_kg`, `rep_min`, `rep_max`, `reason`: `increase`, `repeat`, `derived` or `calibration`): what the app proposed, with `rep_max` not under `rep_min`. An exercise without a set is left out (a warning counts them).
 
 Exercises are written with `save_exercise`, as when they are logged, with an id chosen by the app. **Trophies** are never in the file: the database computes them from the sets written, so an imported history earns the same trophies (on the day of the import).
 

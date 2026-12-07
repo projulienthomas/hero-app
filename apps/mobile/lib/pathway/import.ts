@@ -72,7 +72,15 @@ const indicatorObject = z
 		min: z.number().nullish(),
 		max: z.number().nullish(),
 		unit: optionalText(UNIT_MAX_LENGTH),
-		choices: z.array(z.string()).nullish(),
+		// Trimmed, empty ones dropped, as the indicator form saves them: what is checked is what is written
+		choices: z
+			.array(z.string())
+			.transform((choices) =>
+				choices
+					.map((choice) => choice.trim())
+					.filter((choice) => choice !== ""),
+			)
+			.nullish(),
 		group: optionalText(GROUP_MAX_LENGTH),
 		cadence: z.enum(["daily", "weekly"]).nullish(),
 		lower_is_better: z.boolean().nullish(),
@@ -94,7 +102,11 @@ const indicatorSchema = indicatorObject.superRefine((value, ctx) => {
 		}),
 	);
 	if (!result.ok) {
-		ctx.addIssue({ code: z.ZodIssueCode.custom, message: result.message });
+		ctx.addIssue({
+			code: z.ZodIssueCode.custom,
+			path: result.field === "choices" ? ["choices"] : [],
+			message: result.message,
+		});
 	}
 });
 
@@ -523,6 +535,19 @@ const loggedSetSchema = z
 					.nullish(),
 			})
 			.strict()
+			.superRefine((value, ctx) => {
+				if (
+					value.rep_min != null &&
+					value.rep_max != null &&
+					value.rep_max < value.rep_min
+				) {
+					ctx.addIssue({
+						code: z.ZodIssueCode.custom,
+						path: ["rep_max"],
+						message: "« rep_max » ne peut pas être inférieur à « rep_min »",
+					});
+				}
+			})
 			.nullish(),
 	})
 	.strict();

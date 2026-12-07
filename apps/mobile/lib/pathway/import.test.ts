@@ -306,7 +306,50 @@ test("an indicator is checked as the form checks it", () => {
 	if (!result.ok) {
 		assert.deepEqual(result.errors.map(errorText), [
 			"indicators[0] : Une note couvre au plus 21 valeurs. Pour une plage plus large, choisis « Nombre ».",
-			"indicators[1] : Propose au moins deux choix.",
+			"indicators[1].choices : Propose au moins deux choix.",
+		]);
+	}
+});
+
+test("an indicator's choices are trimmed and the empty ones dropped; a duplicate is refused", () => {
+	const doc = {
+		format: "hero-app.pathway",
+		version: 1,
+		indicators: [
+			{
+				name: "Indicateur A",
+				type: "choice",
+				choices: [" Un ", "", "  ", "Deux"],
+			},
+		],
+	};
+	const result = checkImport(doc);
+	assert.equal(result.ok, true);
+	if (result.ok) {
+		assert.deepEqual(result.document.indicators?.[0].choices, ["Un", "Deux"]);
+	}
+	const blankOnly = checkImport({
+		...doc,
+		indicators: [
+			{ name: "Indicateur A", type: "choice", choices: ["Un", " "] },
+		],
+	});
+	assert.equal(blankOnly.ok, false);
+	if (!blankOnly.ok) {
+		assert.deepEqual(blankOnly.errors.map(errorText), [
+			"indicators[0].choices : Propose au moins deux choix.",
+		]);
+	}
+	const twice = checkImport({
+		...doc,
+		indicators: [
+			{ name: "Indicateur A", type: "choice", choices: ["Un", "un ", "Deux"] },
+		],
+	});
+	assert.equal(twice.ok, false);
+	if (!twice.ok) {
+		assert.deepEqual(twice.errors.map(errorText), [
+			"indicators[0].choices : Deux choix portent le même nom.",
 		]);
 	}
 });
@@ -1046,4 +1089,34 @@ test("the export of a pathway reads back into an empty account as the same pathw
 		"2026-10-20",
 	);
 	assert.equal(copy.pathways[0].transitions.length, 2);
+});
+
+test("a logged set's target is refused when its rep_max is under its rep_min", () => {
+	const result = checkImport({
+		format: "hero-app.pathway",
+		version: 2,
+		sessions: [
+			{
+				date: "2026-11-30",
+				exercises: [
+					{
+						movement: "Exercice 1",
+						sets: [
+							{
+								load_kg: 20,
+								reps: 8,
+								target: { load_kg: 20, rep_min: 8, rep_max: 6 },
+							},
+						],
+					},
+				],
+			},
+		],
+	});
+	assert.equal(result.ok, false);
+	if (!result.ok) {
+		assert.deepEqual(result.errors.map(errorText), [
+			"sessions[0].exercises[0].sets[0].target.rep_max : « rep_max » ne peut pas être inférieur à « rep_min »",
+		]);
+	}
 });
