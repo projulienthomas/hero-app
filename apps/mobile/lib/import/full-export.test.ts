@@ -934,32 +934,29 @@ test("journal values: identical skipped, different kept or replaced as chosen, r
 });
 
 test("a session whose program day is not in the account is kept, linked to no day", () => {
-	const result = plan(
-		{
-			format: "hero-app.export",
-			version: 2,
-			sessions: [
-				{
-					date: "2026-12-01",
-					date_time: "2026-12-01T07:00:00.000Z",
-					label: "Jour 9",
-					program: "Programme Z",
-					program_day: "Jour 9",
-					done: true,
-					exercises: [
-						{
-							movement: "Mouvement de bibliothèque",
-							sets: [{ load_kg: 10, reps: 5 }],
-						},
-						// No set: save_exercise needs one
-						{ movement: "Mouvement de bibliothèque" },
-					],
-				},
-			],
-		},
-		emptyAccount(),
-		"unlinked",
-	);
+	const doc = {
+		format: "hero-app.export",
+		version: 2,
+		sessions: [
+			{
+				date: "2026-12-01",
+				date_time: "2026-12-01T07:00:00.000Z",
+				label: "Jour 9",
+				program: "Programme Z",
+				program_day: "Jour 9",
+				done: true,
+				exercises: [
+					{
+						movement: "Mouvement de bibliothèque",
+						sets: [{ load_kg: 10, reps: 5 }],
+					},
+					// No set: save_exercise needs one
+					{ movement: "Mouvement de bibliothèque" },
+				],
+			},
+		],
+	};
+	const result = plan(doc, emptyAccount(), "unlinked");
 	const step = result.steps[0];
 	assert.ok(step.kind === "sessions");
 	assert.equal(step.sessions[0].row?.program_day_id, null);
@@ -969,6 +966,14 @@ test("a session whose program day is not in the account is kept, linked to no da
 		"1 séance garde son nom mais n’est liée à aucun jour de programme : « Programme Z · Jour 9 » n’existe pas dans ton compte.",
 		"1 exercice sans série n’est pas repris.",
 	]);
+	// Imported again: nothing is written, so no exercise is left out
+	const again = plan(
+		doc,
+		apply(emptyAccount(), result.steps),
+		"unlinked-again",
+	);
+	assert.deepEqual(again.steps, []);
+	assert.ok(!again.warnings.some((warning) => warning.includes("sans série")));
 });
 
 test("a movement of a session that points nowhere is an error with its path", () => {

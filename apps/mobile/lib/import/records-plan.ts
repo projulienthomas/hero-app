@@ -338,12 +338,15 @@ export function planSessions(input: {
 				);
 		if (match) used.add(match.id);
 
+		// The exercises to write from the `from`-th; those without sets are left out and counted, for
+		// the warning, only once the writes are planned (`empty`)
+		let empty = 0;
 		const toWrite = (from: number, sessionId: string): ExerciseWrite[] =>
 			exercises.slice(from).flatMap(({ movementId, exercise }) => {
 				const sets = exercise.sets ?? [];
 				if (!movementId) return [];
 				if (sets.length === 0) {
-					emptyExercises += 1;
+					empty += 1;
 					return [];
 				}
 				return [
@@ -381,6 +384,7 @@ export function planSessions(input: {
 					plan.writes.push({ row: null, exercises: missing });
 					plan.completed += 1;
 					plan.exercises += missing.length;
+					emptyExercises += empty;
 					return;
 				}
 			}
@@ -408,6 +412,7 @@ export function planSessions(input: {
 		});
 		plan.created += 1;
 		plan.exercises += plan.writes[plan.writes.length - 1].exercises.length;
+		emptyExercises += empty;
 	});
 
 	if (unlinkedCount > 0) {
