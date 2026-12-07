@@ -54,6 +54,7 @@ import { useProgram } from "@/lib/queries/programs";
 import { useSession } from "@/lib/queries/sessions";
 import { hasNoLoad, prescriptionLabels, type Slot } from "@/lib/queries/types";
 import { performanceHistory } from "@/lib/progression/history";
+import { stagnationSentence } from "@/lib/progression/reason-text";
 import { targetsFor } from "@/lib/progression/slot-targets";
 import { useThemeColors } from "@/lib/theme";
 import { trophyTitle } from "@/lib/trophies";
@@ -298,11 +299,14 @@ export default function NewLoggedExercise() {
 	const hasCalibration =
 		!noLoad && targets.some((t) => t.reason === "calibration");
 	// Three sessions without progress: a lighter load, or the same target where a lighter one makes no sense
-	const stagnation = targets.some((t) => t.reason === "deload")
-		? "Trois séances sans progresser : on allège pour repartir."
-		: targets.some((t) => t.reason === "stalled")
-			? "Trois séances sans progresser : même objectif, vise au moins le bas de la fourchette."
-			: null;
+	const stagnation = stagnationSentence(
+		targets.some((t) => t.reason === "deload")
+			? "deload"
+			: targets.some((t) => t.reason === "stalled")
+				? "stalled"
+				: null,
+		movement?.measure ?? "reps",
+	);
 
 	return (
 		<View className="flex-1 bg-background">

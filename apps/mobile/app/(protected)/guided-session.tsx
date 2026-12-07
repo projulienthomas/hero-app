@@ -42,6 +42,7 @@ import {
 import { FormError } from "@/components/form-error";
 import { hasNoLoad } from "@/lib/queries/types";
 import type { SetTarget } from "@/lib/progression/engine";
+import { stagnationSentence } from "@/lib/progression/reason-text";
 import { currentIndex } from "@/lib/session/draft";
 import { restPhase } from "@/lib/session/rest";
 import { partLabel, type QueueStep } from "@/lib/session/set-queue";
@@ -71,10 +72,11 @@ function reasonLabel(
 	const more =
 		step.measure === "duration" ? "tiens plus longtemps" : "vise plus de reps";
 	const swap = alternative ? ` Tu peux aussi passer à « ${alternative} ».` : "";
-	if (step.kind === "working" && target.reason === "deload")
-		return `Trois séances sans progresser : on allège pour repartir.${swap}`;
-	if (step.kind === "working" && target.reason === "stalled")
-		return `Trois séances sans progresser : même objectif, ${step.measure === "duration" ? "tiens au moins le bas de la fourchette" : "vise au moins le bas de la fourchette"}.${swap}`;
+	const stagnation =
+		step.kind === "working"
+			? stagnationSentence(target.reason, step.measure)
+			: null;
+	if (stagnation) return `${stagnation}${swap}`;
 	// Without a load, the progression is on the reps or the seconds only
 	if (noLoad)
 		return step.kind === "working"
