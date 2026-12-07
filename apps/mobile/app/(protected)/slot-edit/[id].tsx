@@ -16,6 +16,7 @@ import { errorMessage } from "@/lib/errors";
 import { issueFor, isSameForm, parseOptional } from "@/lib/form";
 import { slotWithMovementSettings } from "@/lib/movement-settings";
 import { useMovementSettings, useMovements } from "@/lib/queries/movements";
+import { defaultRange } from "@/lib/program/default-prescription";
 import { loadText, parsedSet, slotFormIssues } from "@/lib/program/slot-form";
 import { useProgram, useSaveSlot } from "@/lib/queries/programs";
 import type {
@@ -130,8 +131,9 @@ function formFromSlot(slot: Slot, daySlots: Slot[]): FormState {
 			? sets
 			: [
 					{
-						rep_min: 8,
-						rep_max: 12,
+						// 8-12 reps, or 30-45 s for a timed movement, like a slot added to a day
+						rep_min: defaultRange(slot.movement.measure).min,
+						rep_max: defaultRange(slot.movement.measure).max,
 						load_rule: "none",
 						load_value: null,
 						rest_seconds: null,
@@ -217,8 +219,8 @@ export default function SlotSettings() {
 							...prev.sets,
 							{
 								...(prev.sets[prev.sets.length - 1] ?? {
-									repMin: "8",
-									repMax: "12",
+									repMin: String(defaultRange(slot?.movement.measure).min),
+									repMax: String(defaultRange(slot?.movement.measure).max),
 									loadValue: "",
 									restSeconds: "",
 								}),

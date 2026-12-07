@@ -112,3 +112,10 @@ jobs:
                 null;
               end;
             end \$\$;"
+      # SQL tests in supabase/tests, run as the seed account and rolled back
+      - name: Database tests
+        run: |
+          for f in supabase/tests/*.sql; do
+            echo "== $f"
+            psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -q -f "$f"
+          done
