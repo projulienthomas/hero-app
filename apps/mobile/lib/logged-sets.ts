@@ -135,9 +135,15 @@ export function loadProblem(load: number): string | null {
 	return null;
 }
 
-/** The problem of the session's body weight as typed, in French; null when it is one or empty */
-export function bodyWeightProblem(text: string): string | null {
-	if (text.trim() === "") return null;
+/**
+ * The problem of the session's body weight as typed, in French; null when it is one or empty. A value
+ * unchanged from `loaded` (what the session holds, imported or older than these limits) never blocks.
+ */
+export function bodyWeightProblem(
+	text: string,
+	loaded?: string,
+): string | null {
+	if (text.trim() === "" || text === loaded) return null;
 	const weight = parseSetNumber(text);
 	const { min, max, decimals } = BODY_WEIGHT_LIMITS;
 	if (Number.isNaN(weight))
@@ -173,12 +179,15 @@ export type TypedSetsProblem = {
  * sets): reps and seconds as whole numbers, loads as typed. `sets` is null with the first problem
  * (its row, its field and a French message) when a value cannot be read or is out of SET_LIMITS; a row
  * without reps (or seconds) is not a set and only needs readable values. `performed` counts the rows
- * that are sets (reps or seconds > 0).
+ * that are sets (reps or seconds > 0). `loaded`: the rows as the form opened them (an edit); a value
+ * unchanged from its row there is the stored one, imported or older than these limits, and is only
+ * checked to be readable, so editing a comment never stumbles on it.
  */
 export function readTypedSets(
 	rows: TypedSet[],
 	noLoad = false,
 	measure: "reps" | "duration" = "reps",
+	loaded: TypedSet[] = [],
 ):
 	| { sets: EditedSet[]; performed: number; error: null; problem: null }
 	| {
@@ -194,10 +203,15 @@ export function readTypedSets(
 	const performed = sets.filter((set) => set.count > 0).length;
 	for (const [row, set] of sets.entries()) {
 		const isSet = set.count > 0;
-		const count = countProblem(set.count, measure);
-		const weight = isSet
+		const keptCount = rows[row].count === loaded[row]?.count;
+		const keptWeight = rows[row].weight === loaded[row]?.weight;
+		const count =
+			keptCount && !Number.isNaN(set.count)
+				? null
+				: countProblem(set.count, measure);
+		const weight = Number.isNaN(set.weight)
 			? loadProblem(set.weight)
-			: Number.isNaN(set.weight)
+			: isSet && !keptWeight
 				? loadProblem(set.weight)
 				: null;
 		const field = count ? "count" : weight ? "weight" : null;

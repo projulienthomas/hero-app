@@ -142,7 +142,13 @@ function ExerciseForm(props: {
 
 	const handleSave = () => {
 		if (isSaving) return;
-		const typed = readTypedSets(formState.sets, noLoad, movement.measure);
+		// The values as loaded are kept as they are, even outside the limits (imported or older rows)
+		const typed = readTypedSets(
+			formState.sets,
+			noLoad,
+			movement.measure,
+			initial.sets,
+		);
 		if (typed.problem !== null) {
 			setProblem(typed.problem);
 			scroll.reveal(`${typed.problem.row}:${typed.problem.field}`);

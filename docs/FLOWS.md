@@ -42,7 +42,7 @@ flowchart TD
 - The exercise picker only lists exercise types tagged with the session's type.
 - Sets are typed into up to four columns of reps and weights; the prescription is shown as text (`4-6`, `Top set puis -10 %…`). The app does not compute targets.
 - Body weight is copied from the previous session and editable on the session screen (20 to 400 kg).
-- A set takes 1 to 200 reps (1 to 7 200 seconds when timed) and a load of 0 to 1 000 kg with two decimals at most; a value outside is refused under its field, in the set forms and the guided session alike.
+- A set takes 1 to 200 reps (1 to 7 200 seconds when timed) and a load of 0 to 1 000 kg with two decimals at most; a value outside is refused under its field, in the set forms and the guided session alike. Only a value typed or changed is checked: a stored value outside these limits (an imported or older set, a body weight) left as it was never blocks a save or the end of a session, and the import stays permissive so an export always reads back.
 - « Terminer » never strands a set: what a guided session of this session left on the phone is sent first; when it cannot be, the session stays open, with « Réessayer » or « Terminer sans ces séries » ([ADR-0002](adr/0002-session-in-progress-on-device.md)).
 
 ### Around the sessions

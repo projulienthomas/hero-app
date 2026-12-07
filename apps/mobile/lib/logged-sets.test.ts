@@ -282,3 +282,51 @@ test("the session's body weight: 20 to 400 kg, empty is allowed", () => {
 		"Saisis ton poids en kilos, par exemple 72,5.",
 	);
 });
+
+test("a stored value outside the limits, unchanged, never blocks a save", () => {
+	// Imported or older rows: 300 reps, a load with three decimals
+	const loaded = [
+		{ count: "300", weight: "60" },
+		{ count: "8", weight: "72,125" },
+	];
+	const kept = readTypedSets(loaded, false, "reps", loaded);
+	assert.equal(kept.error, null);
+	assert.deepEqual(kept.sets, [
+		{ count: 300, weight: 60 },
+		{ count: 8, weight: 72.125 },
+	]);
+	// A value the user changed is checked, on that field only
+	const changed = readTypedSets(
+		[
+			{ count: "300", weight: "60" },
+			{ count: "8", weight: "72,375" },
+		],
+		false,
+		"reps",
+		loaded,
+	);
+	assert.equal(changed.problem?.row, 1);
+	assert.equal(changed.problem?.field, "weight");
+	assert.equal(
+		readTypedSets([{ count: "250", weight: "60" }], false, "reps", loaded)
+			.problem?.field,
+		"count",
+	);
+	// A row added after the loaded ones is new: checked
+	assert.equal(
+		readTypedSets(
+			[...loaded, { count: "300", weight: "60" }],
+			false,
+			"reps",
+			loaded,
+		).problem?.row,
+		2,
+	);
+});
+
+test("a stored body weight outside the limits, unchanged, never blocks finishing", () => {
+	assert.equal(bodyWeightProblem("15", "15"), null);
+	assert.equal(bodyWeightProblem("72,125", "72,125"), null);
+	assert.notEqual(bodyWeightProblem("15", "72,5"), null);
+	assert.notEqual(bodyWeightProblem("15"), null);
+});

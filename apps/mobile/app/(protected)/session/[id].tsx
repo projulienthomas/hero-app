@@ -247,7 +247,11 @@ export default function SessionDetail() {
 			completeGuard.release();
 			return;
 		}
-		const weightProblem = bodyWeightProblem(formState.body_weight);
+		// The weight the session holds, even outside the limits (imported or older), never blocks
+		const weightProblem = bodyWeightProblem(
+			formState.body_weight,
+			originalFormState.body_weight,
+		);
 		if (weightProblem) {
 			setBodyWeightError(weightProblem);
 			Alert.alert("Poids de corps", weightProblem);
