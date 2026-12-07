@@ -123,3 +123,31 @@ export function lastPerformedSets(sets: LoggedSet[]): EditedSet[] {
 		reps.map((count, i) => ({ reps: count, weight: weights[i] })),
 	).map((set) => ({ weight: set.weight, count: set.reps }));
 }
+
+/**
+ * The working sets a session lists, in order, each with its number: both sides of a unilateral set
+ * carry the same number, and a set saved without reps or seconds by an older build is left out before
+ * counting, so the first set shown is « Série 1 »
+ */
+export function numberedWorkingSets<
+	T extends Pick<
+		StoredSet,
+		"set_order" | "kind" | "weight" | "reps" | "side" | "duration_seconds"
+	>,
+>(sets: T[]): (T & { number: number })[] {
+	const shown = sets
+		.filter(
+			(set) =>
+				set.kind === "working" &&
+				(set.duration_seconds ?? set.reps) > 0 &&
+				set.weight >= 0,
+		)
+		.sort((a, b) => a.set_order - b.set_order);
+	const numbered: (T & { number: number })[] = [];
+	shown.forEach((set, i) => {
+		const previous = numbered[i - 1]?.number ?? 0;
+		const sameSet = set.side === "right" && shown[i - 1]?.side === "left";
+		numbered.push({ ...set, number: sameSet ? previous : previous + 1 });
+	});
+	return numbered;
+}

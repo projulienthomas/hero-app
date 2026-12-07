@@ -5,6 +5,7 @@ import { test } from "node:test";
 import {
 	applyEditedSets,
 	lastPerformedSets,
+	numberedWorkingSets,
 	parseSetNumber,
 	readTypedSets,
 	type StoredSet,
@@ -183,4 +184,22 @@ test("the sets to beat leave out warm-ups, right sides and rows saved without re
 		{ weight: 0, count: 30 },
 	]);
 	assert.deepEqual(lastPerformedSets([set(1, "working", 0, 0)] as never), []);
+});
+
+test("a session numbers its shown sets from 1, both sides of a set alike", () => {
+	const numbered = numberedWorkingSets([
+		set(3, "working", 60, 8, { side: "left" }),
+		set(1, "working", 0, 0),
+		set(2, "warmup", 20, 8),
+		set(4, "working", 60, 8, { side: "right" }),
+		set(5, "working", 0, 0, { duration_seconds: 30 }),
+	]);
+	assert.deepEqual(
+		numbered.map((s) => [s.set_order, s.number]),
+		[
+			[3, 1],
+			[4, 1],
+			[5, 2],
+		],
+	);
 });
