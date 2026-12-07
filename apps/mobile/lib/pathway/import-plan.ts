@@ -616,13 +616,13 @@ export function planImport(
 			return;
 		}
 		const values = indicatorValues(indicator);
-		// An archived indicator is never on the home screen, as when it is archived in the app
+		// An archived indicator is never pinned, as when it is archived in the app
 		if (indicator.archived) values.pinned = false;
 		if (values.pinned) {
 			if (pinned >= MAX_PINNED) {
 				values.pinned = false;
 				warnings.push(
-					`« ${values.name} » n’est pas affiché sur l’accueil : ${MAX_PINNED} indicateurs au plus.`,
+					`« ${values.name} » n’est pas épinglé : ${MAX_PINNED} indicateurs au plus.`,
 				);
 			} else {
 				pinned += 1;

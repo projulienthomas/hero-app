@@ -1180,7 +1180,7 @@ test("a third pinned indicator is not pinned", () => {
 		[true, true, false],
 	);
 	assert.deepEqual(plan.warnings, [
-		"« Indicateur C » n’est pas affiché sur l’accueil : 2 indicateurs au plus.",
+		"« Indicateur C » n’est pas épinglé : 2 indicateurs au plus.",
 	]);
 });
 

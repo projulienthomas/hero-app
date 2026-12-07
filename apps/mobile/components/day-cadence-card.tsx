@@ -101,7 +101,9 @@ export function DayCadenceCard(props: {
 				<Text className="text-sm text-muted">
 					{shown.cadence === "free"
 						? "Ce jour vient à son tour dans le programme."
-						: "Ce jour apparaît dans « Aujourd’hui » sur l’accueil."}
+						: shown.cadence === "per_day"
+							? "Ce jour apparaît dans « Aujourd’hui » sur l’accueil."
+							: "Ce jour apparaît dans « Cette semaine » sur l’accueil."}
 				</Text>
 			</View>
 

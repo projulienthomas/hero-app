@@ -119,6 +119,20 @@ export function indexEntries<T extends Entry>(entries: T[]) {
 	};
 }
 
+/** The newest entry of an indicator up to `day` included; null when it has none */
+export function latestEntry<T extends Entry>(
+	entries: T[],
+	indicatorId: string,
+	day: string,
+): T | null {
+	let latest: T | null = null;
+	for (const entry of entries) {
+		if (entry.indicator_id !== indicatorId || entry.entry_date > day) continue;
+		if (!latest || entry.entry_date > latest.entry_date) latest = entry;
+	}
+	return latest;
+}
+
 /** How many of the indicators have a value for the day shown ("3 sur 5 renseignés") */
 export function journalProgress(
 	indicators: Pick<Indicator, "id" | "cadence">[],

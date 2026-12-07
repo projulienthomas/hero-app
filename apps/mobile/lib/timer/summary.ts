@@ -1,6 +1,6 @@
-// What the timer's small surfaces show (ADR-0007): the pill laid over the signed-in screens while a
-// countdown is active, and the timer row of the home screen. Both read the one countdown kept on the
-// device; this only turns it into words and digits, and says where the pill goes. Pure, unit-tested
+// What the timer's small surface shows (ADR-0007): the pill laid over the signed-in screens while a
+// countdown is active. It reads the one countdown kept on the device; this only turns it into words
+// and digits, and says where the pill goes. Pure, unit-tested
 // with `npm test`.
 import {
 	endsAt,

@@ -89,7 +89,7 @@ function IndicatorForm(props: {
 	const [draft, setDraft] = useState(props.initial);
 	// Problems are shown once a save was tried, and follow the edits from then on
 	const [submitted, setSubmitted] = useState(false);
-	// Set when "Afficher sur l’accueil" is refused: the home screen is full
+	// Set when « Épingler » is refused: two indicators are pinned already
 	const [pinRefused, setPinRefused] = useState(false);
 	const scroll = useFormScroll();
 
@@ -423,10 +423,10 @@ function IndicatorForm(props: {
 
 			<View className="flex-row items-center justify-between gap-4">
 				<View className="flex-1">
-					<Text className="text-lg font-semibold">Afficher sur l’accueil</Text>
+					<Text className="text-lg font-semibold">Épingler</Text>
 					<Text className="text-sm text-muted">
-						À saisir directement depuis l’accueil et à comparer avec tes débuts
-						({MAX_PINNED} indicateurs au plus).
+						En tête de Progression, avec sa dernière valeur et la comparaison
+						avec tes débuts ({MAX_PINNED} indicateurs au plus).
 					</Text>
 				</View>
 				<Host matchContents>
@@ -437,7 +437,7 @@ function IndicatorForm(props: {
 				className="-mt-4"
 				message={
 					pinRefused
-						? `L’accueil affiche ${MAX_PINNED} indicateurs au plus. Retire d’abord l’un des autres.`
+						? `${MAX_PINNED} indicateurs au plus sont épinglés. Retire d’abord l’un des autres.`
 						: null
 				}
 			/>

@@ -47,6 +47,7 @@ import {
 	entryDateFor,
 	formatNumber,
 	journalProgress,
+	latestEntry,
 	normalizeValue,
 	parseNumberInput,
 	scaleSteps,
@@ -343,6 +344,23 @@ test("progress counts the indicators that have a value for the day", () => {
 });
 
 // Indicators ----------------------------------------------------------------------------------------
+
+test("the latest entry of an indicator, never after the day shown", () => {
+	const entries = [
+		numberEntry("a", "2026-03-02", 4),
+		numberEntry("a", "2026-03-05", 6),
+		numberEntry("b", "2026-03-06", 1),
+		numberEntry("a", "2026-03-03", 5),
+		numberEntry("a", "2026-03-09", 7),
+	];
+	assert.equal(
+		latestEntry(entries, "a", "2026-03-08")?.entry_date,
+		"2026-03-05",
+	);
+	assert.equal(latestEntry(entries, "a", "2026-03-09")?.value_number, 7);
+	assert.equal(latestEntry(entries, "b", "2026-03-05"), null);
+	assert.equal(latestEntry(entries, "c", "2026-03-09"), null);
+});
 
 test("the models offered are valid, neutral indicators", () => {
 	assert.deepEqual(
