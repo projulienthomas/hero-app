@@ -250,6 +250,15 @@ test("a text that is not JSON says so", () => {
 	}
 });
 
+test("an empty text says the file is empty", () => {
+	for (const text of ["", "  \n", "\ufeff"]) {
+		const result = parseImport(text);
+		assert.deepEqual(result.ok ? null : result.errors, [
+			{ path: "", message: "Le fichier est vide." },
+		]);
+	}
+});
+
 test("shape errors carry their path, in French", () => {
 	const doc = JSON.parse(EXAMPLE);
 	doc.version = 2;
