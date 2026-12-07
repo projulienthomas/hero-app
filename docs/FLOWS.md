@@ -36,12 +36,14 @@ flowchart TD
   trophy -- yes --> alert[Trophy alert] --> session
   trophy -- no --> session
   session --> edit["logged-exercise/[id]: consult, then edit a logged exercise"]
-  session --> done[Mark done] --> home
+  session --> done["Terminer: sets a guided session left are sent first, then done with its end time"] --> home
 ```
 
 - The exercise picker only lists exercise types tagged with the session's type.
 - Sets are typed into up to four columns of reps and weights; the prescription is shown as text (`4-6`, `Top set puis -10 %…`). The app does not compute targets.
-- Body weight is copied from the previous session and editable on the session screen.
+- Body weight is copied from the previous session and editable on the session screen (20 to 400 kg).
+- A set takes 1 to 200 reps (1 to 7 200 seconds when timed) and a load of 0 to 1 000 kg with two decimals at most; a value outside is refused under its field, in the set forms and the guided session alike.
+- « Terminer » never strands a set: what a guided session of this session left on the phone is sent first; when it cannot be, the session stays open, with « Réessayer » or « Terminer sans ces séries » ([ADR-0002](adr/0002-session-in-progress-on-device.md)).
 
 ### Around the sessions
 
@@ -187,7 +189,7 @@ flowchart TD
 - A superset alternates its two slots with the prescribed short rest; a unilateral slot rests after each side.
 - With no history on a movement, the set card is in **calibration**: no target, a hint to start light.
 - A killed app offers to resume the session where it was; the rest keeps counting from its stored start ([ADR-0002](adr/0002-session-in-progress-on-device.md)).
-- Built so far: the set queue (supersets, sides), the warm-up ramp before key lifts (from the empty bar to the first target), finishers after the last set (drop sets, cheat reps, a switch, mini-sets), swapping to an alternative before a slot's first set, the rest with its notification, the device draft and resume.
+- Built so far: targets with their stagnation and deload, the set queue (supersets, sides), the warm-up ramp before key lifts (from the empty bar to the first target), finishers after the last set (drop sets, cheat reps, a switch, mini-sets), swapping to an alternative before a slot's first set, the rest with its notification, the device draft and resume.
 
 ### Swap a movement
 
@@ -200,7 +202,7 @@ flowchart LR
   stag --> back["Back to the original movement later:<br/>target restarts about 5 % lower"]
 ```
 
-**Stagnation** is detected on key lifts: the same performance for a set number of sessions. The app suggests the slot's alternative; the lifter accepts or ignores it.
+**Stagnation**: three sessions at one load that all missed the bottom of the range, or never beat the one before. The next target is a **deload**, about 10 % lighter (the same target, explained, where a lighter load makes no sense), and on a key lift the guided session also suggests the slot's alternative for a stagnation; the lifter accepts or ignores it. Coming back to the original movement after an alternative (about 5 % lower) is not built yet. The rules are in [ADR-0001](adr/0001-programs-as-data.md), "Note (2026-12-07)".
 
 ### Track the body (v2)
 

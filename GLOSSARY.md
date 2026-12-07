@@ -157,7 +157,7 @@ The loads and repetitions logged for a movement in one session.
 _Avoid_: result, perf
 
 **Target**:
-The load and repetitions proposed for a set, computed from the last performance and the slot's progression rule. It is kept with the logged set, with its reason (load up, same load, derived from the previous set, calibration).
+The load and repetitions proposed for a set, computed from the last performance and the slot's progression rule. It is kept with the logged set, with its reason (load up, same load, derived from the previous set, calibration; a deload is kept as derived and a stall as same load).
 _Avoid_: objective, goal
 
 **Progression rule**:
@@ -165,8 +165,12 @@ The rule that decides when a set's load goes up: each set on its own once it rea
 _Avoid_: double progression (too vague)
 
 **Stagnation**:
-A key lift whose performance has not improved for a set number of sessions while sleep and food are on track.
+A slot whose last three sessions at one load all missed the bottom of the rep range on the first set, or never beat the session before; on a key lift, the app also suggests its alternative. The app cannot see sleep or food: they are the lifter's to judge.
 _Avoid_: plateau
+
+**Deload**:
+The answer to a stagnation: the next target about 10 % lighter, rounded down to the movement's increment, after which the progression resumes. UI: « on allège pour repartir ».
+_Avoid_: décharge, reset
 
 **Calibration**:
 The first sessions on a movement without history, used to find working loads, starting light.
