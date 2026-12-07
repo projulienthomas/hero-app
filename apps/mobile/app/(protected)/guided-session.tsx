@@ -4,6 +4,7 @@ import { useKeepAwake } from "expo-keep-awake";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Button, Input } from "heroui-native";
 import {
+	ArrowDownIcon,
 	ArrowUpIcon,
 	CheckIcon,
 	CloudOffIcon,
@@ -49,16 +50,23 @@ function parseNumber(value: string): number | null {
 	return Number.isNaN(parsed) ? null : parsed;
 }
 
-// Why this target: the rule behind it, in a sentence
+// Why this target: the rule behind it, in a sentence. `alternative`: the slot's alternative for a
+// stagnation, offered on a key lift that stagnates while it can still be swapped
 function reasonLabel(
 	step: QueueStep,
 	target: SetTarget | null,
 	noLoad: boolean,
 	allSets: boolean,
+	alternative: string | null,
 ) {
 	if (!target) return null;
 	const more =
 		step.measure === "duration" ? "tiens plus longtemps" : "vise plus de reps";
+	const swap = alternative ? ` Tu peux aussi passer à « ${alternative} ».` : "";
+	if (step.kind === "working" && target.reason === "deload")
+		return `Trois séances sans progresser : on allège pour repartir.${swap}`;
+	if (step.kind === "working" && target.reason === "stalled")
+		return `Trois séances sans progresser : même objectif, ${step.measure === "duration" ? "tiens au moins le bas de la fourchette" : "vise au moins le bas de la fourchette"}.${swap}`;
 	// Without a load, the progression is on the reps or the seconds only
 	if (noLoad)
 		return step.kind === "working"
@@ -301,6 +309,16 @@ export default function GuidedSession() {
 		step.kind !== "switch" &&
 		alternatives.length > 1 &&
 		!guided.queue.some((s) => s.slotId === step.slotId && draft?.sets[s.key]);
+	// A key lift that stagnates suggests its alternative for a stagnation (docs/FLOWS.md, "Swap a
+	// movement"), while the slot can still be swapped and the original movement is the one done
+	const stagnationAlternative =
+		canSwap &&
+		slot?.is_key_lift &&
+		movement?.id === slot.movement_id &&
+		(target?.reason === "deload" || target?.reason === "stalled")
+			? (slot.alternatives.find((a) => a.reason === "stagnation")?.movement
+					.name ?? null)
+			: null;
 	const supersetMembers = slot?.superset_group
 		? guided.day.slots.filter((s) => s.superset_group === slot.superset_group)
 		: [];
@@ -428,10 +446,25 @@ export default function GuidedSession() {
 									{target?.reason === "increase" && (
 										<ArrowUpIcon size={16} color={themeColors.brand} />
 									)}
+									{target?.reason === "deload" && (
+										<ArrowDownIcon size={16} color={themeColors.brand} />
+									)}
 								</View>
-								{reasonLabel(step, target, noLoad, allSets) && (
+								{reasonLabel(
+									step,
+									target,
+									noLoad,
+									allSets,
+									stagnationAlternative,
+								) && (
 									<Text className="text-sm text-muted">
-										{reasonLabel(step, target, noLoad, allSets)}
+										{reasonLabel(
+											step,
+											target,
+											noLoad,
+											allSets,
+											stagnationAlternative,
+										)}
 									</Text>
 								)}
 							</View>

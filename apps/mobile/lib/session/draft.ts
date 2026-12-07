@@ -3,6 +3,11 @@
 // exercise, written once its sets are done; its id is chosen here so a retry never logs it twice.
 // Pure functions, unit-tested with `npm test`; storage lives in draft-storage.ts.
 
+import {
+	storedReason,
+	type StoredTargetReason,
+	type TargetReason,
+} from "../progression/engine.ts";
 import type { RestTimer } from "./rest.ts";
 import type { QueueStep, StepKind } from "./set-queue.ts";
 
@@ -15,7 +20,8 @@ export type DraftTarget = {
 	weight: number | null;
 	repMin: number | null;
 	repMax: number | null;
-	reason: "increase" | "repeat" | "derived" | "calibration";
+	/** The engine's reason; sent as one of the reasons the database stores (`storedReason`) */
+	reason: TargetReason;
 };
 
 export type DraftSet = {
@@ -73,7 +79,7 @@ export type ExercisePayload = {
 		target_weight: number | null;
 		target_rep_min: number | null;
 		target_rep_max: number | null;
-		target_reason: DraftTarget["reason"] | null;
+		target_reason: StoredTargetReason | null;
 	}[];
 };
 
@@ -301,7 +307,7 @@ export function exercisesToSend(
 					target_weight: set.target?.weight ?? null,
 					target_rep_min: set.target?.repMin ?? null,
 					target_rep_max: set.target?.repMax ?? null,
-					target_reason: set.target?.reason ?? null,
+					target_reason: set.target ? storedReason(set.target.reason) : null,
 				};
 			}),
 		});
@@ -360,7 +366,10 @@ export function parseDraft(raw: unknown): SessionDraft | null {
  * (false), or not yet started (null). Once a set is done or skipped the queue keeps that shape, so a
  * change to the movement's setting during the session cannot drop the sets already recorded.
  */
-export function sidesInDraft(draft: SessionDraft, slotId: string): boolean | null {
+export function sidesInDraft(
+	draft: SessionDraft,
+	slotId: string,
+): boolean | null {
 	const keys = [...Object.keys(draft.sets), ...draft.skipped];
 	let sides: boolean | null = null;
 	for (const key of keys) {

@@ -9,6 +9,7 @@ import {
 	warmupRamp,
 	type SetTarget,
 } from "@/lib/progression/engine";
+import { performanceHistory } from "@/lib/progression/history";
 import { DEFAULT_SET_COUNT, targetsFor } from "@/lib/progression/slot-targets";
 import { queryClient } from "@/lib/queries/client";
 import { useLastPerformances, useSaveExercise } from "@/lib/queries/exercises";
@@ -19,7 +20,6 @@ import { useProgram } from "@/lib/queries/programs";
 import { useSession, useUpdateSession } from "@/lib/queries/sessions";
 import {
 	hasNoLoad,
-	setsToArrays,
 	type Movement,
 	type Slot,
 	type Trophy,
@@ -191,19 +191,17 @@ export function useGuidedSession(sessionId: string) {
 	// Targets of a slot's working sets, from the last performance of the movement done today
 	const workingTargets = (slot: Slot): SetTarget[] | null => {
 		const movement = movementFor(slot, swaps);
-		const last = lastPerformances.byMovement.get(movement.id);
+		const performances = lastPerformances.byMovement.get(movement.id);
 		// Unknown history (offline, not cached): no target rather than a wrong calibration
-		if (last === undefined) return null;
-		const { reps, weights } = setsToArrays(last?.logged_sets ?? []);
-		const lastSets = reps.map((r, i) => ({ reps: r, weight: weights[i] }));
-		return targetsFor(slot, movement, lastSets);
+		if (performances === undefined) return null;
+		return targetsFor(slot, movement, performanceHistory(performances));
 	};
 	// What was lifted last time on the movement of a working step: the sets to beat, and when
 	const lastOf = (step: QueueStep) => {
 		if (step.kind !== "working") return null;
 		const slot = slots.find((s) => s.id === step.slotId);
 		if (!slot) return null;
-		const last = lastPerformances.byMovement.get(movementFor(slot, swaps).id);
+		const last = lastPerformances.byMovement.get(movementFor(slot, swaps).id)?.[0];
 		if (!last) return null;
 		// Sets saved without reps by an older build are not sets to beat
 		const sets = lastPerformedSets(last.logged_sets);

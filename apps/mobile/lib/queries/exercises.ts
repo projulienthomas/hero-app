@@ -8,6 +8,9 @@ import {
 import { supabase } from "@/config/supabase";
 
 import { queryKeys, unwrap, unwrapMaybe } from "./client";
+import { newestFirst } from "@/lib/progression/history";
+import type { StoredTargetReason } from "@/lib/progression/engine";
+
 import type { LoggedExerciseWithSession, SetKind, Trophy } from "./types";
 
 const EXERCISE_SELECT =
@@ -68,28 +71,44 @@ export function useLastLoggedMovementId() {
 	});
 }
 
-// Last performance on a movement: the base of the next targets
-export function useLastPerformance(movementId: string | null) {
+// How many performances the targets read: the last one, and the ones before it for a stagnation
+export const PERFORMANCES_READ = 3;
+
+// A movement's performances, newest first by the date of their session (a session logged late for an
+// earlier day does not become the base of the targets), then by when they were recorded. Also sorted
+// on the device by the same rule (lib/progression/history.ts).
+function performancesQuery(movementId: string) {
+	return supabase
+		.from("logged_exercises")
+		.select(PERFORMANCE_SELECT)
+		.eq("movement_id", movementId)
+		.eq("working.kind", "working")
+		.or(PERFORMED_SET, { referencedTable: "working" });
+}
+
+async function readPerformances(
+	query: ReturnType<typeof performancesQuery>,
+): Promise<LoggedExerciseWithSession[]> {
+	const rows: LoggedExerciseWithSession[] = unwrap(
+		await query
+			.order("sessions(date_session)", { ascending: false, nullsFirst: false })
+			.order("created_at", { ascending: false })
+			.limit(PERFORMANCES_READ),
+	);
+	return newestFirst(rows);
+}
+
+// The last performances on a movement, newest first: the first is the base of the next targets
+export function useRecentPerformances(movementId: string | null) {
 	return useQuery({
-		queryKey: [...queryKeys.exercises, "last", movementId],
+		queryKey: [...queryKeys.exercises, "last", movementId, PERFORMANCES_READ],
 		enabled: Boolean(movementId),
-		queryFn: async (): Promise<LoggedExerciseWithSession | null> =>
-			unwrapMaybe(
-				await supabase
-					.from("logged_exercises")
-					.select(PERFORMANCE_SELECT)
-					.eq("movement_id", movementId as string)
-					.eq("working.kind", "working")
-					.or(PERFORMED_SET, { referencedTable: "working" })
-					.order("created_at", { ascending: false })
-					.limit(1)
-					.maybeSingle(),
-			),
+		queryFn: () => readPerformances(performancesQuery(movementId as string)),
 	});
 }
 
-// Last performance of several movements before a session (guided session): the session's own
-// exercises are left out, so its targets do not change while it is being done
+// The last performances of several movements before a session (guided session), newest first: the
+// session's own exercises are left out, so its targets do not change while it is being done
 export function useLastPerformances(
 	movementIds: string[],
 	beforeSessionId: string,
@@ -102,23 +121,17 @@ export function useLastPerformances(
 				movementId,
 				"before",
 				beforeSessionId,
+				PERFORMANCES_READ,
 			],
-			queryFn: async (): Promise<LoggedExerciseWithSession | null> =>
-				unwrapMaybe(
-					await supabase
-						.from("logged_exercises")
-						.select(PERFORMANCE_SELECT)
-						.eq("movement_id", movementId)
-						.eq("working.kind", "working")
-						.or(PERFORMED_SET, { referencedTable: "working" })
-						.or(`session_id.is.null,session_id.neq.${beforeSessionId}`)
-						.order("created_at", { ascending: false })
-						.limit(1)
-						.maybeSingle(),
+			queryFn: () =>
+				readPerformances(
+					performancesQuery(movementId).or(
+						`session_id.is.null,session_id.neq.${beforeSessionId}`,
+					),
 				),
 		})),
 		combine: (results) => ({
-			// undefined: not loaded yet (or not cached offline); null: never performed
+			// undefined: not loaded yet (or not cached offline); empty: never performed
 			byMovement: new Map(movementIds.map((id, i) => [id, results[i]?.data])),
 			isLoading: results.some((result) => result.isLoading),
 		}),
@@ -140,7 +153,7 @@ export type SaveExerciseInput = {
 		target_weight?: number | null;
 		target_rep_min?: number | null;
 		target_rep_max?: number | null;
-		target_reason?: "increase" | "repeat" | "derived" | "calibration" | null;
+		target_reason?: StoredTargetReason | null;
 		duration_seconds?: number | null;
 	}[];
 };

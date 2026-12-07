@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { Button, Input, TextArea } from "heroui-native";
 import {
 	AlignJustifyIcon,
+	ArrowDownIcon,
 	ArrowUpIcon,
 	CheckIcon,
 	EditIcon,
@@ -35,7 +36,10 @@ import { MovementPicker } from "@/components/movement-picker";
 import { Screen } from "@/components/screen";
 import { Sheet } from "@/components/sheet";
 import { Text } from "@/components/ui/text";
-import { useLastPerformance, useSaveExercise } from "@/lib/queries/exercises";
+import {
+	useRecentPerformances,
+	useSaveExercise,
+} from "@/lib/queries/exercises";
 import {
 	slotWithMovementSettings,
 	withMovementSettings,
@@ -44,6 +48,7 @@ import { useMovementSettings, useMovements } from "@/lib/queries/movements";
 import { useProgram } from "@/lib/queries/programs";
 import { useSession } from "@/lib/queries/sessions";
 import { hasNoLoad, prescriptionLabels, type Slot } from "@/lib/queries/types";
+import { performanceHistory } from "@/lib/progression/history";
 import { targetsFor } from "@/lib/progression/slot-targets";
 import { useThemeColors } from "@/lib/theme";
 import { trophyTitle } from "@/lib/trophies";
@@ -143,8 +148,9 @@ export default function NewLoggedExercise() {
 	);
 	const dayMovements = allMovements.filter((m) => dayMovementIds.has(m.id));
 
-	const lastPerformanceQuery = useLastPerformance(movement?.id ?? null);
-	const lastPerformance = lastPerformanceQuery.data ?? null;
+	const performancesQuery = useRecentPerformances(movement?.id ?? null);
+	const performances = performancesQuery.data ?? [];
+	const lastPerformance = performances[0] ?? null;
 	// Done sets only, as the targets count them: the n-th placeholder is the n-th target's last set
 	const lastSets = lastPerformance
 		? lastPerformedSets(lastPerformance.logged_sets).map((set) => ({
@@ -152,7 +158,9 @@ export default function NewLoggedExercise() {
 				weight: set.weight,
 			}))
 		: [];
-	const targets = movement ? targetsFor(slot, movement, lastSets) : [];
+	const targets = movement
+		? targetsFor(slot, movement, performanceHistory(performances))
+		: [];
 	const rangeLabels = slot ? prescriptionLabels(slot) : [];
 	// Done without a load: no load column, the sets are logged at 0 kg
 	const noLoad = movement ? hasNoLoad(movement) : false;
@@ -181,7 +189,7 @@ export default function NewLoggedExercise() {
 	if (
 		prefillKey &&
 		prefillKey !== prefilledFrom &&
-		!lastPerformanceQuery.isLoading
+		!performancesQuery.isLoading
 	) {
 		setPrefilledFrom(prefillKey);
 		setSets(
@@ -278,6 +286,12 @@ export default function NewLoggedExercise() {
 	const notes = [movement?.notes, slot?.note].filter(Boolean).join("\n");
 	const hasCalibration =
 		!noLoad && targets.some((t) => t.reason === "calibration");
+	// Three sessions without progress: a lighter load, or the same target where a lighter one makes no sense
+	const stagnation = targets.some((t) => t.reason === "deload")
+		? "Trois séances sans progresser : on allège pour repartir."
+		: targets.some((t) => t.reason === "stalled")
+			? "Trois séances sans progresser : même objectif, vise au moins le bas de la fourchette."
+			: null;
 
 	return (
 		<View className="flex-1 bg-background">
@@ -350,6 +364,10 @@ export default function NewLoggedExercise() {
 					<Text className="text-sm text-muted mb-3">
 						Première fois sur cet exercice : trouve ta charge en partant léger.
 					</Text>
+				)}
+
+				{movement && stagnation && (
+					<Text className="text-sm text-muted mb-3">{stagnation}</Text>
 				)}
 
 				{/* Sets form */}
@@ -461,6 +479,9 @@ export default function NewLoggedExercise() {
 											</Text>
 											{target?.reason === "increase" && (
 												<ArrowUpIcon size={14} color={themeColors.brand} />
+											)}
+											{target?.reason === "deload" && (
+												<ArrowDownIcon size={14} color={themeColors.brand} />
 											)}
 										</View>
 										<View className="flex-1 max-w-[20%] min-h-12 items-center justify-center">
