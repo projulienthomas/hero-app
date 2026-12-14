@@ -27,14 +27,16 @@ import {
 export const PATHWAY_FORMAT = "hero-app.pathway";
 export const EXPORT_FORMAT = "hero-app.export";
 /**
- * The version the export writes. 3 added plans and their goals (ADR-0011), and the `plan` of an
+ * The version the export writes. 4 added places and their equipment (ADR-0013), a variant's own dose
+ * (`label`, `sets`, `rep_min`, `rep_max`, `hold_seconds`, `load_kg` of an alternative) and the `place`
+ * of a session. 3 added plans and their goals (ADR-0011), and the `plan` of an
  * indicator, a program or a pathway. 2 added what makes the export read back whole: the sessions' exact
  * time, a set's `completed_at`, `movement_settings` and `stage_deleted` in a history. A file of
  * version 1 (an older export, or a file written by hand) still reads: what it lacks is not restored,
  * or found another way (a session of version 1 is matched by its day).
  */
-export const FORMAT_VERSION = 3;
-const VERSIONS = [1, 2, 3] as const;
+export const FORMAT_VERSION = 4;
+const VERSIONS = [1, 2, 3, 4] as const;
 
 /** A problem of the file, at a path such as "pathways[0].stages[1]" ("" for the whole file) */
 export type ImportError = { path: string; message: string };
@@ -342,8 +344,29 @@ const slotSchema = z
 								"connection",
 							])
 							.nullish(),
+						/** A variant's own dose (ADR-0013); a key left out takes the slot's */
+						label: optionalText(60),
+						sets: integer(1, 20).nullish(),
+						rep_min: integer(1, 86400).nullish(),
+						rep_max: integer(1, 86400).nullish(),
+						hold_seconds: integer(1, 3600).nullish(),
+						/** kg, or the band level for an elastic movement */
+						load_kg: z.number().min(0).max(1000).nullish(),
 					})
-					.strict(),
+					.strict()
+					.superRefine((value, ctx) => {
+						if (
+							value.rep_min != null &&
+							value.rep_max != null &&
+							value.rep_min > value.rep_max
+						) {
+							ctx.addIssue({
+								code: z.ZodIssueCode.custom,
+								path: ["rep_max"],
+								message: "doit valoir au moins « rep_min »",
+							});
+						}
+					}),
 			)
 			.nullish(),
 		sets: z.array(setSchema).min(1).max(20).nullish(),
@@ -712,6 +735,8 @@ const loggedSetSchema = z
 const loggedExerciseSchema = z
 	.object({
 		movement: text(200),
+		/** The slot's movement this one was done as a variant of (ADR-0013): read by people, not imported */
+		variant_of: text(200).nullish(),
 		comment: optionalText(200),
 		effort: z.number().min(0).max(10).nullish(),
 		/** The ressenti (lib/session/feel.ts); other keys are kept */
@@ -740,6 +765,8 @@ const sessionSchema = z
 		program: text(200).nullish(),
 		program_day: text(200).nullish(),
 		body_weight_kg: z.number().min(0).nullish(),
+		/** The name of the place it was done at (ADR-0013) */
+		place: text(40).nullish(),
 		comment: z.string().nullish(),
 		done: z.boolean().nullish(),
 		exercises: z.array(loggedExerciseSchema).nullish(),
@@ -757,6 +784,21 @@ const sessionSchema = z
 	});
 
 export type ImportSession = z.infer<typeof sessionSchema>;
+
+// Places (ADR-0013) -----------------------------------------------------------------------------------
+
+const placeSchema = z
+	.object({
+		name: text(40),
+		/** Keys of movements.equipment ('dumbbell', 'bands'…) */
+		equipment: z.array(z.string().trim().min(1).max(40)).max(50).nullish(),
+		band_levels: integer(1, 20).nullish(),
+		dumbbell_min_kg: z.number().gt(0).max(200).nullish(),
+		dumbbell_step_kg: z.number().gt(0).max(50).nullish(),
+	})
+	.strict();
+
+export type ImportPlace = z.infer<typeof placeSchema>;
 
 // Plans and goals (ADR-0011) ------------------------------------------------------------------------
 
@@ -882,6 +924,7 @@ const documentSchema = z
 		movement_settings: z.array(movementSettingSchema).nullish(),
 		sessions: z.array(sessionSchema).nullish(),
 		plans: z.array(planSchema).nullish(),
+		places: z.array(placeSchema).nullish(),
 	})
 	.strict()
 	.superRefine((value, ctx) => {
@@ -914,6 +957,7 @@ const documentSchema = z
 			"Le parcours",
 		);
 		uniqueNames(value.plans, (p) => p.name, ctx, ["plans"], "Le plan");
+		uniqueNames(value.places, (p) => p.name, ctx, ["places"], "Le lieu");
 	});
 
 export type ImportDocument = z.infer<typeof documentSchema>;

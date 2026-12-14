@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+	applyPlaceSwaps,
 	completeStep,
 	createDraft,
 	currentIndex,
@@ -247,6 +248,21 @@ describe("session draft", () => {
 	const at = (minute: number) => new Date(Date.UTC(2026, 9, 16, 9, minute));
 	let ids = 0;
 	const newId = () => `ex-${++ids}`;
+
+	test("the place's variants are put in once, never over a started slot or a swap by hand", () => {
+		let draft = createDraft("s-place", at(0));
+		draft = completeStep(draft, queue, 0, { weight: 50, reps: 10 }, at(1), newId);
+		draft = { ...draft, swaps: { C: "m-hand" } };
+		const placed = applyPlaceSwaps(
+			draft,
+			queue,
+			{ A: "m-variant-a", B: "m-variant-b", C: "m-variant-c" },
+			at(2),
+		);
+		assert.deepEqual(placed.swaps, { B: "m-variant-b", C: "m-hand" });
+		assert.equal(placed.placeApplied, true);
+		assert.equal(applyPlaceSwaps(placed, queue, { B: "m-other" }, at(3)), placed);
+	});
 
 	test("an exercise is ready to send once its slot is done, with its sets in order", () => {
 		let draft = createDraft("s1", at(0));

@@ -32,6 +32,7 @@ import type {
 	GoalRow,
 	IndicatorEntry,
 	IndicatorRow,
+	PlaceRow,
 	PlanRow,
 	ProgramListItem,
 } from "./types";
@@ -65,6 +66,7 @@ export async function readImportContext(
 		plans,
 		goals,
 		profile,
+		places,
 	] = await Promise.all([
 		fetchAllPages<IndicatorRow>(
 			(from, to) =>
@@ -81,7 +83,7 @@ export async function readImportContext(
 			(from, to) =>
 				client
 					.from("movements")
-					.select("id, name, aliases, owner_id, measure")
+					.select("id, name, aliases, owner_id, measure, equipment, primary_muscles")
 					.order("name", { ascending: true })
 					.order("id", { ascending: true })
 					.range(from, to),
@@ -140,7 +142,7 @@ export async function readImportContext(
 				client
 					.from("slots")
 					.select(
-						"id, program_day_id, position, movement_id, superset_group, progression_rule, progression_step, rest_seconds, rest_per_side, tempo, note, cues, effort_cap, tolerance, is_key_lift, finisher_kind, finisher_count, finisher_load_step, finisher_rest_seconds, finisher_movement_id, set_prescriptions(position, rep_min, rep_max, load_rule, load_value, rest_seconds, label, hold_seconds, distance_m), slot_alternatives(movement_id, position, reason)",
+						"id, program_day_id, position, movement_id, superset_group, progression_rule, progression_step, rest_seconds, rest_per_side, tempo, note, cues, effort_cap, tolerance, is_key_lift, finisher_kind, finisher_count, finisher_load_step, finisher_rest_seconds, finisher_movement_id, set_prescriptions(position, rep_min, rep_max, load_rule, load_value, rest_seconds, label, hold_seconds, distance_m), slot_alternatives(movement_id, position, reason, label, set_count, rep_min, rep_max, hold_seconds, load_kg)",
 					)
 					.order("program_day_id", { ascending: true })
 					.order("position", { ascending: true })
@@ -170,6 +172,17 @@ export async function readImportContext(
 			pages,
 		),
 		client.from("profiles").select("active_plan_id").maybeSingle(),
+		// Places, matched by name (ADR-0013); also what an imported program is checked against
+		fetchAllPages<PlaceRow>(
+			(from, to) =>
+				client
+					.from("places")
+					.select("*")
+					.order("position", { ascending: true })
+					.order("id", { ascending: true })
+					.range(from, to),
+			pages,
+		),
 	]);
 	return {
 		userId,
@@ -184,6 +197,7 @@ export async function readImportContext(
 		plans,
 		goals,
 		activePlanId: unwrapMaybe(profile)?.active_plan_id ?? null,
+		places,
 	};
 }
 
@@ -276,11 +290,14 @@ async function configureSlots(
 		}
 		if (tolerance) await writeTolerance(client, ids[i], tolerance);
 		for (const alternative of slot.alternatives) {
-			if (!alternative.reason) continue;
+			if (!alternative.reason && !alternative.dose) continue;
 			unwrap(
 				await client
 					.from("slot_alternatives")
-					.update({ reason: alternative.reason })
+					.update({
+						...(alternative.reason ? { reason: alternative.reason } : {}),
+						...(alternative.dose ?? {}),
+					})
 					.eq("slot_id", ids[i])
 					.eq("movement_id", alternative.movement_id),
 			);
@@ -379,6 +396,9 @@ async function runStep(client: Client, step: ImportStep) {
 			return;
 		case "sessions":
 			await writeSessions(client, step.sessions);
+			return;
+		case "places":
+			unwrap(await client.from("places").insert(step.rows));
 			return;
 		case "plan":
 			unwrap(await client.from("plans").insert(step.row));

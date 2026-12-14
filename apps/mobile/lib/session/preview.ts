@@ -35,6 +35,7 @@ export function sessionPreview(
 				label: row.label ?? null,
 				is_done: row.is_done ?? false,
 				program_day_id: row.program_day_id ?? null,
+				place_id: row.place_id ?? null,
 				comment: row.comment ?? null,
 				body_weight: row.body_weight ?? 0,
 				started_at: row.started_at ?? null,

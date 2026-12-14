@@ -9,6 +9,15 @@ import {
 	warmupRamp,
 	type SetTarget,
 } from "@/lib/progression/engine";
+import { fitTargets, isBandLevel } from "@/lib/equipment/loads";
+import {
+	resolveDay,
+	resolveSlot,
+	swapsOf,
+	variantBadge,
+} from "@/lib/equipment/resolve";
+import { prescriptionTemplate } from "@/lib/equipment/template";
+import { alternativeDone, slotWithVariantDose } from "@/lib/equipment/variant";
 import { performanceHistory } from "@/lib/progression/history";
 import { DEFAULT_SET_COUNT, targetsFor } from "@/lib/progression/slot-targets";
 import { queryClient } from "@/lib/queries/client";
@@ -16,6 +25,7 @@ import { useLastPerformances } from "@/lib/queries/exercises";
 import { lastPerformedSets } from "@/lib/logged-sets";
 import { slotWithMovementSettings } from "@/lib/movement-settings";
 import { useMovementSettings } from "@/lib/queries/movements";
+import { usePlaces } from "@/lib/queries/places";
 import { useProgram } from "@/lib/queries/programs";
 import { useSession, useUpdateSession } from "@/lib/queries/sessions";
 import {
@@ -26,6 +36,7 @@ import {
 } from "@/lib/queries/types";
 
 import {
+	applyPlaceSwaps,
 	completeStep,
 	createDraft,
 	currentIndex,
@@ -129,6 +140,7 @@ export function useGuidedSession(sessionId: string) {
 		sessionQuery.data?.program_day?.program_id ?? null,
 	);
 	const settingsQuery = useMovementSettings();
+	const placesQuery = usePlaces();
 	const updateSession = useUpdateSession();
 	const finishing = useFinishSession();
 	// The device copy of the queries is being read back (lib/queries/persist.ts)
@@ -140,9 +152,13 @@ export function useGuidedSession(sessionId: string) {
 		) ?? null;
 	// The user's settings for library movements: sides and load step
 	const settings = settingsQuery.data ?? new Map();
-	const slots = (day?.slots ?? []).map((slot) =>
+	const baseSlots = (day?.slots ?? []).map((slot) =>
 		slotWithMovementSettings(slot, settings),
 	);
+	// Where the session is done (ADR-0013): its equipment picks the variants and rounds the targets
+	const placeId = sessionQuery.data?.place_id ?? null;
+	const place =
+		(placesQuery.data ?? []).find((item) => item.id === placeId) ?? null;
 
 	const [draft, setDraft] = useState<SessionDraft | null>(null);
 	const [now, setNow] = useState(() => Date.now());
@@ -158,6 +174,14 @@ export function useGuidedSession(sessionId: string) {
 	const mountedRef = useRef(true);
 
 	const swaps = draft?.swaps ?? {};
+	// Each slot with the dose of the variant done today, when it has its own
+	const slots = baseSlots.map((slot) =>
+		slotWithVariantDose(
+			slot,
+			swaps[slot.id],
+			prescriptionTemplate(slot, movementFor(slot, swaps)),
+		),
+	);
 	// Every movement the session may do: the slots', their alternatives' (to swap) and switch finishers'
 	const lastPerformances = useLastPerformances(
 		[
@@ -177,8 +201,32 @@ export function useGuidedSession(sessionId: string) {
 		const performances = lastPerformances.byMovement.get(movement.id);
 		// Unknown history (offline, not cached): no target rather than a wrong calibration
 		if (performances === undefined) return null;
-		return targetsFor(slot, movement, performanceHistory(performances));
+		const history = performanceHistory(performances);
+		// The loads the place's equipment allows; a variant's own load starts a movement never done
+		return fitTargets({
+			targets: targetsFor(slot, movement, history),
+			equipment: movement.equipment,
+			place,
+			lastWeights: (history[0] ?? []).map((set) => set.weight),
+			startLoad: alternativeDone(slot.alternatives, swaps[slot.id])?.load_kg,
+		});
 	};
+	// The badge of a variant the place chose, and the label of the variant done
+	const variantOf = (step: QueueStep) => {
+		const slot = slotOf(step);
+		const swapped = slot ? swaps[slot.id] : undefined;
+		if (!slot || !swapped || step.kind === "switch") return null;
+		return {
+			badge:
+				place && resolveSlot(slot, place).movementId === swapped
+					? variantBadge(place.name)
+					: null,
+			label: alternativeDone(slot.alternatives, swapped)?.label ?? null,
+		};
+	};
+	// A band's load is a level at this place, not kg
+	const isLevel = (step: QueueStep) =>
+		isBandLevel(movementOf(step)?.equipment ?? null, place);
 	// What was lifted last time on the movement of a working step: the sets to beat, and when
 	const lastOf = (step: QueueStep) => {
 		if (step.kind !== "working") return null;
@@ -429,6 +477,18 @@ export function useGuidedSession(sessionId: string) {
 		};
 	}, [sessionId]);
 
+	// The variants of the session's place, put in the draft once the day and the place are known
+	const placeReady =
+		day !== null &&
+		sessionQuery.data !== undefined &&
+		(placeId === null || placesQuery.data !== undefined);
+	useEffect(() => {
+		if (!draftRef.current || draftRef.current.placeApplied || !placeReady)
+			return;
+		const placeSwaps = swapsOf(resolveDay(baseSlots, place));
+		apply((current) => applyPlaceSwaps(current, queue, placeSwaps, new Date()));
+	}, [placeReady, draft === null]);
+
 	// Record when the guided session started
 	const startedAt = sessionQuery.data?.started_at;
 	const draftStartedAt = draft?.startedAt;
@@ -542,6 +602,9 @@ export function useGuidedSession(sessionId: string) {
 		stopRest,
 		swap,
 		alternativesOf,
+		place,
+		variantOf,
+		isLevel,
 		retry: () => send(),
 		finish,
 		discard,

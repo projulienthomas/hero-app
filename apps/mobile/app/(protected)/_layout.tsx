@@ -116,6 +116,21 @@ export default function ProtectedLayout() {
 					name="goal-edit/[id]"
 					options={{ ...EDIT_MODAL, headerTitle: "Objectif" }}
 				/>
+				<Stack.Screen name="places" options={{ headerTitle: "Mon matériel" }} />
+				<Stack.Screen
+					name="place-edit/[id]"
+					options={{ ...EDIT_MODAL, headerTitle: "Lieu" }}
+				/>
+				{/* « Où es-tu ? » before a session: choosing is a sheet */}
+				<Stack.Screen
+					name="session-place"
+					options={{
+						presentation: "formSheet",
+						headerShown: false,
+						sheetAllowedDetents: [0.6, 1],
+						sheetGrabberVisible: true,
+					}}
+				/>
 				<Stack.Screen name="pathways" options={{ headerTitle: "Parcours" }} />
 				<Stack.Screen
 					name="pathway/[id]"

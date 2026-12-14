@@ -56,6 +56,10 @@ import { hasNoLoad, prescriptionLabels, type Slot } from "@/lib/queries/types";
 import { performanceHistory } from "@/lib/progression/history";
 import { stagnationSentence } from "@/lib/progression/reason-text";
 import { targetsFor } from "@/lib/progression/slot-targets";
+import { fitTargets } from "@/lib/equipment/loads";
+import { prescriptionTemplate } from "@/lib/equipment/template";
+import { alternativeDone, slotWithVariantDose } from "@/lib/equipment/variant";
+import { usePlaces } from "@/lib/queries/places";
 import { useThemeColors } from "@/lib/theme";
 import { NEW_TROPHY_TITLE, trophyTitle } from "@/lib/trophies";
 import { cn } from "@/lib/utils";
@@ -111,6 +115,7 @@ export default function NewLoggedExercise() {
 	);
 	const movementsQuery = useMovements();
 	const settingsQuery = useMovementSettings();
+	const placesQuery = usePlaces();
 	const saveExercise = useSaveExercise();
 	const [pickedMovementId, setPickedMovementId] = useState<string | null>(
 		params.movementId ?? null,
@@ -143,7 +148,19 @@ export default function NewLoggedExercise() {
 				s.alternatives.some((a) => a.movement.id === pickedMovementId),
 		) ??
 		null;
-	const slot = daySlot ? slotWithMovementSettings(daySlot, settings) : null;
+	// With the dose of the alternative done, when it has its own (ADR-0013)
+	const slot = daySlot
+		? slotWithVariantDose(
+				slotWithMovementSettings(daySlot, settings),
+				pickedMovementId,
+				prescriptionTemplate(daySlot, movement ?? daySlot.movement),
+			)
+		: null;
+	// Where the session is done: the targets take the loads its equipment allows
+	const place =
+		(placesQuery.data ?? []).find(
+			(item) => item.id === sessionQuery.data?.place_id,
+		) ?? null;
 
 	// Movements of the day are pinned first in the picker (slot movements and their alternatives)
 	const dayMovementIds = new Set(
@@ -164,8 +181,17 @@ export default function NewLoggedExercise() {
 				weight: set.weight,
 			}))
 		: [];
+	const history = performanceHistory(performances);
 	const targets = movement
-		? targetsFor(slot, movement, performanceHistory(performances))
+		? fitTargets({
+				targets: targetsFor(slot, movement, history),
+				equipment: movement.equipment,
+				place,
+				lastWeights: (history[0] ?? []).map((set) => set.weight),
+				startLoad: slot
+					? alternativeDone(slot.alternatives, pickedMovementId)?.load_kg
+					: null,
+			})
 		: [];
 	const rangeLabels = slot ? prescriptionLabels(slot) : [];
 	// Done without a load: no load column, the sets are logged at 0 kg

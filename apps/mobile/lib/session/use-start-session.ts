@@ -2,24 +2,46 @@ import { useRouter } from "expo-router";
 import { Alert } from "react-native";
 
 import { useAuth } from "@/context/supabase-provider";
+import { usePlaces } from "@/lib/queries/places";
 import { usePrograms } from "@/lib/queries/programs";
 import { useCreateSession, useLastSession } from "@/lib/queries/sessions";
 
 /** A program day to start a session from; null starts a free session outside the program */
 export type StartDay = { id: string; name: string } | null;
 
+/**
+ * placeId: where the session is done, once « Où es-tu ? » answered (null: no place said). Left out, a
+ * day of a user who has places asks first.
+ */
+export type StartOptions = { onStarted?: () => void; placeId?: string | null };
+
 // Starts a session and opens it. The body weight starts from the last session's (editable on the
 // session screen). A day run as a « Routine express » opens its checklist instead of the session
-// screen, and asks nothing first. Used by the new session button and the home screen.
+// screen. A user with places (ADR-0013) is asked « Où es-tu ? » first, for a program day: the sheet
+// (app/(protected)/session-place.tsx) starts it with the place. Used by the new session button, the
+// home screen and that sheet.
 export function useStartSession() {
 	const { session } = useAuth();
 	const router = useRouter();
 	const createSession = useCreateSession();
 	const lastSession = useLastSession();
 	const programs = usePrograms();
+	const places = usePlaces();
 
-	const start = (day: StartDay, options: { onStarted?: () => void } = {}) => {
+	const start = (day: StartDay, options: StartOptions = {}) => {
 		if (!session || createSession.isPending) return;
+		if (
+			day !== null &&
+			options.placeId === undefined &&
+			(places.data ?? []).length > 0
+		) {
+			options.onStarted?.();
+			router.push({
+				pathname: "/(protected)/session-place",
+				params: { dayId: day.id, dayName: day.name },
+			});
+			return;
+		}
 		const isQuick =
 			day !== null &&
 			(programs.data ?? []).some((program) =>
@@ -33,6 +55,7 @@ export function useStartSession() {
 				dayId: day?.id ?? null,
 				label: day?.name ?? "Séance libre",
 				bodyWeight: lastSession.data?.body_weight ?? 0,
+				placeId: options.placeId ?? null,
 			},
 			{
 				onSuccess: (created) => {

@@ -36,6 +36,8 @@ function invalidateImported(queryClient: ReturnType<typeof useQueryClient>) {
 		// Plans, their goals and the plan followed (ADR-0011)
 		queryKeys.plans,
 		queryKeys.goals,
+		// Places and their equipment (ADR-0013)
+		queryKeys.places,
 		queryKeys.profile,
 	]) {
 		queryClient.invalidateQueries({ queryKey: key });

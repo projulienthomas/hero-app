@@ -10,6 +10,7 @@ import { FormError } from "@/components/form-error";
 import { useUnsavedChangesGuard } from "@/components/form-guard";
 import { CloseHeader, FormHeader } from "@/components/form-header";
 import { FormScreen, useFormScroll } from "@/components/form-screen";
+import { VariantDoses } from "@/components/variant-dose-sheet";
 import { MovementPicker } from "@/components/movement-picker";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
@@ -879,6 +880,8 @@ export default function SlotSettings() {
 					</View>
 				))}
 			</View>
+
+			{daySlot && <VariantDoses slot={daySlot} />}
 
 			<View className="gap-2">
 				<Text className="text-lg font-semibold">Note</Text>

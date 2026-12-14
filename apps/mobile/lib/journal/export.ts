@@ -70,6 +70,13 @@ export type ExportProgram = {
 				position: number;
 				reason: string | null;
 				movement: Named;
+				/** A variant's own dose (ADR-0013); missing in a row read before the columns existed */
+				label?: string | null;
+				set_count?: number | null;
+				rep_min?: number | null;
+				rep_max?: number | null;
+				hold_seconds?: number | null;
+				load_kg?: number | null;
 			}[];
 			set_prescriptions: {
 				position: number;
@@ -95,8 +102,12 @@ export type ExportSession = {
 	comment: string | null;
 	is_done: boolean;
 	program_day: { name: string; program: Named } | null;
+	/** Where it was done (ADR-0013); missing in older callers */
+	place?: Named;
 	logged_exercises: {
 		created_at: string;
+		/** The slot it was done for, with that slot's movement (ADR-0013); missing in older callers */
+		slot?: { movement: Named } | null;
 		comment: string | null;
 		effort?: number | null;
 		feel?: unknown;
@@ -134,6 +145,8 @@ export type ExportInput = {
 	/** The user's settings of library movements */
 	movementSettings?: MovementSettingForExport[];
 	pathways: PathwayForExport[];
+	/** Places and their equipment (ADR-0013); missing: none */
+	places?: PlaceForExport[];
 	/** Plans and goals (ADR-0011); missing: none */
 	plans?: PlanForExport[];
 	goals?: GoalForExport[];
@@ -148,9 +161,10 @@ const DESCRIPTION = [
 	"`journal` : un élément par jour ayant au moins une valeur, du plus ancien au plus récent ; `values` associe le nom de chaque indicateur à sa valeur ce jour-là. Un jour ou un indicateur absent signifie « non renseigné », pas zéro.",
 	"`format` et `version` identifient le fichier : il se réimporte dans l’application (Réglages, Importer un parcours), qui en reprend tout ce qui n’est pas déjà dans le compte : indicateurs, journal, mouvements et leurs réglages, programmes, parcours et leur historique, séances avec leurs séries.",
 	"`movements` : les mouvements créés par l’utilisateur (la bibliothèque partagée n’y est pas). `measure` vaut reps (répétitions) ou duration (secondes) ; `load_type` external (charge ajoutée), bodyweight_plus (poids du corps plus une charge), assisted (poids du corps avec assistance) ou none (sans charge) ; `unilateral` : fait un côté à la fois ; `increment_kg` : le pas de charge. `movement_settings` : les réglages que l’utilisateur a donnés à des mouvements de la bibliothèque (`movement`, son nom), mêmes clés.",
-	"`programs` : les programmes d’entraînement. `days` → `cadence` (absente : jour sans fréquence attendue ; `kind` per_day ou per_week, `count` séances attendues par jour ou par semaine du lundi au dimanche, `min_gap_hours` délai minimal entre deux séances du jour) et `slots` (un exercice du jour, avec `alternatives`) → `sets` (ce que chaque série demande : fourchette `rep_min`-`rep_max`, en secondes pour un exercice chronométré ; `load_rule` same / percent / step et `load_value` donnent la charge par rapport à la série précédente). `progression_rule` : per_set (chaque série monte seule), all_sets (toutes ensemble), manual, volume_then_load (les répétitions montent jusqu’au haut de la fourchette, puis la charge) ou duration (la durée tenue monte de `progression_step` secondes). `superset_group` : les slots d’un même groupe s’enchaînent en superset. `mode` quick : le jour se fait en « Routine express » (une liste à cocher) ; absent, en séance guidée. `cues` : les consignes du slot (`setup` position de départ, `execution`, `feel` à sentir, `errors` erreurs à éviter, `stop_rule` critère d’arrêt, `progression_note`) ; `effort_cap` : le plafond d’effort sur 10 écrit par l’utilisateur ; `tolerance` : la tolérance d’effort écrite par l’utilisateur (`pain_max` douleur locale sur 10 au plus, `recovery_minutes` minutes pour revenir au calme, `next_day` pas plus forte le lendemain, `consequence` ce que l’utilisateur a écrit pour le cas où elle est dépassée). Dans `sets`, `hold_seconds` est la tenue de chaque répétition et `distance_m` une distance en mètres.",
+	"`programs` : les programmes d’entraînement. `days` → `cadence` (absente : jour sans fréquence attendue ; `kind` per_day ou per_week, `count` séances attendues par jour ou par semaine du lundi au dimanche, `min_gap_hours` délai minimal entre deux séances du jour) et `slots` (un exercice du jour, avec `alternatives`) → `sets` (ce que chaque série demande : fourchette `rep_min`-`rep_max`, en secondes pour un exercice chronométré ; `load_rule` same / percent / step et `load_value` donnent la charge par rapport à la série précédente). `progression_rule` : per_set (chaque série monte seule), all_sets (toutes ensemble), manual, volume_then_load (les répétitions montent jusqu’au haut de la fourchette, puis la charge) ou duration (la durée tenue monte de `progression_step` secondes). `superset_group` : les slots d’un même groupe s’enchaînent en superset. `mode` quick : le jour se fait en « Routine express » (une liste à cocher) ; absent, en séance guidée. `cues` : les consignes du slot (`setup` position de départ, `execution`, `feel` à sentir, `errors` erreurs à éviter, `stop_rule` critère d’arrêt, `progression_note`) ; `effort_cap` : le plafond d’effort sur 10 écrit par l’utilisateur ; `tolerance` : la tolérance d’effort écrite par l’utilisateur (`pain_max` douleur locale sur 10 au plus, `recovery_minutes` minutes pour revenir au calme, `next_day` pas plus forte le lendemain, `consequence` ce que l’utilisateur a écrit pour le cas où elle est dépassée). Dans `sets`, `hold_seconds` est la tenue de chaque répétition et `distance_m` une distance en mètres. Une alternative peut avoir sa propre dose (`label`, `sets` séries, `rep_min`-`rep_max`, `hold_seconds`, `load_kg`, un niveau pour un élastique) ; une clé absente reprend celle du slot.",
+	"`places` : les lieux où l’utilisateur s’entraîne, avec leur matériel (`equipment`, les clés du matériel de la bibliothèque : barbell, dumbbell, bands…), `band_levels` (niveaux d’élastiques), `dumbbell_min_kg` et `dumbbell_step_kg` (plus petit haltère et pas entre deux). Au début d’une séance, l’application prend pour chaque slot le premier mouvement, le sien puis ses alternatives, que le matériel du lieu permet.",
 	"`pathways` : les parcours en étapes que l’utilisateur a écrits ou importés, du principal aux pistes. `baseline` : la période de référence (`from`, `to`). `stages` : les étapes dans l’ordre, avec `expected_days` (durée indicative, jamais lue pour décider), `note`, `days` (les jours de programme à faire pendant l’étape, par `program` et `day`), `criteria` (pour passer à la suite) et `watch` (points de vigilance de l’étape) ; `watch` au niveau du parcours vaut pour toutes ses étapes. Un critère a un `kind` : indicator (`indicator` lu sur les `window_days` derniers jours avec `aggregate` average, sum, min, max ou matching_days, comparé par `comparator` lte (≤) ou gte (≥) à `threshold` ; `reference` baseline compare la moyenne à celle de la période de référence, en écart dans l’unité de l’indicateur ou, avec `reference_mode` percent, en pourcentage de la moyenne de référence ; matching_days compte les jours qui satisfont le seuil, entre `count_min` et `count_max` ; consecutive_days demande que le seuil tienne `count_min` jours de suite, l’état durant jusqu’à ce que la condition de fin (`end_comparator`, `end_threshold`) tienne `end_count` jours de suite, ou sans elle jusqu’au premier jour où le seuil ne tient plus ; avec `reference_days`, la référence est la moyenne, ou avec `reference_stat` median la médiane, des `reference_days` jours précédents au lieu de la période de référence, sans les jours où l’indicateur oui / non `exclude_indicator` vaut oui ; `min_entries` valeurs au moins pour conclure), sessions (`measure` sessions, active_days ou adherence en pourcentage, pour un jour `day` ou ceux de l’étape, `count_min` ou `threshold`, sur `window_days` jours ou depuis le début de l’étape), min_days (`count_min` jours dans l’étape au moins), performance (une même séance compte `sets` séries de `movement` qui atteignent la cible : `measure` reps avec `reps`, duration avec `seconds` ou weight avec `weight`, en kilos ; `weight` avec reps ou duration : seules les séries à cette charge ou plus comptent ; sur `window_days` jours ou depuis le début de l’étape ; `within_tolerance` : seules comptent les séances dont le ressenti reste dans la tolérance du slot) ou manual (une phrase `label` que l’utilisateur confirme lui-même, `confirmed_on`). Un élément `kind` group demande au moins `min_met` de ses `criteria` (avec 1, « A ou B »). Un point de vigilance a une `action` : alert (alerte) ou retreat (proposer de revenir à l’étape précédente), et son message dans `label`. `history` : les passages confirmés, dans l’ordre, avec `kind` start, advance, retreat, jump ou finish, l’étape atteinte (`stage`, avec `stage_deleted` quand cette étape a été supprimée depuis) et le jour (`effective_on`). L’application applique ces règles telles qu’elles sont écrites et ne donne aucun avis.",
-	"`sessions` : les séances, de la plus ancienne à la plus récente : `date` (le jour local), `date_time` (l’heure exacte, en UTC), `started_at` et `ended_at` (le début et la fin d’une séance guidée), `done` (séance terminée), le jour de programme (`program`, `program_day`), `body_weight_kg`, puis `exercises` et leurs `sets`. `type` vaut warmup, working, drop, cheat, switch ou mini ; `side` left / right pour un exercice fait un côté à la fois ; `load_kg`, puis `reps` ou `duration_seconds` ; `completed_at` : quand la série a été faite ; `hold_seconds` (tenue de chaque répétition), `distance_m` et `effort` (sur 10) quand ils ont été notés ; `target` est ce que l’application proposait pour la série (`reason` dit pourquoi). Un exercice peut avoir un `effort` (sur 10) et un `feel` (le ressenti : `level` ok, discomfort ou pain, `pain` sur 10, `note`, et pour la tolérance du slot `recovered` revenue au calme à temps, `worse_next_day` plus forte le lendemain). Les trophées n’y sont pas : l’application les recalcule à partir des séries.",
+	"`sessions` : les séances, de la plus ancienne à la plus récente : `date` (le jour local), `date_time` (l’heure exacte, en UTC), `started_at` et `ended_at` (le début et la fin d’une séance guidée), `done` (séance terminée), le jour de programme (`program`, `program_day`), `body_weight_kg`, `place` (le lieu), puis `exercises` et leurs `sets` ; `variant_of` : l’exercice a été fait comme variante de ce mouvement du programme. `type` vaut warmup, working, drop, cheat, switch ou mini ; `side` left / right pour un exercice fait un côté à la fois ; `load_kg`, puis `reps` ou `duration_seconds` ; `completed_at` : quand la série a été faite ; `hold_seconds` (tenue de chaque répétition), `distance_m` et `effort` (sur 10) quand ils ont été notés ; `target` est ce que l’application proposait pour la série (`reason` dit pourquoi). Un exercice peut avoir un `effort` (sur 10) et un `feel` (le ressenti : `level` ok, discomfort ou pain, `pain` sur 10, `note`, et pour la tolérance du slot `recovered` revenue au calme à temps, `worse_next_day` plus forte le lendemain). Les trophées n’y sont pas : l’application les recalcule à partir des séries.",
 ].join("\n");
 
 // Drops the keys that hold nothing, so the file stays short and a missing key always means "no value"
@@ -311,6 +325,12 @@ function exportPrograms(
 							compact({
 								movement: alternative.movement?.name,
 								reason: alternative.reason,
+								label: alternative.label,
+								sets: alternative.set_count,
+								rep_min: alternative.rep_min,
+								rep_max: alternative.rep_max,
+								hold_seconds: alternative.hold_seconds,
+								load_kg: alternative.load_kg,
 							}),
 						),
 						sets: inOrder(slot.set_prescriptions).map((set) =>
@@ -331,6 +351,31 @@ function exportPrograms(
 			})),
 		}),
 	);
+}
+
+/** A place as the export reads it (a `places` row fits) */
+export type PlaceForExport = {
+	name: string;
+	position: number;
+	equipment: string[];
+	band_levels: number | null;
+	dumbbell_min_kg: number | null;
+	dumbbell_step_kg: number | null;
+};
+
+/** The places and their equipment, in their order (ADR-0013) */
+export function exportPlaces(places: PlaceForExport[]) {
+	return [...places]
+		.sort((a, b) => a.position - b.position)
+		.map((place) =>
+			compact({
+				name: place.name,
+				equipment: place.equipment,
+				band_levels: place.band_levels,
+				dumbbell_min_kg: place.dumbbell_min_kg,
+				dumbbell_step_kg: place.dumbbell_step_kg,
+			}),
+		);
 }
 
 /** The user's settings of library movements, by the movement's name */
@@ -368,6 +413,7 @@ function exportSessions(sessions: ExportSession[]) {
 				program: session.program_day?.program?.name,
 				program_day: session.program_day?.name,
 				body_weight_kg: session.body_weight || null,
+				place: session.place?.name,
 				comment: session.comment,
 				done: session.is_done,
 				exercises: [...session.logged_exercises]
@@ -375,6 +421,12 @@ function exportSessions(sessions: ExportSession[]) {
 					.map((exercise) =>
 						compact({
 							movement: exercise.movement?.name,
+							// Done as a variant of its slot's movement (ADR-0013)
+							variant_of:
+								exercise.slot?.movement?.name &&
+								exercise.slot.movement.name !== exercise.movement?.name
+									? exercise.slot.movement.name
+									: null,
 							comment: exercise.comment,
 							effort: exercise.effort,
 							feel: exercise.feel ?? null,
@@ -436,6 +488,7 @@ export function buildExport(input: ExportInput) {
 			days,
 			pathways: input.pathways,
 		}),
+		places: exportPlaces(input.places ?? []),
 		indicators: exportIndicators(input.indicators, plan, days),
 		journal: journalByDay(input.indicators, input.entries),
 		movements: exportMovements(input.movements),

@@ -171,27 +171,36 @@ export function useSnoozeStage() {
 	});
 }
 
-// The movements performance criteria read, done in any session: their working sets as facts. Under the
-// exercises key, so saving an exercise refetches it. Empty when no pathway has such a criterion.
+// The movements performance criteria read, done in any session, and the variants done for a slot of one
+// of them (ADR-0013): their working sets as facts. Under the exercises key, so saving an exercise
+// refetches it. Empty when no pathway has such a criterion.
 export function usePerformances(pathways: PathwayDetail[]) {
 	const movementIds = performanceMovementIds(pathways);
 	return useQuery({
 		queryKey: [...queryKeys.exercises, "performances", ...movementIds],
 		enabled: movementIds.length > 0,
-		queryFn: async (): Promise<PerformanceFact[]> =>
-			performanceFacts(
+		queryFn: async (): Promise<PerformanceFact[]> => {
+			const slotIds = unwrap(
+				await supabase.from("slots").select("id").in("movement_id", movementIds),
+			).map((slot) => slot.id);
+			const filter = [
+				`movement_id.in.(${movementIds.join(",")})`,
+				...(slotIds.length > 0 ? [`slot_id.in.(${slotIds.join(",")})`] : []),
+			].join(",");
+			return performanceFacts(
 				await fetchAllPages<PerformanceRow>((first, last) =>
 					supabase
 						.from("logged_exercises")
 						.select(
-							"movement_id, session_id, created_at, feel, sessions(date_session), slot:slots(tolerance), logged_sets(set_order, kind, side, reps, weight, duration_seconds)",
+							"movement_id, session_id, created_at, feel, sessions(date_session), slot:slots(movement_id, tolerance), logged_sets(set_order, kind, side, reps, weight, duration_seconds)",
 						)
-						.in("movement_id", movementIds)
+						.or(filter)
 						.order("created_at", { ascending: false })
 						.order("id", { ascending: true })
 						.range(first, last),
 				),
-			),
+			);
+		},
 	});
 }
 

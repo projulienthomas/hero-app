@@ -63,12 +63,19 @@ export type SummarySession = {
 	comment: string | null;
 	is_done: boolean;
 	program_day: { name: string; program: { name: string } | null } | null;
+	/** Where it was done (ADR-0013); missing in older callers */
+	place?: { name: string } | null;
 	logged_exercises: {
 		created_at: string;
 		comment: string | null;
 		/** The feel noted, and its slot's tolerance, for a performance criterion « sans dépasser » */
 		feel?: unknown;
-		slot?: { tolerance: unknown } | null;
+		/** The slot it was done for, with that slot's movement (ADR-0013) and tolerance; missing in older callers */
+		slot?: {
+			movement_id?: string;
+			movement?: { id?: string; name: string } | null;
+			tolerance?: unknown;
+		} | null;
 		movement: {
 			id?: string;
 			name: string;
@@ -202,7 +209,13 @@ function pathwaySections(input: SummaryInput, from: DayKey): string[] {
 									sessions: { date_session: session.date_session },
 									logged_sets: exercise.logged_sets,
 									feel: exercise.feel,
-									slot: exercise.slot ?? null,
+									// A variant counts for its slot's movement (ADR-0013); the slot's tolerance (ADR-0012)
+									slot: exercise.slot
+										? {
+												movement_id: exercise.slot.movement_id,
+												tolerance: exercise.slot.tolerance,
+											}
+										: null,
 								},
 							]
 						: [],
@@ -564,7 +577,13 @@ function exerciseLine(
 	);
 	const working = sets.filter((set) => set.kind !== "warmup");
 	const warmups = sets.length - working.length;
-	const name = exercise.movement?.name ?? "Exercice supprimé";
+	// Done as a variant of the slot's movement (ADR-0013): which one, said once
+	const slotMovement = exercise.slot?.movement?.name;
+	const variant =
+		slotMovement && exercise.movement && slotMovement !== exercise.movement.name
+			? ` (variante de ${slotMovement})`
+			: "";
+	const name = `${exercise.movement?.name ?? "Exercice supprimé"}${variant}`;
 	const parts: string[] = [];
 	const texts = (side: "left" | "right" | null) =>
 		working
@@ -627,6 +646,7 @@ function sessionsSection(input: SummaryInput, from: DayKey): string | null {
 		const lines = [
 			`### ${weekdayDay(day)} — ${name}${program ? ` (${program})` : ""}`,
 		];
+		if (session.place?.name) lines.push(`Lieu : ${session.place.name}`);
 		if (session.body_weight) {
 			lines.push(`Poids du corps : ${formatNumber(session.body_weight)} kg`);
 		}

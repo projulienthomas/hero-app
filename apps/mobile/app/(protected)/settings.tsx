@@ -11,6 +11,7 @@ import {
 	LineChart,
 	LogOut,
 	type LucideIcon,
+	MapPin,
 	MessageSquare,
 	SlidersHorizontal,
 	Timer,
@@ -38,6 +39,12 @@ type Link = {
 // The plan, its programs and its pathways are opened from the Mon plan tab
 const TRAINING: Link[] = [
 	{ label: "Mes exercices", icon: Dumbbell, href: "/movements" },
+	{
+		label: "Mon matériel",
+		description: "Tes lieux et leur matériel",
+		icon: MapPin,
+		href: "/places",
+	},
 	{ label: "Statistiques", icon: BarChart3, href: "/stats" },
 	{ label: "Trophées", icon: Trophy, href: "/trophies" },
 	{ label: "Minuteur", icon: Timer, href: "/timer" },

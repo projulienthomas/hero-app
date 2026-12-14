@@ -25,7 +25,7 @@ import type {
 
 // slots has two foreign keys to movements (movement, finisher): each embed names its own
 const PROGRAM_SELECT =
-	"*, program_days(*, slots(*, movement:movements!slots_movement_id_fkey(*), finisher_movement:movements!slots_finisher_movement_id_fkey(*), alternatives:slot_alternatives(position, reason, movement:movements(*)), set_prescriptions(*)))";
+	"*, program_days(*, slots(*, movement:movements!slots_movement_id_fkey(*), finisher_movement:movements!slots_finisher_movement_id_fkey(*), alternatives:slot_alternatives(position, reason, label, set_count, rep_min, rep_max, hold_seconds, load_kg, movement:movements(*)), set_prescriptions(*)))";
 
 const byPosition = (a: { position: number }, b: { position: number }) =>
 	a.position - b.position;

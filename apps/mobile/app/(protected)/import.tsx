@@ -14,6 +14,7 @@ import { useFormScroll } from "@/components/form-screen";
 import { Chip } from "@/components/chip";
 import { Screen } from "@/components/screen";
 import { Text } from "@/components/ui/text";
+import { fileEquipmentGaps } from "@/lib/equipment/import-check";
 import { errorMessage } from "@/lib/errors";
 import type { ConflictPolicy } from "@/lib/journal/csv-import";
 import { dayKeyOf } from "@/lib/journal/dates";
@@ -34,6 +35,7 @@ import {
 	JSON_TYPES,
 	pickTextFile,
 } from "@/lib/pick-text-file";
+import { equipmentLabel } from "@/lib/movement-library";
 import { useImportContext, useRunImport } from "@/lib/queries/import";
 import { useProfile } from "@/lib/queries/profile";
 import { useSetActiveProgram } from "@/lib/queries/programs";
@@ -132,12 +134,63 @@ function summaryLines(summary: ImportSummary): string[] {
 	} else if (summary.goals > 0) {
 		lines.push(`Objectifs : ${summary.goals} à ajouter.`);
 	}
+	if (summary.places) {
+		lines.push(
+			`Lieux : ${summary.places.created.length} à créer${names(summary.places.created)}, ${summary.places.existing.length} déjà présent${summary.places.existing.length > 1 ? "s" : ""}.`,
+		);
+	}
 	if (sessions.created + sessions.completed + sessions.existing > 0) {
 		lines.push(
 			`Séances : ${sessions.created} à créer${sessions.completed > 0 ? `, ${sessions.completed} à compléter` : ""}${sessions.exercises > 0 ? ` (${count(sessions.exercises, "exercice")} avec leurs séries)` : ""}, ${sessions.existing} déjà présente${sessions.existing > 1 ? "s" : ""}.`,
 		);
 	}
 	return lines;
+}
+
+// The exercises of the file's programs a place cannot do with its equipment (ADR-0013), with the
+// program's alternatives that place allows, else library movements on the same muscle. Suggestions to
+// look at in the program: nothing is replaced.
+function EquipmentGaps(props: {
+	document: ImportDocument;
+	context: ImportContext;
+}) {
+	const gaps = fileEquipmentGaps(
+		props.document,
+		props.context.movements.map((movement) => ({
+			...movement,
+			equipment: movement.equipment ?? null,
+			primary_muscles: movement.primary_muscles ?? [],
+		})),
+		props.context.places ?? [],
+	);
+	if (gaps.length === 0) return null;
+	return (
+		<View className="gap-2">
+			<Text className="text-sm font-medium">Matériel</Text>
+			{gaps.map((entry) => (
+				<View key={entry.place} className="gap-1">
+					<Text className="text-sm">
+						{entry.place} : {count(entry.gaps.length, "exercice")} sans le
+						matériel nécessaire
+					</Text>
+					{entry.gaps.map((gap, i) => (
+						<Text key={`${gap.day}-${i}`} className="text-sm text-muted">
+							{`· ${gap.movement} (${gap.day}, ${equipmentLabel(gap.equipment)}) : `}
+							{gap.alternatives.length > 0
+								? `alternative du programme possible ici : ${gap.alternatives.join(", ")}`
+								: gap.suggestions.length > 0
+									? `à remplacer par toi si tu veux, par exemple ${gap.suggestions.join(", ")} (même muscle)`
+									: "aucune alternative possible ici"}
+						</Text>
+					))}
+				</View>
+			))}
+			<Text className="text-xs text-muted">
+				Rien n’est remplacé : ajoute une alternative dans le programme si tu le
+				souhaites.
+			</Text>
+		</View>
+	);
 }
 
 // The end of an import: what it created that can be followed. Nothing is made active or started
@@ -444,6 +497,12 @@ export default function Import() {
 							{warning}
 						</Text>
 					))}
+					{"document" in checked && (
+						<EquipmentGaps
+							document={checked.document}
+							context={checked.context}
+						/>
+					)}
 					{plan.summary.journal.rejected.length > 0 && (
 						<View className="gap-1">
 							<Text className="text-sm font-medium text-danger">

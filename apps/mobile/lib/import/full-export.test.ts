@@ -751,7 +751,7 @@ function sourceAccount(): Account {
 
 test("the export carries what makes it read back: exact times, settings, deleted stages", () => {
 	const data = exportOf(sourceAccount());
-	assert.equal(data.version, 3);
+	assert.equal(data.version, 4);
 	assert.deepEqual(data.movement_settings, [
 		{
 			movement: "Mouvement de bibliothèque",

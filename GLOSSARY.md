@@ -38,6 +38,18 @@ _Avoid_: lest (for the added load itself, say "added load")
 The smallest load step available for a movement at the user's gym, such as 2.5 kg on a barbell or 2 kg between dumbbells.
 _Avoid_: step, palier
 
+**Equipment**:
+What a movement needs, one key of the library's list (`movements.equipment`: barbell, dumbbell, bands, cable, machine…). A movement done with the body only, or without equipment said, needs nothing and is possible anywhere. UI: "Matériel".
+_Avoid_: gear, apparatus
+
+**Place**:
+Where the user trains (« Maison », « Salle », « Bureau ») and the **equipment** they have there, with the number of **band levels**, the lightest dumbbell and the step between two dumbbells. A user can have none: sessions then run the slot's movement, as before. UI: "Mon matériel", "Lieu". In code: `places`, ADR-0013.
+_Avoid_: location, gym (for a place in general)
+
+**Band level**:
+The load of a movement done with elastic bands at a place with **band levels**: a whole number from 1 (the lightest) to the place's count, noted in place of kg, and raised or lowered one level at a time. UI: "Niveau d’élastique".
+_Avoid_: resistance, band kg
+
 ## Programs
 
 **Program template**:
@@ -77,8 +89,12 @@ A slot that offers several movements, where the user picks one for the whole pro
 _Avoid_: option, variant
 
 **Alternative**:
-A movement that may replace a slot's movement for a while, for a stated reason: equipment, preference, pain, stagnation or poor mind-muscle connection.
+A movement that may replace a slot's movement for a while, for a stated reason: equipment, preference, pain, stagnation or poor mind-muscle connection. It can carry its own **dose** and a label; a value it does not give comes from the slot.
 _Avoid_: substitute, swap
+
+**Variant**:
+The alternative actually done in place of a slot's movement in a session: picked by the **place** at the start of the session (the slot's movement first, then its alternatives by position, the first one the place's equipment allows) or by hand before the slot's first set. Done with the alternative's own dose when it has one. History and targets stay per movement, so each variant is compared with itself. UI: badge « variante Maison ».
+_Avoid_: substitute, swap (for the one done)
 
 **Key lift**:
 A slot whose progression is the priority of its program day, usually a heavy compound movement done first.
@@ -206,6 +222,10 @@ The first sessions on a movement without history, used to find working loads, st
 **Session**:
 One training occurrence on a date, for one program day, with the lifter's body weight.
 _Avoid_: workout, séance, training
+
+**Où es-tu ?**:
+The sheet that opens before a program day's session, guided or **Routine express**, for a user with **places**: one tap on the place, the last one used already picked, shows each slot's **variant** there and says which slots have nothing possible before starting. The place is kept on the session (`sessions.place_id`). « Sans lieu » runs the slots' own movements.
+_Avoid_: location picker
 
 **Guided session**:
 A session run set by set from its program day: the app shows the next set and its target, starts the rest when a set is done, and keeps the session on the phone until each logged exercise is saved. The default **execution mode** of a program day.

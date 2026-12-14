@@ -29,6 +29,7 @@ import { defaultRange } from "../program/default-prescription.ts";
 import { readTolerance, type Tolerance } from "../session/tolerance.ts";
 import { MAX_PINNED, type Indicator } from "../journal/indicators.ts";
 import type { Entry } from "../journal/values.ts";
+import type { Place } from "../equipment/places.ts";
 import {
 	cleanCriterion,
 	criterionDraft,
@@ -68,6 +69,9 @@ export type ExistingMovement = {
 	owner_id: string | null;
 	/** Whether its sets count reps or seconds: the default sets of a slot imported without any */
 	measure?: "reps" | "duration";
+	/** What the import checks against the places (ADR-0013); missing in older callers */
+	equipment?: string | null;
+	primary_muscles?: string[];
 };
 
 /** A program with its days (a row of usePrograms fits) */
@@ -120,6 +124,8 @@ export type ImportContext = PlansContext & {
 	 * exercises as the file is left as it is.
 	 */
 	slots?: ExistingSlot[];
+	/** The user's places (ADR-0013), by name: a place of the file already there is kept as it is */
+	places?: (Place & { id: string })[];
 };
 
 /** A slot of the account as the plan compares it with the file */
@@ -140,11 +146,11 @@ export type ExistingSlot = Omit<
 	/** Absent in older callers: none */
 	tolerance?: unknown;
 	set_prescriptions: (SetInput & { position: number })[];
-	slot_alternatives: {
+	slot_alternatives: ({
 		movement_id: string;
 		position: number;
 		reason: SlotPlan["alternatives"][number]["reason"];
-	}[];
+	} & Partial<AlternativeDose>)[];
 };
 
 // The steps ----------------------------------------------------------------------------------------
@@ -222,6 +228,36 @@ export type SetInput = {
 	distance_m?: number | null;
 };
 
+/** A variant's own dose (ADR-0013), the columns of slot_alternatives; null: the slot's */
+export type AlternativeDose = {
+	label: string | null;
+	set_count: number | null;
+	rep_min: number | null;
+	rep_max: number | null;
+	hold_seconds: number | null;
+	load_kg: number | null;
+};
+
+const DOSE_KEYS = [
+	"label",
+	"set_count",
+	"rep_min",
+	"rep_max",
+	"hold_seconds",
+	"load_kg",
+] as const;
+
+export type PlaceInsert = {
+	id: string;
+	owner_id: string;
+	name: string;
+	equipment: string[];
+	band_levels: number | null;
+	dumbbell_min_kg: number | null;
+	dumbbell_step_kg: number | null;
+	position: number;
+};
+
 export type SlotPlan = {
 	movement_id: string;
 	alternatives: {
@@ -233,6 +269,8 @@ export type SlotPlan = {
 			| "stagnation"
 			| "connection"
 			| null;
+		/** Only when the file gives a dose for it */
+		dose?: AlternativeDose;
 	}[];
 	/** Slots of a day with the same number are done as a superset */
 	superset_group: number | null;
@@ -307,6 +345,8 @@ export type ImportStep =
 			transitions: TransitionInsert[];
 	  }
 	| { kind: "movement_settings"; label: string; rows: MovementSettingInsert[] }
+	/** Places and their equipment (ADR-0013) */
+	| { kind: "places"; label: string; rows: PlaceInsert[] }
 	/** Journal values, an upsert on (indicator, day) */
 	| { kind: "entries"; label: string; rows: Entry[] }
 	/** Sessions with their exercises (save_exercise), a few at a time */
@@ -341,6 +381,8 @@ export type ImportSummary = {
 	plans: { created: string[]; existing: string[] };
 	/** Goals created */
 	goals: number;
+	/** Places (ADR-0013); missing in a summary made before them */
+	places?: { created: string[]; existing: string[] };
 };
 
 /**
@@ -384,6 +426,21 @@ export const SESSION_BATCH = 10;
 const key = (name: string) => name.trim().toLowerCase();
 const blankToNull = (value: string | null | undefined) =>
 	value?.trim() ? value.trim() : null;
+
+/** The dose an alternative of the file gives (ADR-0013), null when it gives none */
+function alternativeDose(
+	alternative: NonNullable<ImportSlot["alternatives"]>[number],
+): AlternativeDose | null {
+	const dose: AlternativeDose = {
+		label: blankToNull(alternative.label),
+		set_count: alternative.sets ?? null,
+		rep_min: alternative.rep_min ?? null,
+		rep_max: alternative.rep_max ?? null,
+		hold_seconds: alternative.hold_seconds ?? null,
+		load_kg: alternative.load_kg ?? null,
+	};
+	return DOSE_KEYS.some((key) => dose[key] !== null) ? dose : null;
+}
 
 const FREE: DayCadence = {
 	cadence: "free",
@@ -529,20 +586,26 @@ export function compareDaySlots(
 		(slot, i) =>
 			sameSettings(slot, plans[i].settings) &&
 			sameSets(slot, plans[i].sets) &&
-			orderedAlternatives(slot).every(
-				(alternative) =>
-					alternative.reason ===
-					(plans[i].alternatives.find(
-						(a) => a.movement_id === alternative.movement_id,
-					)?.reason ?? null),
-			),
+			orderedAlternatives(slot).every((alternative) => {
+				const planned = plans[i].alternatives.find(
+					(a) => a.movement_id === alternative.movement_id,
+				);
+				return (
+					alternative.reason === (planned?.reason ?? null) &&
+					DOSE_KEYS.every(
+						(key) => (alternative[key] ?? null) === (planned?.dose?.[key] ?? null),
+					)
+				);
+			}),
 	);
 	if (configured && sameSupersets(slots, plans)) return "same";
 	const untouched = slots.every((slot) => {
 		return (
 			sameSettings(slot, UNCONFIGURED) &&
 			slot.superset_group === null &&
-			slot.slot_alternatives.every((a) => a.reason === null) &&
+			slot.slot_alternatives.every(
+				(a) => a.reason === null && DOSE_KEYS.every((key) => (a[key] ?? null) === null),
+			) &&
 			[defaultRange("reps"), defaultRange("duration")].some((range) =>
 				sameSets(slot, defaultSets(range)),
 			)
@@ -806,6 +869,36 @@ export function planImport(
 		}
 	}
 
+	// Places (ADR-0013): those the account has, by name, are kept as they are
+	const places = new Map(
+		(ctx.places ?? []).map((place) => [key(place.name), place.id]),
+	);
+	if (doc.places?.length) {
+		summary.places = { created: [], existing: [] };
+		const rows: PlaceInsert[] = [];
+		for (const place of doc.places) {
+			if (places.has(key(place.name))) {
+				summary.places?.existing.push(place.name.trim());
+				continue;
+			}
+			const row: PlaceInsert = {
+				id: options.newId(),
+				owner_id: ctx.userId,
+				name: place.name.trim(),
+				equipment: [...new Set(place.equipment ?? [])],
+				band_levels: place.band_levels ?? null,
+				dumbbell_min_kg: place.dumbbell_min_kg ?? null,
+				dumbbell_step_kg: place.dumbbell_step_kg ?? null,
+				position: places.size,
+			};
+			places.set(key(row.name), row.id);
+			rows.push(row);
+			summary.places?.created.push(row.name);
+		}
+		if (rows.length > 0)
+			steps.push({ kind: "places", label: "Lieux et matériel", rows });
+	}
+
 	const movementId = (name: string, path: string) =>
 		found(name) ??
 		fail(
@@ -841,6 +934,9 @@ export function planImport(
 					`${at}.alternatives[${a}].movement`,
 				),
 				reason: alternative.reason ?? null,
+				...(alternativeDose(alternative)
+					? { dose: alternativeDose(alternative) as AlternativeDose }
+					: {}),
 			}));
 			const finisher = slot.finisher ?? null;
 			const finisherMovement =
@@ -1498,6 +1594,7 @@ export function planImport(
 			movementId,
 			programDay: (program, day) =>
 				programs.get(key(program))?.days.get(key(day)) ?? null,
+			place: (name) => places.get(key(name)) ?? null,
 		});
 		warnings.push(...sessions.warnings);
 		summary.sessions = {

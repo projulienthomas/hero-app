@@ -743,3 +743,27 @@ test("baseline: a percentage at a threshold written with many decimals meets it"
 		"not_met",
 	);
 });
+
+test("a variant done for a slot of the criterion's movement counts; a variant's own criterion does not count the slot", () => {
+	const variant = {
+		...exercise("m2", local(2026, 6, 20), [reps(20, 1), reps(20, 1), reps(20, 1)]),
+		slot: { movement_id: "m1" },
+	};
+	const own = { ...exercise("m1", local(2026, 6, 21), [reps(5, 1)]), slot: { movement_id: "m1" } };
+	const facts = performanceFacts([variant, own]);
+	assert.equal(facts[0].slotMovementId, "m1");
+	// Its own movement: no slotMovementId
+	assert.equal("slotMovementId" in facts[1], false);
+	assert.equal(evaluateCriterion(threeByTwenty, context(facts)).status, "met");
+	const onVariant = { ...threeByTwenty, id: "p2", movement_id: "m3" };
+	const another = { ...exercise("m1", local(2026, 6, 22), [reps(20, 1), reps(20, 1), reps(20, 1)]), slot: { movement_id: "m3" } };
+	// m1 done for a slot of m3 counts for m3; m2 done for m1's slot never counts for m3
+	assert.equal(
+		evaluateCriterion(onVariant, context(performanceFacts([variant, another]))).status,
+		"met",
+	);
+	assert.equal(
+		evaluateCriterion(onVariant, context(performanceFacts([variant]))).status,
+		"insufficient_data",
+	);
+});

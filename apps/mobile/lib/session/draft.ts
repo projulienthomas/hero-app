@@ -68,6 +68,8 @@ export type SessionDraft = {
 	rest: RestTimer | null;
 	/** Alternative done instead of a slot's movement this session, by slot id (absent in older drafts) */
 	swaps?: Record<string, string>;
+	/** The variants of the session's place were put in swaps once (ADR-0013); absent in older drafts */
+	placeApplied?: boolean;
 };
 
 export type ExercisePayload = {
@@ -240,6 +242,27 @@ export function swapMovement(
 	if (movementId) swaps[slotId] = movementId;
 	else delete swaps[slotId];
 	return { ...draft, swaps, updatedAt: now.toISOString() };
+}
+
+/**
+ * The variants the session's place calls for (lib/equipment/resolve.ts, swapsOf), put in once: a slot
+ * already started or already swapped by hand keeps what it has. Later changes are the user's swaps.
+ */
+export function applyPlaceSwaps(
+	draft: SessionDraft,
+	queue: QueueStep[],
+	placeSwaps: Record<string, string>,
+	now: Date,
+): SessionDraft {
+	if (draft.placeApplied) return draft;
+	const swaps = { ...(draft.swaps ?? {}) };
+	for (const [slotId, movementId] of Object.entries(placeSwaps)) {
+		const started = queue.some(
+			(step) => step.slotId === slotId && draft.sets[step.key],
+		);
+		if (!started && !swaps[slotId]) swaps[slotId] = movementId;
+	}
+	return { ...draft, swaps, placeApplied: true, updatedAt: now.toISOString() };
 }
 
 /**
