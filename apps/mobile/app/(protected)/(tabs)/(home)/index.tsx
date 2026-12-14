@@ -21,7 +21,7 @@ import {
 import { Screen } from "@/components/screen";
 import type { Starter } from "@/components/today-card";
 import { Text } from "@/components/ui/text";
-import { resolveDashboard } from "@/lib/dashboard/registry";
+import { RECENT_DAYS, resolveDashboard } from "@/lib/dashboard/registry";
 import { errorMessage } from "@/lib/errors";
 import { addDays, dateOfDayKey, dayKeyOf } from "@/lib/journal/dates";
 import {
@@ -30,6 +30,13 @@ import {
 	routineIndicators,
 } from "@/lib/journal/indicators";
 import { journalProgress } from "@/lib/journal/values";
+import { milestones, recentMilestones } from "@/lib/motivation/milestones";
+import { personalRecords, recentRecords } from "@/lib/motivation/records";
+import {
+	regularity,
+	watchHolds,
+	withProgramStart,
+} from "@/lib/motivation/regularity";
 import { dueToday } from "@/lib/pathway/cadence";
 import { homePlan, isEmptyHome } from "@/lib/pathway/home";
 import { activeDays, criteriaDays, sessionFacts } from "@/lib/pathway/model";
@@ -42,6 +49,7 @@ import { dayStatuses } from "@/lib/pathway/streaks";
 import { activeProgramOf } from "@/lib/program/rotation";
 import { useHomeLayout } from "@/lib/queries/home-layout";
 import { useIndicatorEntries, useIndicators } from "@/lib/queries/journal";
+import { useGoals } from "@/lib/queries/plans";
 import {
 	PATHWAY_HISTORY_DAYS,
 	usePathways,
@@ -50,6 +58,7 @@ import {
 } from "@/lib/queries/pathways";
 import { useProfile } from "@/lib/queries/profile";
 import { usePrograms } from "@/lib/queries/programs";
+import { useRecordRows } from "@/lib/queries/records";
 import { useSessionsRange } from "@/lib/queries/sessions";
 import { useStartSession } from "@/lib/session/use-start-session";
 import { useThemeColors } from "@/lib/theme";
@@ -124,6 +133,9 @@ export default function Home() {
 	const pathwaysQuery = usePathways();
 	const performances = usePerformances(pathwaysQuery.data ?? []);
 	const snoozes = useSnoozes();
+	// The milestones and the records: their widgets show once they have something recent
+	const goals = useGoals();
+	const recordRows = useRecordRows();
 	const layout = useHomeLayout();
 	const [refreshing, setRefreshing] = useState(false);
 	const [customizing, setCustomizing] = useState(false);
@@ -187,6 +199,25 @@ export default function Home() {
 		pinned: pinnedIndicators(allIndicators),
 		statuses,
 		entries,
+		regularity: regularity({
+			today,
+			days: withProgramStart(days, programs.data ?? []),
+			sessions: facts,
+			indicators: allIndicators,
+			entries,
+			statuses,
+			watch: watchHolds(followed),
+		}),
+		milestones: recentMilestones(
+			milestones(pathways, goals.data ?? []),
+			today,
+			RECENT_DAYS,
+		),
+		records: recentRecords(
+			personalRecords(recordRows.data ?? []),
+			today,
+			RECENT_DAYS,
+		),
 	};
 	const dashboard = resolveDashboard(data, layout.data);
 	const widgets = [

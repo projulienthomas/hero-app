@@ -25,6 +25,7 @@ import {
 	useUpdateSession,
 } from "@/lib/queries/sessions";
 import type { Session } from "@/lib/queries/types";
+import { celebrateSession } from "@/lib/session/celebrate";
 import { dropDraft, useFinishSession } from "@/lib/session/use-finish-session";
 import { useThemeColors } from "@/lib/theme";
 import {
@@ -35,7 +36,7 @@ import {
 	TrashIcon,
 } from "lucide-react-native";
 import { createTapGuard } from "@/lib/tap-guard";
-import { NEW_TROPHY_TITLE, trophyTitle } from "@/lib/trophies";
+import { trophyTitle } from "@/lib/trophies";
 
 type FormState = {
 	body_weight: string;
@@ -310,20 +311,15 @@ export default function SessionDetail() {
 				return;
 			}
 			setOriginalFormState(formState);
-			if (result.newTrophies.length > 0) {
-				Alert.alert(
-					NEW_TROPHY_TITLE,
-					result.newTrophies
-						.map(
-							(trophy) =>
-								`${trophyTitle(trophy.trophy_type)} (${trophy.description})`,
-						)
-						.join("\n"),
-					[{ text: "OK", onPress: leave }],
-				);
-			} else {
-				leave();
-			}
+			// The trophies won and the records beaten, in one alert
+			await celebrateSession({
+				sessionId: session.id,
+				trophyLines: result.newTrophies.map(
+					(trophy) =>
+						`${trophyTitle(trophy.trophy_type)} (${trophy.description})`,
+				),
+				onDone: leave,
+			});
 		} catch (error) {
 			Alert.alert(
 				"Erreur",

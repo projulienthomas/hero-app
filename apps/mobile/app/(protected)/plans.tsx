@@ -1,3 +1,4 @@
+import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { Button } from "heroui-native";
 import { ArchiveRestore, Pencil, Plus } from "lucide-react-native";
@@ -8,6 +9,7 @@ import { GoalRow } from "@/components/goal-row";
 import { Screen } from "@/components/screen";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
+import { goalCelebration } from "@/lib/motivation/milestones";
 import { dayKeyOf } from "@/lib/journal/dates";
 import { plural } from "@/lib/pathway/explain";
 import { currentPlans } from "@/lib/plan/resolve";
@@ -72,6 +74,14 @@ export default function PlansScreen() {
 						setAchieved.mutate(
 							{ id, achievedAt: new Date().toISOString() },
 							{
+								// A goal achieved is a milestone, celebrated soberly
+								onSuccess: () => {
+									Haptics.notificationAsync(
+										Haptics.NotificationFeedbackType.Success,
+									);
+									const alert = goalCelebration(title);
+									Alert.alert(alert.title, alert.message);
+								},
 								onError: (error) =>
 									Alert.alert(
 										"Erreur",

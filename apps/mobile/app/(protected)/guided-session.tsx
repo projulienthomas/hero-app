@@ -47,6 +47,7 @@ import { FormError } from "@/components/form-error";
 import { hasCues } from "@/lib/program/cues";
 import { durationText, slotDoseLine } from "@/lib/program/dose-text";
 import { hasNoLoad, type ProgressionRule } from "@/lib/queries/types";
+import { celebrateSession } from "@/lib/session/celebrate";
 import { feelToSave } from "@/lib/session/feel";
 import type { SetTarget } from "@/lib/progression/engine";
 import {
@@ -264,20 +265,15 @@ export default function GuidedSession() {
 						pathname: "/(protected)/session/[id]",
 						params: { id: params.sessionId },
 					});
-				if (result.trophies.length > 0) {
-					Alert.alert(
-						"Nouveaux trophées 🏆",
-						result.trophies
-							.map(
-								(t) =>
-									`${t.name} : ${trophyTitle(t.trophy_type)} (${t.description})`,
-							)
-							.join("\n"),
-						[{ text: "OK", onPress: goToSession }],
-					);
-				} else {
-					goToSession();
-				}
+				// The trophies won and the records beaten, in one alert
+				await celebrateSession({
+					sessionId: params.sessionId,
+					trophyLines: result.trophies.map(
+						(t) =>
+							`${t.name} : ${trophyTitle(t.trophy_type)} (${t.description})`,
+					),
+					onDone: goToSession,
+				});
 			} catch (error) {
 				Alert.alert(
 					"Erreur",

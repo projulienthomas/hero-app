@@ -1,5 +1,6 @@
 import { Host, Switch } from "@expo/ui";
 import { randomUUID } from "expo-crypto";
+import * as Haptics from "expo-haptics";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Button, Input, TextArea } from "heroui-native";
 import { Check, Undo2 } from "lucide-react-native";
@@ -14,6 +15,7 @@ import { CloseHeader, FormHeader } from "@/components/form-header";
 import { FormScreen, useFormScroll } from "@/components/form-screen";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
+import { goalCelebration } from "@/lib/motivation/milestones";
 import { isSameForm } from "@/lib/form";
 import {
 	draftFromGoal,
@@ -190,7 +192,19 @@ function GoalForm(props: {
 				achievedAt: existing.achieved_at ? null : new Date().toISOString(),
 			},
 			{
-				onSuccess: () => guard.leave(() => router.back()),
+				onSuccess: () => {
+					const leave = () => guard.leave(() => router.back());
+					if (existing.achieved_at) {
+						leave();
+						return;
+					}
+					// A goal achieved is a milestone, celebrated soberly
+					Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+					const alert = goalCelebration(existing.title);
+					Alert.alert(alert.title, alert.message, [
+						{ text: "OK", onPress: leave },
+					]);
+				},
 				onError: fail("Impossible d’enregistrer."),
 			},
 		);
