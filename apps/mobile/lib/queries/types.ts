@@ -6,6 +6,7 @@ export type MovementImageSource = Tables<"movement_image_sources">;
 export type Session = Tables<"sessions">;
 export type LoadType = Enums<"load_type">;
 export type DayCadence = Enums<"day_cadence">;
+export type ExecutionMode = Enums<"execution_mode">;
 export type ProgressionRule = Enums<"progression_rule">;
 export type LoadRule = Enums<"load_rule">;
 export type SetKind = Enums<"set_kind">;
@@ -26,6 +27,9 @@ export type LoggedSet = Pick<
 	Partial<
 		Pick<
 			Tables<"logged_sets">,
+			| "hold_seconds"
+			| "distance_m"
+			| "effort"
 			| "completed_at"
 			| "target_weight"
 			| "target_rep_min"
@@ -61,7 +65,13 @@ export type ProgramListItem = Pick<
 	plan_id?: string | null;
 	program_days: (Pick<
 		ProgramDay,
-		"id" | "name" | "position" | "cadence" | "cadence_count" | "min_gap_hours"
+		| "id"
+		| "name"
+		| "position"
+		| "cadence"
+		| "cadence_count"
+		| "min_gap_hours"
+		| "execution_mode"
 	> & {
 		slots: { count: number }[];
 	})[];
@@ -81,7 +91,10 @@ export type LoggedExerciseWithSession = LoggedExercise & {
 };
 
 export type SessionWithExercises = Session & {
-	program_day: Pick<ProgramDay, "id" | "name" | "program_id"> | null;
+	program_day: Pick<
+		ProgramDay,
+		"id" | "name" | "program_id" | "execution_mode"
+	> | null;
 	logged_exercises: LoggedExercise[];
 };
 

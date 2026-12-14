@@ -2,21 +2,31 @@ import { useRouter } from "expo-router";
 import { Alert } from "react-native";
 
 import { useAuth } from "@/context/supabase-provider";
+import { usePrograms } from "@/lib/queries/programs";
 import { useCreateSession, useLastSession } from "@/lib/queries/sessions";
 
 /** A program day to start a session from; null starts a free session outside the program */
 export type StartDay = { id: string; name: string } | null;
 
 // Starts a session and opens it. The body weight starts from the last session's (editable on the
-// session screen). Used by the new session button and the home screen.
+// session screen). A day run as a « Routine express » opens its checklist instead of the session
+// screen, and asks nothing first. Used by the new session button and the home screen.
 export function useStartSession() {
 	const { session } = useAuth();
 	const router = useRouter();
 	const createSession = useCreateSession();
 	const lastSession = useLastSession();
+	const programs = usePrograms();
 
 	const start = (day: StartDay, options: { onStarted?: () => void } = {}) => {
 		if (!session || createSession.isPending) return;
+		const isQuick =
+			day !== null &&
+			(programs.data ?? []).some((program) =>
+				program.program_days.some(
+					(d) => d.id === day.id && d.execution_mode === "quick",
+				),
+			);
 		createSession.mutate(
 			{
 				ownerId: session.user.id,
@@ -27,7 +37,12 @@ export function useStartSession() {
 			{
 				onSuccess: (created) => {
 					options.onStarted?.();
-					router.push(`/session/${created.id}`);
+					if (isQuick)
+						router.push({
+							pathname: "/(protected)/quick-session",
+							params: { sessionId: created.id },
+						});
+					else router.push(`/session/${created.id}`);
 				},
 				onError: (error) =>
 					Alert.alert(

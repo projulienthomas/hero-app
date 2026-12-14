@@ -98,6 +98,8 @@ export function useFinishSession() {
 				slotId: payload.slotId,
 				sessionId,
 				comment: "",
+				effort: payload.effort,
+				feel: payload.feel,
 				sets: payload.sets,
 			}),
 		);

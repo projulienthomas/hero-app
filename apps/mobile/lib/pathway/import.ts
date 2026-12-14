@@ -192,6 +192,9 @@ const setSchema = z
 		load_value: z.number().nullish(),
 		rest_seconds: integer(0, 86400).nullish(),
 		label: optionalText(200),
+		/** The hold of each rep, in seconds */
+		hold_seconds: integer(1, 3600).nullish(),
+		distance_m: z.number().positive().nullish(),
 	})
 	.strict()
 	.superRefine((value, ctx) => {
@@ -227,6 +230,17 @@ const finisherSchema = z
 		}
 	});
 
+const cuesSchema = z
+	.object({
+		setup: optionalText(4000),
+		execution: optionalText(4000),
+		feel: optionalText(4000),
+		errors: optionalText(4000),
+		stop_rule: optionalText(4000),
+		progression_note: optionalText(4000),
+	})
+	.strict();
+
 const slotSchema = z
 	.object({
 		movement: text(200),
@@ -237,6 +251,10 @@ const slotSchema = z
 		rest_per_side: z.boolean().nullish(),
 		tempo: optionalText(40),
 		note: optionalText(2000),
+		/** The « Consignes » (lib/program/cues.ts) */
+		cues: cuesSchema.nullish(),
+		/** The effort cap the user wrote, out of 10 */
+		effort_cap: z.number().min(0).max(10).nullish(),
 		finisher: finisherSchema.nullish(),
 		alternatives: z
 			.array(
@@ -266,6 +284,8 @@ const programDaySchema = z
 	.object({
 		name: text(200),
 		cadence: cadenceSchema.nullish(),
+		/** quick: the day is done as a « Routine express »; absent, a guided session */
+		mode: z.enum(["guided", "quick"]).nullish(),
 		slots: z.array(slotSchema).nullish(),
 	})
 	.strict()
@@ -530,6 +550,9 @@ const loggedSetSchema = z
 		load_kg: z.number().min(0),
 		reps: integer(0, 10000).nullish(),
 		duration_seconds: integer(0, 86400).nullish(),
+		hold_seconds: integer(0, 86400).nullish(),
+		distance_m: z.number().min(0).nullish(),
+		effort: z.number().min(0).max(10).nullish(),
 		completed_at: instant.nullish(),
 		target: z
 			.object({
@@ -562,6 +585,16 @@ const loggedExerciseSchema = z
 	.object({
 		movement: text(200),
 		comment: optionalText(200),
+		effort: z.number().min(0).max(10).nullish(),
+		/** The ressenti (lib/session/feel.ts); other keys are kept */
+		feel: z
+			.object({
+				level: z.enum(["ok", "discomfort", "pain"]).nullish(),
+				pain: z.number().min(0).max(10).nullish(),
+				note: z.string().max(500).nullish(),
+			})
+			.passthrough()
+			.nullish(),
 		sets: z.array(loggedSetSchema).nullish(),
 	})
 	.strict();

@@ -1,5 +1,5 @@
-// The checks of a slot's settings form before save_slot: the rest, each set's range, rest and load
-// step, and the finisher. Each problem is tied to the field it concerns so the form can show it there.
+// The checks of a slot's settings form before save_slot: the rest, each set's range, rest, load step,
+// hold and distance, the finisher and the effort cap. Each problem is tied to the field it concerns so the form can show it there.
 // Pure, unit-tested with `npm test`.
 import { parseOptional, type FieldIssue } from "../form.ts";
 import { formatNumber } from "../journal/values.ts";
@@ -7,12 +7,19 @@ import { formatNumber } from "../journal/values.ts";
 /** The fields a problem can point at: `set:<index>` for one set of the list */
 export type SlotFormField =
 	| "rest"
+	| "effort-cap"
 	| `set:${number}`
 	| "finisher"
 	| "finisher-movement";
 
 /** The text inputs of one set; `set:<index>:<input>` names the input a set's problem points at */
-export type SetInput = "repMin" | "repMax" | "rest" | "load";
+export type SetInput =
+	| "repMin"
+	| "repMax"
+	| "rest"
+	| "load"
+	| "hold"
+	| "distance";
 
 /** A problem of the form; a set's problem also names the input to focus */
 export type SlotFormIssue = FieldIssue<SlotFormField> & {
@@ -27,12 +34,17 @@ export type SlotFormInput = {
 	finisherLoadStep: string;
 	finisherRestSeconds: string;
 	finisherMovementId: string | null;
+	/** Absent in older callers: no cap */
+	effortCap?: string;
 	sets: {
 		repMin: string;
 		repMax: string;
 		loadRule: string;
 		loadValue: string;
 		restSeconds: string;
+		/** Absent in older callers: no hold */
+		holdSeconds?: string;
+		distanceM?: string;
 	}[];
 };
 
@@ -55,6 +67,8 @@ export function parsedSet<S extends SlotFormInput["sets"][number]>(
 				? null
 				: parseOptional(set.loadValue),
 		restSeconds: parseOptional(set.restSeconds),
+		holdSeconds: parseOptional(set.holdSeconds ?? ""),
+		distanceM: parseOptional(set.distanceM ?? ""),
 	};
 }
 
@@ -96,6 +110,28 @@ export function slotFormIssues(form: SlotFormInput): SlotFormIssue[] {
 				input: `set:${index}:repMax`,
 				message: "Le maximum ne peut pas être sous le minimum.",
 			});
+		} else if (
+			parsed.holdSeconds !== null &&
+			!(
+				Number.isInteger(parsed.holdSeconds) &&
+				parsed.holdSeconds >= 1 &&
+				parsed.holdSeconds <= 3600
+			)
+		) {
+			issues.push({
+				field,
+				input: `set:${index}:hold`,
+				message: "La tenue est un nombre entier de secondes, de 1 à 3 600.",
+			});
+		} else if (
+			parsed.distanceM !== null &&
+			!(Number.isFinite(parsed.distanceM) && parsed.distanceM > 0)
+		) {
+			issues.push({
+				field,
+				input: `set:${index}:distance`,
+				message: "La distance est un nombre de mètres positif.",
+			});
 		}
 	});
 	if (!isWholeOrEmpty(parseOptional(form.restSeconds))) {
@@ -116,6 +152,16 @@ export function slotFormIssues(form: SlotFormInput): SlotFormIssue[] {
 		issues.push({
 			field: "finisher",
 			message: "Les nombres du finisher doivent être positifs.",
+		});
+	}
+	const effortCap = parseOptional(form.effortCap ?? "");
+	if (
+		effortCap !== null &&
+		!(Number.isFinite(effortCap) && effortCap >= 0 && effortCap <= 10)
+	) {
+		issues.push({
+			field: "effort-cap",
+			message: "Le plafond d’effort est un nombre de 0 à 10.",
 		});
 	}
 	if (form.finisherKind === "switch" && !form.finisherMovementId) {

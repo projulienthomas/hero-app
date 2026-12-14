@@ -12,6 +12,7 @@ import {
 	isStale,
 	markSent,
 	parseDraft,
+	setExerciseFeel,
 	skipLoggedElsewhere,
 	skipStep,
 	sidesInDraft,
@@ -338,6 +339,49 @@ describe("session draft", () => {
 		// A confirmation of the older revision does not hide the edit
 		draft = markSent(draft, "A", a.revision);
 		assert.ok(hasUnsent(draft));
+	});
+
+	test("the hold of a set and the feel of an exercise are sent; a feel noted later resends it", () => {
+		let draft = createDraft("s1", at(0));
+		// A's two sets (the superset alternates A and B)
+		for (const i of [0, 2]) {
+			draft = completeStep(
+				draft,
+				queue,
+				i,
+				{ weight: 0, reps: 5, holdSeconds: 5 },
+				at(i),
+				newId,
+			);
+		}
+		const [a] = exercisesToSend(draft, queue);
+		assert.equal(a.sets[0].hold_seconds, 5);
+		assert.equal(a.effort, null);
+		assert.equal(a.feel, null);
+		draft = markSent(draft, "A", a.revision);
+		assert.equal(hasUnsent(draft), false);
+
+		draft = setExerciseFeel(
+			draft,
+			"A",
+			{ effort: 4, feel: { level: "ok" } },
+			at(3),
+		);
+		const [again] = exercisesToSend(draft, queue);
+		assert.equal(again.id, a.id, "the same logged exercise, rewritten");
+		assert.equal(again.effort, 4);
+		assert.deepEqual(again.feel, { level: "ok" });
+		assert.deepEqual(
+			unsentExercises(draft, [
+				{ id: "A", movementId: "m-A", measure: "reps", finisherKind: null },
+			]).payloads[0].effort,
+			4,
+		);
+		// A slot without a done set has nothing to note
+		assert.equal(
+			setExerciseFeel(draft, "B", { effort: 2, feel: null }, at(4)),
+			draft,
+		);
 	});
 
 	test("skipped sets complete the slot without being logged", () => {

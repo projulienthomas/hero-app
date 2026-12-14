@@ -27,7 +27,7 @@ import type {
 const SESSIONS_PAGE_SIZE = 30;
 
 const SESSION_DETAIL_SELECT =
-	"*, program_day:program_days(id, name, program_id), logged_exercises(*, logged_sets(set_order, weight, reps, kind, side, duration_seconds), movement:movements(*))";
+	"*, program_day:program_days(id, name, program_id, execution_mode), logged_exercises(*, logged_sets(set_order, weight, reps, kind, side, duration_seconds, hold_seconds, distance_m, effort), movement:movements(*))";
 
 export function useSessionsPages() {
 	return useInfiniteQuery({

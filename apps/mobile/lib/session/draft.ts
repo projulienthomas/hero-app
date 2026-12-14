@@ -8,6 +8,7 @@ import {
 	type StoredTargetReason,
 	type TargetReason,
 } from "../progression/engine.ts";
+import type { Feel } from "./feel.ts";
 import type { RestTimer } from "./rest.ts";
 import type { FinisherKind, QueueStep, StepKind } from "./set-queue.ts";
 
@@ -29,6 +30,8 @@ export type DraftSet = {
 	reps: number;
 	completedAt: string;
 	target?: DraftTarget | null;
+	/** The hold of each rep the set prescribed, recorded with it (absent in older drafts) */
+	holdSeconds?: number | null;
 };
 
 export type DraftExercise = {
@@ -38,6 +41,10 @@ export type DraftExercise = {
 	revision: number;
 	/** Revision the server confirmed, null before the first write */
 	sentRevision: number | null;
+	/** Effort noted at the end of the exercise, 0-10 (absent in older drafts) */
+	effort?: number | null;
+	/** Ressenti noted at the end of the exercise (lib/session/feel.ts; absent in older drafts) */
+	feel?: Feel | null;
 };
 
 export type SessionDraft = {
@@ -68,6 +75,8 @@ export type ExercisePayload = {
 	movementId: string;
 	id: string;
 	revision: number;
+	effort: number | null;
+	feel: Feel | null;
 	sets: {
 		weight: number;
 		reps: number;
@@ -75,6 +84,7 @@ export type ExercisePayload = {
 		side: "left" | "right" | null;
 		/** Timed set: the seconds, with reps 0 */
 		duration_seconds: number | null;
+		hold_seconds: number | null;
 		completed_at: string;
 		target_weight: number | null;
 		target_rep_min: number | null;
@@ -141,7 +151,12 @@ export function completeStep(
 	draft: SessionDraft,
 	queue: QueueStep[],
 	index: number,
-	values: { weight: number; reps: number; target?: DraftTarget | null },
+	values: {
+		weight: number;
+		reps: number;
+		target?: DraftTarget | null;
+		holdSeconds?: number | null;
+	},
 	now: Date,
 	newId: () => string,
 ): SessionDraft {
@@ -294,6 +309,8 @@ export function exercisesToSend(
 			movementId: steps[0].movementId,
 			id: exercise.id,
 			revision: exercise.revision,
+			effort: exercise.effort ?? null,
+			feel: exercise.feel ?? null,
 			sets: steps.map((step) => {
 				const set = draft.sets[step.key];
 				return {
@@ -301,6 +318,7 @@ export function exercisesToSend(
 					// A timed set keeps its seconds in the draft's reps field
 					reps: step.measure === "duration" ? 0 : set.reps,
 					duration_seconds: step.measure === "duration" ? set.reps : null,
+					hold_seconds: set.holdSeconds ?? null,
 					kind: step.kind,
 					side: step.side,
 					completed_at: set.completedAt,
@@ -382,6 +400,8 @@ export function unsentExercises(
 			movementId: slot.movementId,
 			id: exercise.id,
 			revision: exercise.revision,
+			effort: exercise.effort ?? null,
+			feel: exercise.feel ?? null,
 			sets: keys.map(({ key, read }) => {
 				const set = draft.sets[key];
 				const kind: StepKind =
@@ -395,6 +415,7 @@ export function unsentExercises(
 					// A timed set keeps its seconds in the draft's reps field
 					reps: slot.measure === "duration" ? 0 : set.reps,
 					duration_seconds: slot.measure === "duration" ? set.reps : null,
+					hold_seconds: set.holdSeconds ?? null,
 					kind,
 					side: read!.side,
 					completed_at: set.completedAt,
@@ -407,6 +428,33 @@ export function unsentExercises(
 		});
 	}
 	return { payloads, missing };
+}
+
+/**
+ * The effort and the ressenti noted at the end of a slot's exercise: the exercise is sent again with them.
+ * Nothing changes for a slot without a done set.
+ */
+export function setExerciseFeel(
+	draft: SessionDraft,
+	slotId: string,
+	values: { effort: number | null; feel: Feel | null },
+	now: Date,
+): SessionDraft {
+	const exercise = draft.exercises[slotId];
+	if (!exercise) return draft;
+	return {
+		...draft,
+		updatedAt: now.toISOString(),
+		exercises: {
+			...draft.exercises,
+			[slotId]: {
+				...exercise,
+				effort: values.effort,
+				feel: values.feel,
+				revision: exercise.revision + 1,
+			},
+		},
+	};
 }
 
 /** The server confirmed a revision; a later edit keeps the exercise to send */

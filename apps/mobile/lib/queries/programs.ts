@@ -1,13 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { supabase } from "@/config/supabase";
+import type { Cues } from "@/lib/program/cues";
 
 import { queryKeys, unwrap, unwrapMaybe } from "./client";
 import { useProfile } from "./profile";
 import type {
 	DayCadence,
+	ExecutionMode,
 	FinisherKind,
 	LoadRule,
+	LoadType,
 	Program,
 	ProgramDay,
 	ProgramListItem,
@@ -79,13 +82,70 @@ export function usePrograms() {
 				await supabase
 					.from("programs")
 					.select(
-						"id, name, created_at, archived_at, plan_id, program_days(id, name, position, cadence, cadence_count, min_gap_hours, slots(count))",
+						"id, name, created_at, archived_at, plan_id, program_days(id, name, position, cadence, cadence_count, min_gap_hours, execution_mode, slots(count))",
 					)
 					.order("created_at", { ascending: true }),
 			);
 			return programs.map((program) => ({
 				...program,
 				program_days: [...program.program_days].sort(byPosition),
+			}));
+		},
+	});
+}
+
+/** A program day as the stage screen reads it: its exercises with what each one asks */
+export type DayDetail = {
+	id: string;
+	name: string;
+	execution_mode: ExecutionMode;
+	slots: {
+		id: string;
+		position: number;
+		note: string | null;
+		cues: unknown;
+		effort_cap: number | null;
+		rest_seconds: number | null;
+		movement: {
+			id: string;
+			name: string;
+			owner_id: string | null;
+			measure: "reps" | "duration";
+			unilateral: boolean;
+			increment_kg: number | null;
+			load_type: LoadType;
+		};
+		set_prescriptions: {
+			position: number;
+			rep_min: number | null;
+			rep_max: number | null;
+			hold_seconds: number | null;
+			distance_m: number | null;
+		}[];
+	}[];
+};
+
+// Some program days with their exercises in order, whatever program they belong to (the days of a stage)
+export function useProgramDays(dayIds: string[]) {
+	const ids = [...dayIds].sort();
+	return useQuery({
+		queryKey: [...queryKeys.programs, "days", ids.join()],
+		enabled: ids.length > 0,
+		queryFn: async (): Promise<DayDetail[]> => {
+			const days = unwrap(
+				await supabase
+					.from("program_days")
+					.select(
+						"id, name, execution_mode, slots(id, position, note, cues, effort_cap, rest_seconds, movement:movements!slots_movement_id_fkey(id, name, owner_id, measure, unilateral, increment_kg, load_type), set_prescriptions(position, rep_min, rep_max, hold_seconds, distance_m))",
+					)
+					.in("id", ids),
+			) as unknown as DayDetail[];
+			return days.map((day) => ({
+				...day,
+				slots: [...day.slots].sort(byPosition).map((slot) => ({
+					...slot,
+					set_prescriptions: [...slot.set_prescriptions].sort(byPosition),
+				})),
 			}));
 		},
 	});
@@ -245,6 +305,10 @@ export type SlotSettings = {
 	restPerSide: boolean;
 	tempo: string;
 	note: string;
+	/** The « Consignes », null when empty (lib/program/cues.ts) */
+	cues: Cues | null;
+	/** The effort cap the user wrote, 0-10, only displayed */
+	effortCap: number | null;
 	/** Another slot of the same day to do as a superset with, or null */
 	supersetWith: string | null;
 	isKeyLift: boolean;
@@ -266,6 +330,9 @@ export type SetPrescriptionDraft = {
 	loadValue: number | null;
 	restSeconds: number | null;
 	label: string | null;
+	/** Hold of each rep, in seconds */
+	holdSeconds: number | null;
+	distanceM: number | null;
 };
 
 // save_slot writes the slot's settings and replaces its set prescriptions in one transaction
@@ -287,6 +354,8 @@ export function useSaveSlot() {
 						rest_per_side: input.settings.restPerSide,
 						tempo: input.settings.tempo,
 						note: input.settings.note,
+						cues: input.settings.cues,
+						effort_cap: input.settings.effortCap,
 						superset_with: input.settings.supersetWith,
 						is_key_lift: input.settings.isKeyLift,
 						finisher_kind: input.settings.finisher?.kind ?? null,
@@ -302,6 +371,8 @@ export function useSaveSlot() {
 						load_value: set.loadValue,
 						rest_seconds: set.restSeconds,
 						label: set.label,
+						hold_seconds: set.holdSeconds,
+						distance_m: set.distanceM,
 					})),
 				}),
 			),
@@ -375,6 +446,25 @@ export function useSetDayCadence() {
 			),
 		onSuccess: () =>
 			queryClient.invalidateQueries({ queryKey: queryKeys.programs }),
+	});
+}
+
+// How a day's session runs: the guided session, or the « Routine express » (a checklist)
+export function useSetDayExecutionMode() {
+	const queryClient = useQueryClient();
+
+	return useMutation({
+		mutationFn: async (input: { id: string; mode: ExecutionMode }) =>
+			unwrap(
+				await supabase
+					.from("program_days")
+					.update({ execution_mode: input.mode })
+					.eq("id", input.id),
+			),
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: queryKeys.programs });
+			queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+		},
 	});
 }
 
