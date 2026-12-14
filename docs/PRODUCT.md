@@ -51,6 +51,7 @@ Its limits are the reason for [ADR-0001](adr/0001-programs-as-data.md): session 
 - A **journal** of **indicators** the user defines: a bounded note, a number with a unit, yes / no, or a choice among a list, noted every day or every week, grouped and ordered as they wish. An indicator can be archived (history kept) or deleted.
 - Fast entry day by day, saved as each value is entered; weekly indicators are noted once for the week.
 - Charts per indicator over 6 weeks, 3 months or everything: the daily values, the average of the last 7 days against the 7 before with a trend colored by the indicator's direction, yes days per week, and how often each choice was picked. A day without a value is never a zero.
+- « Copier pour Claude »: a short summary of the last 7, 14 or 28 days in the clipboard, written for an assistant: stage and criteria with their value, watch rules that hold, the journal day by day, the sessions with their sets. Only the user's own values and rules, no advice.
 - Export of the user's own data as files: a complete, self-describing JSON (indicators, journal, movements, programs, pathways, sessions and their sets) that can be handed as is to a person or a language model and read back by the import, and the journal as a CSV for a spreadsheet.
 - Import of a journal history from a CSV (the app's own, or a spreadsheet's): each column matched to an indicator, created or ignored, every value checked before it is written.
 - The journal needs a connection in this step; it is not part of what the guided session keeps on the device.

@@ -29,7 +29,7 @@ export function positionText(item: PathwayWithOverview): string {
 }
 
 /** What the app proposes for a pathway's current stage, in words; null when nothing is proposed */
-function proposalText(item: PathwayWithOverview): string | null {
+export function proposalText(item: PathwayWithOverview): string | null {
 	const proposal = item.overview.proposal;
 	if (!proposal || !item.overview.state.stageId) return null;
 	if (proposal.kind === "confirm_needed") {
@@ -53,7 +53,10 @@ const hrefOf = (item: PathwayWithOverview) =>
 		: (`/pathway/${item.pathway.id}` as const);
 
 // A proposal inside the card, under the pathway it is for: tinted, it opens the stage
-function ProposalRow(props: { item: PathwayWithOverview; text: string }) {
+export function ProposalRow(props: {
+	item: PathwayWithOverview;
+	text: string;
+}) {
 	const router = useRouter();
 	const colors = useThemeColors();
 	const kind = props.item.overview.proposal?.kind;
@@ -82,10 +85,13 @@ function ProposalRow(props: { item: PathwayWithOverview; text: string }) {
 // « Mon parcours » on the home screen: the main pathway's current stage in one row (its day, the
 // criteria met and a thin bar of them), then one compact line per parallel track. The app's proposal
 // for a pathway stands under it, inside the card. Everything opens the stage, or the pathway when none
-// is current. Hidden without a pathway.
+// is current. Hidden without a pathway. `remaining`: the criteria left to pass the stage, listed under
+// it; `hideWatch`: the watch proposals stand elsewhere (the home screen's « Points de vigilance »).
 export function PathwayCard(props: {
 	main: PathwayWithOverview | null;
 	tracks: PathwayWithOverview[];
+	remaining?: string[];
+	hideWatch?: boolean;
 }) {
 	const router = useRouter();
 	const colors = useThemeColors();
@@ -107,7 +113,15 @@ export function PathwayCard(props: {
 		evaluation && evaluation.total > 0
 			? evaluation.met / evaluation.total
 			: null;
-	const mainProposal = proposalText(main);
+	const shownProposal = (item: PathwayWithOverview) => {
+		const kind = item.overview.proposal?.kind;
+		if (props.hideWatch && (kind === "alert" || kind === "retreat")) {
+			return null;
+		}
+		return proposalText(item);
+	};
+	const mainProposal = shownProposal(main);
+	const remaining = props.remaining ?? [];
 
 	return (
 		<HomeSection label="Mon parcours">
@@ -148,6 +162,28 @@ export function PathwayCard(props: {
 					<ChevronRight size={15} color={colors.brand} />
 				</View>
 			</Pressable>
+			{remaining.length > 0 && (
+				<View
+					className="mb-3 gap-1"
+					accessible
+					accessibilityLabel={`Reste pour passer : ${remaining.join(", ")}`}
+				>
+					<Text className="text-xs font-semibold uppercase tracking-wide text-muted">
+						Reste pour passer
+					</Text>
+					{remaining.slice(0, 3).map((rule) => (
+						<Text key={rule} className="text-sm" numberOfLines={2}>
+							· {rule}
+						</Text>
+					))}
+					{remaining.length > 3 && (
+						<Text className="text-sm text-muted">
+							et {remaining.length - 3} autre
+							{remaining.length - 3 > 1 ? "s" : ""}
+						</Text>
+					)}
+				</View>
+			)}
 			{mainProposal && <ProposalRow item={main} text={mainProposal} />}
 
 			{props.tracks.map((track) => {
@@ -156,7 +192,7 @@ export function PathwayCard(props: {
 					trackState.status === "active"
 						? (trackState.stageName ?? "Étape supprimée")
 						: positionText(track);
-				const proposal = proposalText(track);
+				const proposal = shownProposal(track);
 				return (
 					<View key={track.pathway.id}>
 						<Pressable

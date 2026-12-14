@@ -241,6 +241,16 @@ _Avoid_: compliance, observance
 A local notification at a time the user chose, on a day where something is due: the sessions of the program days due that day, or the journal not yet complete. Never sent once it is done. UI: "Rappel".
 _Avoid_: alert (a pathway's watch rule), notification (the mechanism), nudge
 
+## Home
+
+**Widget**:
+A block of the home screen that shows itself only when the account has something for it: the watch rules that hold (always on top), the one main action (the routines of the day, else the next session), then the stage of the pathway, the week, the pinned indicators, the regularity. The user can hide them or change their order, on the phone. UI: "Personnaliser l’accueil", "Mes sensations", "Régularité".
+_Avoid_: card (for the block as a whole), tile, dashboard item
+
+**Summary for Claude**:
+A short Markdown text of the last 7, 14 or 28 days (stage and criteria, watch rules, journal day by day, sessions with their sets) copied to the clipboard, to paste into a conversation with an assistant. Not a backup: the complete export is the JSON. UI: "Copier pour Claude", "Copier le bilan", "Copié".
+_Avoid_: report, weekly export, bilan médical
+
 ## Pathways
 
 **Pathway**:

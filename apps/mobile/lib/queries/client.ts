@@ -27,6 +27,7 @@ export const queryKeys = {
 	pathwaySnoozes: ["pathway-snoozes"] as const,
 	// Kept on the device: the reminder settings and the system permission
 	reminderSettings: ["reminder-settings"] as const,
+	homeLayout: (userId: string | null) => ["home-layout", userId] as const,
 	notificationPermission: ["notification-permission"] as const,
 	indicators: ["indicators"] as const,
 	indicatorEntries: ["indicator-entries"] as const,

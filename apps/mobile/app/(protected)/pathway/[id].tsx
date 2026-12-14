@@ -15,6 +15,7 @@ import {
 import { useState } from "react";
 import { Alert, Pressable, View } from "react-native";
 
+import { CopyForClaude } from "@/components/copy-for-claude";
 import { positionText } from "@/components/pathway-summary";
 import { PathwayTimeline, StageDots } from "@/components/pathway-timeline";
 import { ProgressRing } from "@/components/progress-ring";
@@ -569,6 +570,8 @@ export default function PathwayScreen() {
 						<Button.Label>En faire le parcours principal</Button.Label>
 					</Button>
 				)}
+
+				<CopyForClaude />
 			</Screen>
 
 			<TransitionSheet

@@ -7,6 +7,7 @@ import type {
 	MovementSettingForExport,
 } from "../journal/export.ts";
 import type { MovementForExport } from "../pathway/transfer.ts";
+import type { SummarySession } from "../export/weekly-summary.ts";
 
 import { fetchPathways } from "./pathway-rows.ts";
 import { fetchAllPages, unwrapMaybe, type Client } from "./results.ts";
@@ -18,7 +19,7 @@ const PROGRAMS_SELECT =
 	"id, name, archived_at, program_days(id, name, position, cadence, cadence_count, min_gap_hours, slots(position, is_key_lift, superset_group, progression_rule, rest_seconds, rest_per_side, tempo, note, finisher_kind, finisher_count, finisher_load_step, finisher_rest_seconds, movement:movements!slots_movement_id_fkey(name), finisher_movement:movements!slots_finisher_movement_id_fkey(name), alternatives:slot_alternatives(position, reason, movement:movements(name)), set_prescriptions(position, rep_min, rep_max, load_rule, load_value, rest_seconds, label)))";
 
 const SESSIONS_SELECT =
-	"date_session, started_at, ended_at, label, body_weight, comment, is_done, program_day:program_days(name, program:programs(name)), logged_exercises(created_at, comment, movement:movements(name), logged_sets(set_order, kind, side, weight, reps, duration_seconds, completed_at, target_weight, target_rep_min, target_rep_max, target_reason))";
+	"id, program_day_id, date_session, started_at, ended_at, label, body_weight, comment, is_done, program_day:program_days(name, program:programs(name)), logged_exercises(created_at, comment, movement:movements(id, name, measure, load_type), logged_sets(set_order, kind, side, weight, reps, duration_seconds, completed_at, target_weight, target_rep_min, target_rep_max, target_reason))";
 
 // Sessions carry their exercises and sets: smaller pages keep each answer light
 const SESSIONS_PAGE_SIZE = 100;
@@ -28,9 +29,10 @@ export type ExportRows = {
 	entries: IndicatorEntry[];
 	programs: ExportProgram[];
 	activeProgramId: string | null;
-	sessions: ExportSession[];
+	/** With their id and program day, for « Copier pour Claude » (the export file leaves them out) */
+	sessions: (ExportSession & SummarySession)[];
 	movements: MovementForExport[];
-	movementSettings: MovementSettingForExport[];
+	movementSettings: (MovementSettingForExport & { movement_id: string })[];
 	pathways: PathwayDetail[];
 };
 
@@ -102,7 +104,7 @@ export async function fetchExportRows(
 					.range(from, to),
 			exportPage,
 		),
-		fetchAllPages<ExportSession>(
+		fetchAllPages<ExportSession & SummarySession>(
 			(from, to) =>
 				client
 					.from("sessions")
@@ -125,12 +127,12 @@ export async function fetchExportRows(
 			exportPage,
 		),
 		// The user's settings of library movements
-		fetchAllPages<MovementSettingForExport>(
+		fetchAllPages<MovementSettingForExport & { movement_id: string }>(
 			(from, to) =>
 				client
 					.from("movement_settings")
 					.select(
-						"unilateral, increment_kg, load_type, movement:movements(name)",
+						"movement_id, unilateral, increment_kg, load_type, movement:movements(name)",
 					)
 					.order("movement_id", { ascending: true })
 					.range(from, to),

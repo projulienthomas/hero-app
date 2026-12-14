@@ -3,6 +3,7 @@ import { FileJson, FileSpreadsheet } from "lucide-react-native";
 import { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 
+import { CopyForClaude } from "@/components/copy-for-claude";
 import { Screen } from "@/components/screen";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
@@ -76,6 +77,8 @@ export default function Export() {
 				Tes données t’appartiennent. Le fichier est créé sur ton téléphone, puis
 				tu choisis où l’enregistrer ou à qui l’envoyer.
 			</Text>
+
+			<CopyForClaude />
 
 			<View className="gap-3 rounded-xl border border-border bg-surface p-4">
 				<View className="flex-row items-center gap-3">
