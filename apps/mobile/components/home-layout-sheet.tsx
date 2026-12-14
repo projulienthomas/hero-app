@@ -7,6 +7,7 @@ import { Sheet } from "@/components/sheet";
 import { Text } from "@/components/ui/text";
 import {
 	editableLayout,
+	layoutList,
 	moveWidget,
 	widgetOf,
 	type DashboardContext,
@@ -56,12 +57,20 @@ export function HomeLayoutSheet(props: {
 		props.ctx,
 		layoutQuery.data ?? { order: null, hidden: [] },
 	);
-	const order = layout.order ?? [];
+	// The widgets that can be arranged now: the main action of the moment is left out, and keeps its
+	// saved place for when it is no longer the main one
+	const order = layoutList(props.ctx, layout);
+	const withSaved = (ids: WidgetId[]) => [
+		...ids,
+		...(layout.order ?? []).filter((id) => !ids.includes(id)),
+	];
 
 	const update = (next: HomeLayout) => save.mutate(next);
+	const move = (id: WidgetId, direction: -1 | 1) =>
+		update({ ...layout, order: withSaved(moveWidget(order, id, direction)) });
 	const toggle = (id: WidgetId, shown: boolean) =>
 		update({
-			order,
+			order: withSaved(order),
 			hidden: shown
 				? layout.hidden.filter((item) => item !== id)
 				: [...layout.hidden, id],
@@ -98,17 +107,13 @@ export function HomeLayoutSheet(props: {
 										direction="up"
 										label={`Monter ${widget.title}`}
 										isDisabled={index === 0}
-										onPress={() =>
-											update({ ...layout, order: moveWidget(order, id, -1) })
-										}
+										onPress={() => move(id, -1)}
 									/>
 									<MoveButton
 										direction="down"
 										label={`Descendre ${widget.title}`}
 										isDisabled={index === order.length - 1}
-										onPress={() =>
-											update({ ...layout, order: moveWidget(order, id, 1) })
-										}
+										onPress={() => move(id, 1)}
 									/>
 								</View>
 								<View className="flex-1 gap-0.5">

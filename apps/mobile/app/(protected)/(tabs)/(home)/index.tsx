@@ -282,6 +282,13 @@ export default function Home() {
 					return <Widget key={id} data={data} starter={starter} />;
 				})}
 				<Button
+					variant="secondary"
+					onPress={() => router.push("/progress")}
+					accessibilityHint="Ouvre tes indicateurs épinglés, ta régularité, tes séances et tes trophées"
+				>
+					<Button.Label>Ma progression</Button.Label>
+				</Button>
+				<Button
 					variant="ghost"
 					size="sm"
 					onPress={() => setCustomizing(true)}

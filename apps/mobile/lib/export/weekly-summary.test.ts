@@ -343,10 +343,10 @@ test("rehabilitation: stage, criteria with their value, watch rules, journal and
 		/## Changements d’étape\n- mar\. 8 déc\. : Parcours A — début, étape « Étape 1 »/,
 	);
 
-	// Regularity: the routine expected twice a day from the day the stage started
+	// Regularity: the stage started during the period, so the routine shows its sessions only
 	assert.match(
 		text,
-		/- Routine A \(2 fois par jour\) : 3 sur 12 prévues \(25 %\)/,
+		/- Routine A \(2 fois par jour\) : 3 séances faites \(prévu depuis le 8 déc\.\)/,
 	);
 
 	// Journal: one row per day, a dash for a day without a value, the period's summary
@@ -472,5 +472,147 @@ test("an empty period says so in one line", () => {
 	assert.equal(
 		text,
 		"# Bilan Hero App — 16 novembre au 13 décembre 2026\nLes 28 derniers jours. Données notées dans l’application ; les règles des parcours sont celles que j’ai écrites.\n\nRien de noté sur la période.\n",
+	);
+});
+
+test("each track has its own stage, criteria and watch rules", () => {
+	const input = rehabInput();
+	const main = input.pathways[0];
+	input.pathways.push({
+		...main,
+		id: "pw2",
+		name: "Piste B",
+		transitions: main.transitions.map((transition) => ({
+			...transition,
+			id: "t2",
+		})),
+	});
+	const text = weeklySummary(input);
+	assert.match(text, /## Piste : Piste B\nOù j’en suis : étape 1 sur 2/);
+	assert.equal(
+		text.match(/- Déclenché : Indicateur A à 7 ou plus/g)?.length,
+		2,
+	);
+});
+
+test("sides: « par côté » only when both sides hold the same sets", () => {
+	const exercise = (values: Parameters<typeof sets>[0]) =>
+		session(TODAY, {
+			logged_exercises: [
+				{
+					created_at: noon(TODAY),
+					comment: null,
+					movement: {
+						name: "Exercice B",
+						measure: "duration",
+						load_type: "none",
+					},
+					logged_sets: sets(values),
+				},
+			],
+		});
+	const base = {
+		today: TODAY,
+		window: 7 as const,
+		indicators: [],
+		entries: [],
+		programs: [],
+		pathways: [],
+	};
+	const left = weeklySummary({
+		...base,
+		sessions: [exercise([{ seconds: 30, side: "left" }])],
+	});
+	assert.match(left, /- Exercice B : gauche 30 s\n/);
+	const mixed = weeklySummary({
+		...base,
+		sessions: [
+			exercise([
+				{ seconds: 30, side: "left" },
+				{ seconds: 25, side: "right" },
+				{ seconds: 40 },
+			]),
+		],
+	});
+	assert.match(mixed, /- Exercice B : 40 s · gauche 30 s · droite 25 s\n/);
+});
+
+test("the user's load type of a library movement wins over the library's", () => {
+	const text = weeklySummary({
+		today: TODAY,
+		window: 7,
+		indicators: [],
+		entries: [],
+		programs: [],
+		pathways: [],
+		movementSettings: [
+			{ load_type: "external", movement: { name: "Exercice D" } },
+		],
+		sessions: [
+			session(TODAY, {
+				logged_exercises: [
+					{
+						created_at: noon(TODAY),
+						comment: null,
+						movement: {
+							name: "Exercice D",
+							measure: "reps",
+							load_type: "none",
+						},
+						logged_sets: sets([{ weight: 12, reps: 10 }]),
+					},
+				],
+			}),
+		],
+	});
+	assert.match(text, /- Exercice D : 12 kg × 10\n/);
+});
+
+test("the streak reads past the period; a stage entered during it shows sessions, not adherence", () => {
+	const sessions = Array.from({ length: 10 }, (_, index) =>
+		session(addDays(TODAY, -index), { program_day_id: "d1" }),
+	);
+	const input = rehabInput();
+	const text = weeklySummary({
+		...input,
+		indicators: [],
+		entries: [],
+		sessions,
+	});
+	assert.match(text, /- Jours actifs : 7 sur 7 · série en cours de 10 jours/);
+	// The stage started on 8 Dec. in a 14-day period: no adherence over days it was not expected
+	const longer = weeklySummary({
+		...input,
+		window: 14,
+		indicators: [],
+		entries: [],
+		sessions,
+	});
+	assert.match(
+		longer,
+		/- Routine A \(2 fois par jour\) : 10 séances faites \(prévu depuis le 8 déc\.\)/,
+	);
+});
+
+test("a day expected over the whole period shows its adherence", () => {
+	const daily: CadenceProgram = {
+		...routine,
+		id: "p3",
+		program_days: [{ ...routine.program_days[0], id: "d3", cadence_count: 1 }],
+	};
+	const text = weeklySummary({
+		today: TODAY,
+		window: 7,
+		indicators: [],
+		entries: [],
+		programs: [daily],
+		pathways: [],
+		sessions: [0, 1, 2, 4].map((offset) =>
+			session(addDays(TODAY, -offset), { program_day_id: "d3" }),
+		),
+	});
+	assert.match(
+		text,
+		/- Routine A \(1 fois par jour\) : 4 sur 7 prévues \(57 %\)/,
 	);
 });

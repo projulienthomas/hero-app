@@ -39,6 +39,9 @@ import {
 	streak,
 } from "../pathway/streaks.ts";
 
+// How far back the streak looks, as the home screen does
+const STREAK_HISTORY_DAYS = 365;
+
 export const SUMMARY_WINDOWS = [7, 14, 28] as const;
 export type SummaryWindow = (typeof SUMMARY_WINDOWS)[number];
 
@@ -82,6 +85,11 @@ export type SummaryInput = {
 	programs: CadenceProgram[];
 	sessions: SummarySession[];
 	pathways: PathwayInput[];
+	/** The user's settings of library movements (their load type wins), by movement name */
+	movementSettings?: {
+		load_type: string | null;
+		movement: { name: string } | null;
+	}[];
 };
 
 const WEEKDAYS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
@@ -166,7 +174,6 @@ function pathwaySections(input: SummaryInput, from: DayKey): string[] {
 	};
 
 	const blocks: string[] = [];
-	const tracks: string[] = [];
 	const changes: string[] = [];
 	pathways.forEach((pathway, index) => {
 		const overview = overviewOf(pathway, data, {});
@@ -207,12 +214,11 @@ function pathwaySections(input: SummaryInput, from: DayKey): string[] {
 			);
 		}
 
-		if (index > 0) {
-			tracks.push(`- ${pathway.name} : ${where}`);
-			return;
-		}
-
-		const lines = [`## Parcours : ${pathway.name}`, `Où j’en suis : ${where}`];
+		// The main pathway, then the parallel tracks, each with its criteria and watch rules
+		const lines = [
+			`## ${index === 0 ? "Parcours" : "Piste"} : ${pathway.name}`,
+			`Où j’en suis : ${where}`,
+		];
 		const evaluation = overview.evaluation;
 		if (evaluation && evaluation.total > 0) {
 			lines.push(
@@ -243,7 +249,6 @@ function pathwaySections(input: SummaryInput, from: DayKey): string[] {
 		blocks.push(lines.join("\n"));
 	});
 
-	if (tracks.length > 0) blocks.push(["## Pistes", ...tracks].join("\n"));
 	if (changes.length > 0) {
 		blocks.push(["## Changements d’étape", ...changes].join("\n"));
 	}
@@ -264,27 +269,59 @@ function regularitySection(input: SummaryInput, from: DayKey): string | null {
 	const active = activeDayCount(statuses, input.today, input.window);
 	const lines: string[] = [];
 	if (active > 0) {
-		const current = streak(statuses, input.today).current;
+		// The streak reads the whole history: it can be longer than the period
+		const history = dayStatuses(
+			addDays(input.today, -(STREAK_HISTORY_DAYS - 1)),
+			input.today,
+			facts,
+			input.indicators,
+			input.entries,
+		);
+		const current = streak(history, input.today).current;
 		lines.push(
 			`- Jours actifs : ${active} sur ${input.window}${current >= 2 ? ` · série en cours de ${current} jours` : ""}`,
 		);
 	}
 
-	// The program days expected over the period, as the home screen sees them
+	// Each program day with a cadence: its adherence when it was expected over the whole period, else
+	// only the sessions done (a stage entered or left during the period changes what was expected)
 	const links = stageLinks(input.pathways, input.today);
-	const days = activeDays(input.programs, links.stageDays, links.states);
-	for (const day of days) {
+	const current = new Map(
+		activeDays(input.programs, links.stageDays, links.states).map((day) => [
+			day.id,
+			day,
+		]),
+	);
+	for (const day of criteriaDays(input.programs)) {
 		if (day.cadence === "free" || day.count === null) continue;
-		const result = adherence(day, facts, from, input.today);
-		if (result.expected === 0) continue;
 		const cadence =
 			day.cadence === "per_day"
 				? `${day.count} fois par jour`
 				: `${day.count} fois par semaine`;
-		const rate =
-			result.rate === null ? "" : ` (${Math.round(result.rate * 100)} %)`;
+		const expectedDay = current.get(day.id);
+		if (
+			expectedDay &&
+			(expectedDay.activeSince === null || expectedDay.activeSince <= from)
+		) {
+			const result = adherence(expectedDay, facts, from, input.today);
+			if (result.expected === 0) continue;
+			const rate =
+				result.rate === null ? "" : ` (${Math.round(result.rate * 100)} %)`;
+			lines.push(
+				`- ${day.name} (${cadence}) : ${result.done} sur ${result.expected} prévues${rate}`,
+			);
+			continue;
+		}
+		const done = facts.filter(
+			(fact) =>
+				fact.done &&
+				fact.programDayId === day.id &&
+				fact.day >= from &&
+				fact.day <= input.today,
+		).length;
+		if (done === 0 && !expectedDay) continue;
 		lines.push(
-			`- ${day.name} (${cadence}) : ${result.done} sur ${result.expected} prévues${rate}`,
+			`- ${day.name} (${cadence}) : ${plural(done, "séance faite", "séances faites")}${expectedDay?.activeSince ? ` (prévu depuis le ${shortDay(expectedDay.activeSince)})` : ""}`,
 		);
 	}
 	if (lines.length === 0) return null;
@@ -465,7 +502,14 @@ function setsText(texts: string[]): string {
 
 function exerciseLine(
 	exercise: SummarySession["logged_exercises"][number],
+	loadTypes: Map<string, string>,
 ): string | null {
+	// The user's own load type for a library movement wins over the library's
+	const movement = exercise.movement && {
+		...exercise.movement,
+		load_type:
+			loadTypes.get(exercise.movement.name) ?? exercise.movement.load_type,
+	};
 	const sets = [...exercise.logged_sets].sort(
 		(a, b) => a.set_order - b.set_order,
 	);
@@ -473,28 +517,27 @@ function exerciseLine(
 	const warmups = sets.length - working.length;
 	const name = exercise.movement?.name ?? "Exercice supprimé";
 	const parts: string[] = [];
-	const sided = working.some((set) => set.side !== null);
-	if (sided) {
-		const left = working
-			.filter((set) => set.side !== "right")
-			.map((set) => setText(set, exercise.movement));
-		const right = working
-			.filter((set) => set.side === "right")
-			.map((set) => setText(set, exercise.movement));
-		if (right.length === 0 || left.join() === right.join()) {
-			parts.push(`${setsText(left)} (par côté)`);
-		} else {
-			parts.push(`gauche ${setsText(left)} · droite ${setsText(right)}`);
-		}
-	} else if (working.length > 0) {
-		parts.push(setsText(working.map((set) => setText(set, exercise.movement))));
+	const texts = (side: "left" | "right" | null) =>
+		working
+			.filter((set) => set.side === side)
+			.map((set) => setText(set, movement));
+	const left = texts("left");
+	const right = texts("right");
+	const both = texts(null);
+	if (both.length > 0) parts.push(setsText(both));
+	// « par côté » only when both sides hold the same sets
+	if (left.length > 0 && left.join() === right.join()) {
+		parts.push(`${setsText(left)} (par côté)`);
+	} else {
+		if (left.length > 0) parts.push(`gauche ${setsText(left)}`);
+		if (right.length > 0) parts.push(`droite ${setsText(right)}`);
 	}
-	if (warmups > 0) {
-		parts.push(`+ ${plural(warmups, "série")} d’échauffement`);
-	}
-	if (parts.length === 0 && !exercise.comment) return null;
+	const warmup =
+		warmups > 0 ? ` + ${plural(warmups, "série")} d’échauffement` : "";
+	if (parts.length === 0 && !warmup && !exercise.comment) return null;
 	const comment = exercise.comment ? ` — « ${cell(exercise.comment)} »` : "";
-	return `- ${name} : ${parts.length > 0 ? parts.join(" ") : "aucune série"}${comment}`;
+	const done = parts.length > 0 ? parts.join(" · ") : "aucune série";
+	return `- ${name} : ${done}${warmup}${comment}`;
 }
 
 function sessionsSection(input: SummaryInput, from: DayKey): string | null {
@@ -513,6 +556,13 @@ function sessionsSection(input: SummaryInput, from: DayKey): string | null {
 		})
 		.sort((a, b) => a.date_session.localeCompare(b.date_session));
 	if (done.length === 0) return null;
+	const loadTypes = new Map(
+		(input.movementSettings ?? []).flatMap((setting) =>
+			setting.movement && setting.load_type
+				? [[setting.movement.name, setting.load_type] as const]
+				: [],
+		),
+	);
 
 	const blocks = [`## Séances faites (${done.length})`];
 	for (const session of done) {
@@ -529,7 +579,7 @@ function sessionsSection(input: SummaryInput, from: DayKey): string | null {
 		const exercises = [...session.logged_exercises]
 			.sort((a, b) => a.created_at.localeCompare(b.created_at))
 			.flatMap((exercise) => {
-				const line = exerciseLine(exercise);
+				const line = exerciseLine(exercise, loadTypes);
 				return line ? [line] : [];
 			});
 		lines.push(...exercises);
