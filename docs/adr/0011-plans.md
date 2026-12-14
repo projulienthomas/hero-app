@@ -23,7 +23,7 @@ We decide to add one object above them, the **plan**, with its **goals**. The ta
 
 - `lib/plan/resolve.ts` assembles the active plan: the profile's when it is a current plan, else the first current one; its programs, main pathway and tracks, indicators (its own and those in no plan), and goals. A user without any plan gets one made up on the spot, holding everything they have, so nothing changes for an account the backfill did not reach.
 - `lib/goals/evaluate.ts` gives each goal its state (`achieved`, `met`, `in_progress`, `insufficient_data`, `to_confirm`, `not_followed`), its progress and one sentence, and `goalsByHorizon` the three groups of the macro view.
-- Réglages → **Plan et objectifs** shows the plan followed and its goals short, medium then long term, picks the plan followed, and edits plans (name, note, what they hold, archive) and goals. The home screen and the navigation are left to later changes, which read `usePlanView` and `usePlanGoals`.
+- **Plan et objectifs** (from the Mon plan tab) shows the plan followed and its goals short, medium then long term, picks the plan followed, and edits plans (name, note, what they hold, archive) and goals. The **Mon plan** tab reads `usePlanGoals` for its « Vue globale » (the plan, its main pathway as a frieze, its tracks, its goals, its watch rules) and its « Séances » (the program days of the current stages, `lib/plan/plan-tab.ts`).
 - **Export and import** (format version 3, [IMPORT.md](../IMPORT.md)): `plans` with their `goals`, and a `plan` (by name) on an indicator, a program or a pathway. A plan, a goal (by title in its plan) or a link that exists is left as it is; `active` is applied only to an account that follows no plan. Files of versions 1 and 2 still read.
 
 ## Considered options

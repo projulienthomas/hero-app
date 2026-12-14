@@ -44,6 +44,7 @@ export default function ProtectedLayout() {
 					name="(tabs)"
 					options={{ headerShown: false, title: "Retour" }}
 				/>
+				<Stack.Screen name="settings" options={{ headerTitle: "Réglages" }} />
 				<Stack.Screen name="session/[id]" options={{ headerTitle: "Séance" }} />
 				{/* A logged exercise is consulted (push); « Modifier » opens the same screen again with
 				    `edit=1`, as a modal */}
@@ -103,10 +104,6 @@ export default function ProtectedLayout() {
 					options={{ ...EDIT_MODAL, headerTitle: "Indicateur" }}
 				/>
 				<Stack.Screen name="days" options={{ headerTitle: "Jour par jour" }} />
-				<Stack.Screen
-					name="progress"
-					options={{ headerTitle: "Progression" }}
-				/>
 				<Stack.Screen
 					name="plans"
 					options={{ headerTitle: "Plan et objectifs" }}

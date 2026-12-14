@@ -28,6 +28,10 @@ import {
 } from "@/components/transition-sheet";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
+import {
+	milestoneCelebration,
+	passageMilestone,
+} from "@/lib/motivation/milestones";
 import { dayKeyOf } from "@/lib/journal/dates";
 import { cadenceText } from "@/lib/pathway/cadence";
 import { ruleOnly, type CriterionResult } from "@/lib/pathway/criteria";
@@ -242,21 +246,41 @@ export default function StageScreen() {
 			return;
 		}
 		const from = state.status === "active" ? state.stageId : null;
+		const kind =
+			state.status === "not_started" && result.targetId !== null
+				? "start"
+				: transitionKind(pathway.stages, from, result.targetId);
+		// A stage passed or the pathway finished: a milestone, celebrated soberly
+		const milestone = passageMilestone(pathway, {
+			id: "",
+			from_stage_id: from,
+			to_stage_id: result.targetId,
+			to_stage_name: null,
+			kind,
+			effective_on: result.day,
+			created_at: new Date().toISOString(),
+		});
 		addTransition.mutate(
 			{
 				pathway_id: pathway.id,
 				from_stage_id: from,
 				to_stage_id: result.targetId,
-				kind:
-					state.status === "not_started" && result.targetId !== null
-						? "start"
-						: transitionKind(pathway.stages, from, result.targetId),
+				kind,
 				effective_on: result.day,
 				proposed: sheet.action.proposed,
 				reason: sheet.action.reason,
 				note: result.note,
 			},
-			{ onSuccess, onError },
+			{
+				onSuccess: () => {
+					onSuccess();
+					if (milestone) {
+						const alert = milestoneCelebration(milestone);
+						Alert.alert(alert.title, alert.message);
+					}
+				},
+				onError,
+			},
 		);
 	};
 

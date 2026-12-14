@@ -244,8 +244,12 @@ One set as actually performed: kind (warm-up or working), load, repetitions, sid
 The lifter's weight, measured in the morning; it scales trophies and body-weight load types.
 
 **Trophy**:
-A level reached on a key lift movement, defined as repetitions at a multiple of body weight.
+A level reached on a key lift movement, defined as repetitions at a multiple of body weight. The Progression screen only shows them once the user won one or logged a working set on a movement that has some. UI: "Trophées force".
 _Avoid_: achievement, badge
+
+**Personal record**:
+The user's own best on a movement for one kind of measure, read from their working sets: the heaviest load, the best set (load × reps), the most reps without a load, the longest hold, the longest timed set, the longest distance. Never measured against a threshold of the app. A session sets a new one when it beats every earlier session of the movement; the first time a movement is done sets none. UI: "Records", "Nouveau record", "Charge max", "Meilleure série", "Plus longue tenue".
+_Avoid_: PR, best, high score
 
 **Trophy tier**:
 The rank of a trophy, from the first to the last: argent, or, platine, diamant, maître, grand maître, challenger (`trophy_type` silver … challenger). UI: « Trophée d’or », « le trophée de platine », always through `lib/trophies.ts`.
@@ -274,7 +278,7 @@ A choice indicator where several of its boxes can be ticked the same day; each t
 _Avoid_: tags, checklist
 
 **Pinned indicator**:
-An indicator shown first on the Progression screen, with its latest value and compared to its beginning; two at most. UI: "Épingler", "Indicateurs épinglés".
+An indicator shown first in Progrès → Synthèse, with its latest value and compared to its beginning; two at most. UI: "Épingler", "Indicateurs épinglés".
 _Avoid_: favorite, key metric
 
 **Entry**:
@@ -288,12 +292,28 @@ A calendar day, the user's local day, with at least one done **session** or one 
 _Avoid_: training day, workout day, completed day
 
 **Streak**:
-The number of active days in a row up to today. It counts up to yesterday until today is active, so it never breaks before the day is over, and it is always shown with the active days of the last 30. UI: "Série".
+The number of active days in a row up to today. It counts up to yesterday until today is active, so it never breaks before the day is over. The day-by-day view shows the month's best one; the home screen and the Progression screen show the **regularity** instead. UI: "Série", "meilleure série".
 _Avoid_: chain, combo
+
+**Complete day**:
+A day where everything the plan expected of it was done: each program day done n times a day reached its count, and each daily indicator was noted. A day that expected nothing is neither complete nor missed. Today counts once it is complete. UI: "Journée complète", "5 journées complètes d’affilée".
+_Avoid_: perfect day, success
+
+**Complete week**:
+A week where each program day done n times a week reached its target (its share for a week it started in) and each weekly indicator was noted. The current week counts once it is complete. UI: "Semaine complète · 3 sur 3 cette semaine", "4 semaines complètes d’affilée".
+_Avoid_: perfect week
+
+**Regularity**:
+How constant the user is against what their plan expects, not against a session every day: the complete day and week, the complete days or weeks in a row, and the active days of the last 30. While a **watch rule** holds, no streak is shown, only the facts ("18 jours actifs sur 30"). UI: "Régularité".
+_Avoid_: consistency score, discipline
 
 **Adherence**:
 How many of the sessions a program day's cadence expected over a period were done, each day or week capped at what it expected, so an extra session never makes up for a missing one. UI: "12 sur 14 prévues".
 _Avoid_: compliance, observance
+
+**Milestone**:
+A stage passed (an advance, a jump to a later stage, the end of a pathway) or a goal the user marked as achieved, on the « Jalons franchis » timeline of the Progression screen, newest first. A start or a step back is none, and an undone transition leaves the timeline. Celebrated soberly at the moment it happens. UI: "Jalons franchis", "Jalon franchi", "Objectif atteint".
+_Avoid_: badge, achievement, level up
 
 **Reminder**:
 A local notification at a time the user chose, on a day where something is due: the sessions of the program days due that day, or the journal not yet complete. Never sent once it is done. UI: "Rappel".
@@ -302,7 +322,7 @@ _Avoid_: alert (a pathway's watch rule), notification (the mechanism), nudge
 ## Home
 
 **Widget**:
-A block of the home screen that shows itself only when the account has something for it: the watch rules that hold (always on top), the one main action (the routines of the day, else the next session), then the stage of the pathway, the week, the pinned indicators, the regularity. The user can hide them or change their order, on the phone. UI: "Personnaliser l’accueil", "Mes sensations", "Régularité".
+A block of the home screen that shows itself only when the account has something for it: the watch rules that hold (always on top), the one main action (the routines of the day, else the next session), then the stage of the pathway, the week, the pinned indicators, the regularity, the milestones and the records of the last two weeks. The user can hide them or change their order, on the phone. UI: "Personnaliser l’accueil", "Mes sensations", "Régularité", "Jalons franchis", "Records".
 _Avoid_: card (for the block as a whole), tile, dashboard item
 
 **Summary for Claude**:

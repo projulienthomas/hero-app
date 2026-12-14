@@ -90,7 +90,7 @@ function ProgramDayChoices(props: {
 }
 
 /**
- * The "+" of the Séances header: opens the new session sheet. The screen keeps the sheet's state, since
+ * The "+" of the header of Progrès → Séances: opens the new session sheet. The screen keeps the sheet's state, since
  * the header and the screen's content are rendered apart.
  */
 export function NewSessionHeaderButton(props: { onPress: () => void }) {

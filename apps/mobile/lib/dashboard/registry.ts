@@ -11,6 +11,9 @@ import {
 } from "../journal/aggregates.ts";
 import type { Indicator } from "../journal/indicators.ts";
 import type { Entry } from "../journal/values.ts";
+import type { Milestone } from "../motivation/milestones.ts";
+import type { PersonalRecord } from "../motivation/records.ts";
+import type { Regularity } from "../motivation/regularity.ts";
 import { isDone, type StageEvaluation } from "../pathway/criteria.ts";
 import type { HomePlan } from "../pathway/home.ts";
 import type { DayKey } from "../pathway/model.ts";
@@ -30,8 +33,12 @@ export type WidgetId =
 	| "stage_progress"
 	/** « Mes sensations »: the pinned indicators and their last 7 days */
 	| "pinned_indicators"
-	/** The seven days of the week and the streak */
-	| "regularity";
+	/** The seven days of the week and the regularity against what the plan expects */
+	| "regularity"
+	/** « Jalons franchis »: the stages passed and the goals achieved lately */
+	| "milestones"
+	/** « Records »: the personal records set lately */
+	| "records";
 
 export type WidgetSlot = "alert" | "primary" | "secondary";
 
@@ -49,7 +56,16 @@ export type DashboardContext = {
 	/** The pinned indicators still entered, in their order */
 	pinned: Indicator[];
 	statuses: DayStatus[];
+	/** The regularity against what the plan expects (lib/motivation/regularity.ts) */
+	regularity: Regularity;
+	/** The milestones of the last RECENT_DAYS days, newest first */
+	milestones: Milestone[];
+	/** The records set in the last RECENT_DAYS days, newest first */
+	records: PersonalRecord[];
 };
+
+/** How recent a milestone or a record must be for its widget to show */
+export const RECENT_DAYS = 14;
 
 export type WidgetDefinition = {
 	id: WidgetId;
@@ -124,6 +140,22 @@ export const WIDGETS: WidgetDefinition[] = [
 		slot: "secondary",
 		isAvailable: () => true,
 		defaultPriority: () => 50,
+		dismissible: true,
+	},
+	{
+		id: "milestones",
+		title: "Jalons franchis",
+		slot: "secondary",
+		isAvailable: (ctx) => ctx.milestones.length > 0,
+		defaultPriority: () => 62,
+		dismissible: true,
+	},
+	{
+		id: "records",
+		title: "Records",
+		slot: "secondary",
+		isAvailable: (ctx) => ctx.records.length > 0,
+		defaultPriority: () => 55,
 		dismissible: true,
 	},
 ];
