@@ -9,7 +9,7 @@ export default function HomeStackLayout() {
 				headerTransparent: false,
 			}}
 		>
-			<Stack.Screen name="index" options={{ title: "Accueil" }} />
+			<Stack.Screen name="index" options={{ title: "Aujourd’hui" }} />
 		</Stack>
 	);
 }
