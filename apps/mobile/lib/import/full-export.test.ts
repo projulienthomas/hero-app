@@ -687,7 +687,13 @@ const SEED = {
 					effort: 3,
 					feel: { level: "pain", pain: 2, note: "Note A" },
 					sets: [
-						{ load_kg: 22, reps: 8, hold_seconds: 5, distance_m: 10, effort: 3 },
+						{
+							load_kg: 22,
+							reps: 8,
+							hold_seconds: 5,
+							distance_m: 10,
+							effort: 3,
+						},
 					],
 				},
 			],
@@ -1364,7 +1370,10 @@ test("a « Routine express », its cues, holds, effort and feel are exported and
 	const data = exportOf(sourceAccount());
 	const day = data.programs[0].days[1];
 	assert.equal(day.mode, "quick");
-	assert.deepEqual(day.slots[0].cues, { setup: "Position A", stop_rule: "Arrêt A" });
+	assert.deepEqual(day.slots[0].cues, {
+		setup: "Position A",
+		stop_rule: "Arrêt A",
+	});
 	assert.equal(day.slots[0].effort_cap, 4);
 	assert.deepEqual(day.slots[0].sets[1], {
 		rep_min: 5,
@@ -1373,7 +1382,11 @@ test("a « Routine express », its cues, holds, effort and feel are exported and
 		hold_seconds: 5,
 		distance_m: 20,
 	});
-	assert.equal(data.programs[0].days[0].mode, undefined, "guided is the default");
+	assert.equal(
+		data.programs[0].days[0].mode,
+		undefined,
+		"guided is the default",
+	);
 	const exercise = data.sessions[1].exercises[0];
 	assert.equal(exercise.effort, 3);
 	assert.deepEqual(exercise.feel, { level: "pain", pain: 2, note: "Note A" });
@@ -1398,5 +1411,8 @@ test("an existing day run another way gets the file's mode", () => {
 		again.steps.map((step) => step.kind),
 		["mode"],
 	);
-	assert.deepEqual(plan(exportOf(source), apply(changed, again.steps), "x").steps, []);
+	assert.deepEqual(
+		plan(exportOf(source), apply(changed, again.steps), "x").steps,
+		[],
+	);
 });

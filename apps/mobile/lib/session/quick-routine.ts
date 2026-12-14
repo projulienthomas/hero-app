@@ -110,7 +110,10 @@ export function entrySets(
 }
 
 /** The seconds the « Chrono » counts: the hold of a rep, else a timed set's duration; null without one */
-export function chronoSeconds(entry: QuickEntry, measure: QuickSlot["measure"]) {
+export function chronoSeconds(
+	entry: QuickEntry,
+	measure: QuickSlot["measure"],
+) {
 	const first = entry.sets[0];
 	if (!first) return null;
 	if (first.holdSeconds) return first.holdSeconds;

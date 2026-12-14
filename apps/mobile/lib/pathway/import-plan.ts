@@ -899,7 +899,9 @@ export function planImport(
 						name: day.name.trim(),
 						position: dayPosition,
 						...(cadence ?? FREE),
-						...(day.mode === "quick" ? { execution_mode: "quick" as const } : {}),
+						...(day.mode === "quick"
+							? { execution_mode: "quick" as const }
+							: {}),
 					},
 				});
 				days.set(key(day.name), id);

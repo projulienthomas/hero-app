@@ -129,7 +129,10 @@ test("a hold, a distance and an effort cap are checked", () => {
 		...form,
 		sets: [{ ...set, ...changes }],
 	});
-	assert.deepEqual(fields(withSet({ holdSeconds: "5", distanceM: "20,5" })), []);
+	assert.deepEqual(
+		fields(withSet({ holdSeconds: "5", distanceM: "20,5" })),
+		[],
+	);
 	assert.deepEqual(
 		slotFormIssues(withSet({ holdSeconds: "2,5" })).map((i) => i.input),
 		["set:0:hold"],

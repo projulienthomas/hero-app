@@ -16,6 +16,14 @@ import { errorMessage } from "@/lib/errors";
 import { issueFor, isSameForm, parseOptional } from "@/lib/form";
 import { slotWithMovementSettings } from "@/lib/movement-settings";
 import { useMovementSettings, useMovements } from "@/lib/queries/movements";
+import {
+	CUE_KEYS,
+	CUE_LABELS,
+	CUE_MAX_LENGTH,
+	cuesToSave,
+	readCues,
+	type CueKey,
+} from "@/lib/program/cues";
 import { defaultRange } from "@/lib/program/default-prescription";
 import { loadText, parsedSet, slotFormIssues } from "@/lib/program/slot-form";
 import { useProgram, useSaveSlot } from "@/lib/queries/programs";
@@ -62,6 +70,8 @@ type SetForm = {
 	loadValue: string;
 	restSeconds: string;
 	label: string | null;
+	holdSeconds: string;
+	distanceM: string;
 };
 
 type FormState = {
@@ -77,6 +87,9 @@ type FormState = {
 	finisherLoadStep: string;
 	finisherRestSeconds: string;
 	finisherMovementId: string | null;
+	/** The « Consignes », one text per part */
+	cues: Record<CueKey, string>;
+	effortCap: string;
 	sets: SetForm[];
 };
 
@@ -114,6 +127,7 @@ function formFromSlot(slot: Slot, daySlots: Slot[]): FormState {
 	const sets = [...slot.set_prescriptions].sort(
 		(a, b) => a.position - b.position,
 	);
+	const cues = readCues(slot.cues);
 	return {
 		progressionRule: slot.progression_rule,
 		restSeconds: slot.rest_seconds?.toString() ?? "",
@@ -127,6 +141,11 @@ function formFromSlot(slot: Slot, daySlots: Slot[]): FormState {
 		finisherLoadStep: loadText(slot.finisher_load_step),
 		finisherRestSeconds: slot.finisher_rest_seconds?.toString() ?? "",
 		finisherMovementId: slot.finisher_movement_id,
+		cues: Object.fromEntries(
+			CUE_KEYS.map((key) => [key, cues[key] ?? ""]),
+		) as Record<CueKey, string>,
+		effortCap:
+			slot.effort_cap === null ? "" : String(slot.effort_cap).replace(".", ","),
 		sets: (sets.length > 0
 			? sets
 			: [
@@ -138,6 +157,8 @@ function formFromSlot(slot: Slot, daySlots: Slot[]): FormState {
 						load_value: null,
 						rest_seconds: null,
 						label: null,
+						hold_seconds: null,
+						distance_m: null,
 					},
 				]
 		).map((p) => ({
@@ -147,12 +168,16 @@ function formFromSlot(slot: Slot, daySlots: Slot[]): FormState {
 			loadValue: loadText(p.load_value),
 			restSeconds: p.rest_seconds?.toString() ?? "",
 			label: p.label,
+			holdSeconds: p.hold_seconds?.toString() ?? "",
+			distanceM:
+				p.distance_m === null ? "" : String(p.distance_m).replace(".", ","),
 		})),
 	};
 }
 
-// Settings of a slot: its sets (rep range, load relative to the previous set, rest), the progression
-// rule, the rest, a superset partner, tempo and note. Terms follow GLOSSARY.md.
+// Settings of a slot: its sets (rep range, hold of each rep, distance, load relative to the previous
+// set, rest), the progression rule, the rest, a superset partner, tempo, the « Consignes » part by part,
+// the effort cap and the note. Terms follow GLOSSARY.md.
 export default function SlotSettings() {
 	const { id, programId } = useLocalSearchParams<{
 		id: string;
@@ -223,6 +248,8 @@ export default function SlotSettings() {
 									repMax: String(defaultRange(slot?.movement.measure).max),
 									loadValue: "",
 									restSeconds: "",
+									holdSeconds: "",
+									distanceM: "",
 								}),
 								loadRule: "same",
 								label: null,
@@ -265,6 +292,8 @@ export default function SlotSettings() {
 						: form.restPerSide,
 					tempo: form.tempo,
 					note: form.note,
+					cues: cuesToSave(form.cues),
+					effortCap: parseOptional(form.effortCap),
 					supersetWith: form.supersetWith,
 					isKeyLift: form.isKeyLift,
 					finisher: form.finisherKind
@@ -344,6 +373,8 @@ export default function SlotSettings() {
 								`set:${index}:repMax`,
 								`set:${index}:rest`,
 								`set:${index}:load`,
+								`set:${index}:hold`,
+								`set:${index}:distance`,
 							)}
 							className="rounded-xl border border-border bg-surface p-3 gap-3"
 						>
@@ -398,6 +429,38 @@ export default function SlotSettings() {
 										}
 										keyboardType="number-pad"
 										placeholder={form.restSeconds || "90"}
+									/>
+								</View>
+							</View>
+							<View className="flex-row items-center gap-2">
+								{!isTimed && (
+									<View className="flex-1">
+										<Text className="text-xs text-muted mb-1">
+											Tenue par rep (s)
+										</Text>
+										<Input
+											variant="secondary"
+											ref={scroll.input(`set:${index}:hold`)}
+											value={set.holdSeconds}
+											onChangeText={(holdSeconds) =>
+												updateSet(index, { holdSeconds })
+											}
+											keyboardType="number-pad"
+											placeholder="—"
+										/>
+									</View>
+								)}
+								<View className="flex-1">
+									<Text className="text-xs text-muted mb-1">Distance (m)</Text>
+									<Input
+										variant="secondary"
+										ref={scroll.input(`set:${index}:distance`)}
+										value={set.distanceM}
+										onChangeText={(distanceM) =>
+											updateSet(index, { distanceM })
+										}
+										keyboardType="decimal-pad"
+										placeholder="—"
 									/>
 								</View>
 							</View>
@@ -634,6 +697,48 @@ export default function SlotSettings() {
 					onChangeText={(tempo) => setForm({ ...form, tempo })}
 					placeholder="3010"
 				/>
+			</View>
+
+			<View ref={scroll.field("effort-cap")} className="gap-2">
+				<Text className="text-lg font-semibold">Plafond d’effort</Text>
+				<View className="flex-row items-center gap-2">
+					<View className="w-28">
+						<Input
+							ref={scroll.input("effort-cap")}
+							isInvalid={issueFor(issues, "effort-cap") !== null}
+							value={form.effortCap}
+							onChangeText={(effortCap) => setForm({ ...form, effortCap })}
+							keyboardType="decimal-pad"
+							placeholder="—"
+							accessibilityLabel="Plafond d’effort sur 10"
+						/>
+					</View>
+					<Text className="text-muted">sur 10, affiché avec la dose</Text>
+				</View>
+				<FormError message={issueFor(issues, "effort-cap")} />
+			</View>
+
+			<View className="gap-3">
+				<View>
+					<Text className="text-lg font-semibold">Consignes</Text>
+					<Text className="text-sm text-muted">
+						Tes consignes, partie par partie : elles s’ouvrent pendant la
+						séance. Toutes sont facultatives.
+					</Text>
+				</View>
+				{CUE_KEYS.map((key) => (
+					<View key={key} className="gap-1">
+						<Text className="text-sm font-medium">{CUE_LABELS[key]}</Text>
+						<TextArea
+							value={form.cues[key]}
+							onChangeText={(text) =>
+								setForm({ ...form, cues: { ...form.cues, [key]: text } })
+							}
+							maxLength={CUE_MAX_LENGTH}
+							accessibilityLabel={CUE_LABELS[key]}
+						/>
+					</View>
+				))}
 			</View>
 
 			<View className="gap-2">

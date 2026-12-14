@@ -5,15 +5,20 @@ import { Button } from "heroui-native";
 import {
 	AlertTriangle,
 	ArrowRight,
+	ChevronDown,
+	ChevronRight,
 	Flag,
+	InfoIcon,
 	Pencil,
 	RotateCcw,
 	Shuffle,
 } from "lucide-react-native";
 import { useState } from "react";
-import { Alert, View, type ViewProps } from "react-native";
+import { Alert, Pressable, View, type ViewProps } from "react-native";
 
 import { CriterionRow } from "@/components/criterion-row";
+import { CuesSheet } from "@/components/cues-sheet";
+import { NoteText } from "@/components/note-text";
 import { ProgressRing } from "@/components/progress-ring";
 import { Screen } from "@/components/screen";
 import {
@@ -48,6 +53,11 @@ import {
 	useSnoozeStage,
 	useUndoTransition,
 } from "@/lib/queries/pathways";
+import { withMovementSettings } from "@/lib/movement-settings";
+import { hasCues } from "@/lib/program/cues";
+import { slotDoseLine } from "@/lib/program/dose-text";
+import { useMovementSettings } from "@/lib/queries/movements";
+import { useProgramDays, type DayDetail } from "@/lib/queries/programs";
 import type { TransitionKind } from "@/lib/queries/types";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -104,15 +114,23 @@ export default function StageScreen() {
 	const undoTransition = useUndoTransition();
 	const confirmCriterion = useConfirmCriterion();
 	const snoozeStage = useSnoozeStage();
+	const movementSettings = useMovementSettings();
 	const [sheet, setSheet] = useState<{
 		request: SheetRequest;
 		action: SheetAction;
 	} | null>(null);
+	// The days of « À faire pendant cette étape » opened to show their exercises
+	const [openDays, setOpenDays] = useState<string[]>([]);
+	const [cuesOf, setCuesOf] = useState<
+		(DayDetail["slots"][number] & { dose: string }) | null
+	>(null);
 
 	const pathway = (data.pathways.data ?? []).find((item) =>
 		item.stages.some((stage) => stage.id === params.id),
 	);
 	const stage = pathway?.stages.find((item) => item.id === params.id);
+	// The exercises of the stage's days, with what each one asks
+	const dayDetails = useProgramDays(stage?.day_ids ?? []);
 
 	if (data.isLoading || data.error || !pathway || !stage) {
 		return (
@@ -554,25 +572,108 @@ export default function StageScreen() {
 												today,
 											)
 										: null;
+								const detail = (dayDetails.data ?? []).find(
+									(item) => item.id === day.id,
+								);
+								const isOpen = openDays.includes(day.id);
+								const Chevron = isOpen ? ChevronDown : ChevronRight;
 								return (
 									<View
 										key={day.id}
-										className={cn(
-											"flex-row items-center gap-3 py-3",
-											index > 0 && "border-t border-border",
-										)}
+										className={cn(index > 0 && "border-t border-border")}
 									>
-										<View className="flex-1">
-											<Text className="text-base">{day.name}</Text>
-											<Text className="text-sm text-muted">
-												{cadenceText(day.cadence, day.count, day.minGapHours)}
-											</Text>
-										</View>
-										{rate && rate.expected > 0 && (
-											<Text className="text-sm text-muted">
-												{rate.done} sur {rate.expected}{" "}
-												{rate.expected > 1 ? "prévues" : "prévue"}
-											</Text>
+										<Pressable
+											onPress={() =>
+												setOpenDays((current) =>
+													isOpen
+														? current.filter((id) => id !== day.id)
+														: [...current, day.id],
+												)
+											}
+											accessibilityRole="button"
+											accessibilityState={{ expanded: isOpen }}
+											accessibilityHint={
+												isOpen ? "Masquer les exercices" : "Voir les exercices"
+											}
+											className="flex-row items-center gap-3 py-3"
+										>
+											<Chevron size={18} color={colors.mutedForeground} />
+											<View className="flex-1">
+												<Text className="text-base">{day.name}</Text>
+												<Text className="text-sm text-muted">
+													{cadenceText(day.cadence, day.count, day.minGapHours)}
+													{detail?.execution_mode === "quick"
+														? " · Routine express"
+														: ""}
+												</Text>
+											</View>
+											{rate && rate.expected > 0 && (
+												<Text className="text-sm text-muted">
+													{rate.done} sur {rate.expected}{" "}
+													{rate.expected > 1 ? "prévues" : "prévue"}
+												</Text>
+											)}
+										</Pressable>
+										{isOpen && (
+											<View className="gap-1 pb-3 pl-7">
+												{!detail ? (
+													<Text className="text-sm text-muted">
+														{dayDetails.isLoading
+															? "Chargement…"
+															: "Exercices indisponibles."}
+													</Text>
+												) : detail.slots.length === 0 ? (
+													<Text className="text-sm text-muted">
+														Aucun exercice ce jour-là.
+													</Text>
+												) : (
+													detail.slots.map((slot) => {
+														const movement = withMovementSettings(
+															slot.movement,
+															movementSettings.data ?? new Map(),
+														);
+														const dose = slotDoseLine(slot, movement.measure, {
+															unilateral: movement.unilateral,
+														});
+														return (
+															<View
+																key={slot.id}
+																className="flex-row items-center gap-2"
+															>
+																<Pressable
+																	onPress={() =>
+																		router.push({
+																			pathname: "/(protected)/movement/[id]",
+																			params: { id: movement.id },
+																		})
+																	}
+																	accessibilityRole="button"
+																	accessibilityHint="Ouvrir la fiche de l’exercice"
+																	className="flex-1 py-1.5"
+																>
+																	<Text className="text-base">
+																		{movement.name}
+																	</Text>
+																	<Text className="text-sm text-muted">
+																		{dose}
+																	</Text>
+																</Pressable>
+																{hasCues(slot.cues, slot.note) && (
+																	<Pressable
+																		onPress={() => setCuesOf({ ...slot, dose })}
+																		accessibilityRole="button"
+																		accessibilityLabel={`Consignes de ${movement.name}`}
+																		hitSlop={8}
+																		className="p-1"
+																	>
+																		<InfoIcon size={18} color={colors.brand} />
+																	</Pressable>
+																)}
+															</View>
+														);
+													})
+												)}
+											</View>
 										)}
 									</View>
 								);
@@ -584,7 +685,7 @@ export default function StageScreen() {
 				{stage.note ? (
 					<Section title="Notes">
 						<View className="rounded-2xl bg-surface p-4">
-							<Text className="text-base">{stage.note}</Text>
+							<NoteText text={stage.note} />
 						</View>
 					</Section>
 				) : null}
@@ -665,6 +766,15 @@ export default function StageScreen() {
 				</Text>
 			</Screen>
 
+			<CuesSheet
+				title={cuesOf?.movement.name ?? ""}
+				slot={
+					cuesOf
+						? { cues: cuesOf.cues, note: cuesOf.note, dose: cuesOf.dose }
+						: null
+				}
+				onClose={() => setCuesOf(null)}
+			/>
 			<TransitionSheet
 				request={sheet?.request ?? null}
 				today={today}

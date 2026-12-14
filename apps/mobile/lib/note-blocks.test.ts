@@ -4,12 +4,15 @@ import { test } from "node:test";
 import { noteBlocks } from "./note-blocks.ts";
 
 test("a label line becomes a title with its text under it", () => {
-	assert.deepEqual(noteBlocks("Objectif : faire A.\n\nDurée indicative : 2 semaines."), [
-		{ kind: "title", text: "Objectif" },
-		{ kind: "paragraph", text: "faire A." },
-		{ kind: "title", text: "Durée indicative" },
-		{ kind: "paragraph", text: "2 semaines." },
-	]);
+	assert.deepEqual(
+		noteBlocks("Objectif : faire A.\n\nDurée indicative : 2 semaines."),
+		[
+			{ kind: "title", text: "Objectif" },
+			{ kind: "paragraph", text: "faire A." },
+			{ kind: "title", text: "Durée indicative" },
+			{ kind: "paragraph", text: "2 semaines." },
+		],
+	);
 });
 
 test("a label alone is a title", () => {

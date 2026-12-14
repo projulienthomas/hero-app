@@ -29,7 +29,10 @@ test("distances read in meters, or kilometers from 1 000 m", () => {
 });
 
 test("identical sets are counted", () => {
-	assert.equal(doseText([set(8, 12), set(8, 12), set(8, 12)], "reps"), "3 × 8–12");
+	assert.equal(
+		doseText([set(8, 12), set(8, 12), set(8, 12)], "reps"),
+		"3 × 8–12",
+	);
 	assert.equal(doseText([set(5, 5), set(5, 5)], "reps"), "2 × 5");
 });
 
@@ -39,7 +42,10 @@ test("a hold per rep reads as tenues", () => {
 		doseText([set(5, 5, hold), set(5, 5, hold)], "reps"),
 		"2 × 5 tenues de 5 s",
 	);
-	assert.equal(doseText([set(1, 1, { hold_seconds: 30 })], "reps"), "1 tenue de 30 s");
+	assert.equal(
+		doseText([set(1, 1, { hold_seconds: 30 })], "reps"),
+		"1 tenue de 30 s",
+	);
 });
 
 test("a single timed set has no count", () => {
@@ -52,7 +58,10 @@ test("a single timed set has no count", () => {
 
 test("a distance replaces the reps", () => {
 	const walk = { distance_m: 20 };
-	assert.equal(doseText([set(1, 1, walk), set(1, 1, walk)], "reps"), "2 × 20 m");
+	assert.equal(
+		doseText([set(1, 1, walk), set(1, 1, walk)], "reps"),
+		"2 × 20 m",
+	);
 });
 
 test("different sets are listed in order", () => {
@@ -63,7 +72,10 @@ test("different sets are listed in order", () => {
 });
 
 test("a set without a range counts as a set", () => {
-	assert.equal(doseText([set(null, null), set(null, null)], "reps"), "2 séries");
+	assert.equal(
+		doseText([set(null, null), set(null, null)], "reps"),
+		"2 séries",
+	);
 	assert.equal(doseText([set(null, 10)], "reps"), "10");
 });
 
@@ -73,14 +85,20 @@ test("no prescription reads as the default a session runs", () => {
 });
 
 test("a unilateral movement is done per side", () => {
-	assert.equal(doseText([set(10, 10)], "reps", { unilateral: true }), "10 par côté");
+	assert.equal(
+		doseText([set(10, 10)], "reps", { unilateral: true }),
+		"10 par côté",
+	);
 });
 
 test("the line adds the effort cap and the rest", () => {
 	assert.equal(
 		slotDoseLine(
 			{
-				set_prescriptions: [set(5, 5, { hold_seconds: 5 }), set(5, 5, { hold_seconds: 5 })],
+				set_prescriptions: [
+					set(5, 5, { hold_seconds: 5 }),
+					set(5, 5, { hold_seconds: 5 }),
+				],
 				effort_cap: 4,
 				rest_seconds: null,
 			},

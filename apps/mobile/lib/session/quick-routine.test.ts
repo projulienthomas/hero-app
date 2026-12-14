@@ -51,7 +51,9 @@ test("a distance without reps counts one rep", () => {
 		...holds,
 		set_prescriptions: [{ rep_min: null, rep_max: null, distance_m: 400 }],
 	});
-	assert.deepEqual(entry.sets, [{ value: 1, holdSeconds: null, distanceM: 400 }]);
+	assert.deepEqual(entry.sets, [
+		{ value: 1, holdSeconds: null, distanceM: 400 },
+	]);
 	assert.equal(entryText(entry, "reps"), "400 m");
 });
 
@@ -68,7 +70,11 @@ test("an entry changed by hand is uniform and keeps one set at least", () => {
 });
 
 test("the sets saved keep the prescription as target", () => {
-	const sets = entrySets(holds, prefilledEntry(holds), "2026-12-14T08:00:00.000Z");
+	const sets = entrySets(
+		holds,
+		prefilledEntry(holds),
+		"2026-12-14T08:00:00.000Z",
+	);
 	assert.equal(sets.length, 2);
 	assert.deepEqual(sets[0], {
 		weight: 0,
@@ -84,7 +90,11 @@ test("the sets saved keep the prescription as target", () => {
 		target_rep_max: 5,
 		target_reason: null,
 	});
-	const [timedSet] = entrySets(timed, prefilledEntry(timed), "2026-12-14T08:00:00.000Z");
+	const [timedSet] = entrySets(
+		timed,
+		prefilledEntry(timed),
+		"2026-12-14T08:00:00.000Z",
+	);
 	assert.equal(timedSet.reps, 0);
 	assert.equal(timedSet.duration_seconds, 180);
 });
@@ -93,7 +103,13 @@ test("the chrono counts the hold, else a timed set", () => {
 	assert.equal(chronoSeconds(prefilledEntry(holds), "reps"), 5);
 	assert.equal(chronoSeconds(prefilledEntry(timed), "duration"), 180);
 	assert.equal(
-		chronoSeconds(prefilledEntry({ ...holds, set_prescriptions: [{ rep_min: 8, rep_max: 12 }] }), "reps"),
+		chronoSeconds(
+			prefilledEntry({
+				...holds,
+				set_prescriptions: [{ rep_min: 8, rep_max: 12 }],
+			}),
+			"reps",
+		),
 		null,
 	);
 });

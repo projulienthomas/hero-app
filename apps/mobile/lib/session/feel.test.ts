@@ -40,7 +40,10 @@ test("an empty feel saves as null, a note is trimmed and cut", () => {
 
 test("a feel reads in a few words", () => {
 	assert.equal(feelText({ level: "ok" }), "RAS");
-	assert.equal(feelText({ level: "pain", pain: 3, note: "Note A" }), "Douleur 3/10 · Note A");
+	assert.equal(
+		feelText({ level: "pain", pain: 3, note: "Note A" }),
+		"Douleur 3/10 · Note A",
+	);
 	assert.equal(feelText({ pain: 2.5 }), "Douleur 2,5/10");
 	assert.equal(feelText({ level: "discomfort" }), "Gêne légère");
 	assert.equal(feelText({}), null);

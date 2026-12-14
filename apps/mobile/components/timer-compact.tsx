@@ -12,7 +12,11 @@ import { cn } from "@/lib/utils";
 // The rest on the exercise screen: the timer (ADR-0007) started with the slot's rest. It is the same
 // countdown as the timer screen, kept on the device, so it survives the background and a relaunch, and
 // its end is notified with the app closed.
-export function TimerCompact(props: { durationSeconds: number }) {
+export function TimerCompact(props: {
+	durationSeconds: number;
+	/** What the countdown measures while it runs: « Repos » by default, « Tenue » for a hold */
+	label?: string;
+}) {
 	const timer = useCountdown();
 	const signal = useEndSignal(timer.phase, timer.endsAt);
 
@@ -25,7 +29,7 @@ export function TimerCompact(props: { durationSeconds: number }) {
 				? "Prépare-toi"
 				: isDone
 					? "Terminé"
-					: "Repos";
+					: (props.label ?? "Repos");
 	const digits =
 		timer.remainingSeconds !== null && isActive
 			? format(timer.remainingSeconds)

@@ -65,7 +65,9 @@ export function feelText(value: unknown): string | null {
 	const parts: string[] = [];
 	const level = FEEL_LEVELS.find((l) => l.value === feel.level)?.label;
 	if (feel.pain !== undefined)
-		parts.push(`${level ?? "Douleur"} ${String(feel.pain).replace(".", ",")}/10`);
+		parts.push(
+			`${level ?? "Douleur"} ${String(feel.pain).replace(".", ",")}/10`,
+		);
 	else if (level) parts.push(level);
 	if (feel.note) parts.push(feel.note);
 	return parts.length > 0 ? parts.join(" · ") : null;
