@@ -5,6 +5,11 @@ import { View } from "react-native";
 import { DayStrip } from "@/components/day-strip";
 import { HomeSection, SectionLabel } from "@/components/home-section";
 import {
+	MilestoneList,
+	RecordList,
+	RegularityLines,
+} from "@/components/motivation";
+import {
 	PathwayCard,
 	ProposalRow,
 	proposalText,
@@ -31,7 +36,6 @@ import {
 	latestEntry,
 	type Entry,
 } from "@/lib/journal/values";
-import { regularityText } from "@/lib/pathway/home";
 import { cn } from "@/lib/utils";
 
 /** What the home screen read and computed, handed to every widget */
@@ -178,7 +182,8 @@ function PinnedIndicators(props: WidgetProps) {
 	);
 }
 
-// « Régularité »: the seven days of the week and one sentence, with « Tout voir »
+// « Régularité »: the seven days of the week and the regularity against what the plan expects, with
+// « Tout voir ». While a watch rule holds, only the facts: no streak.
 function Regularity(props: WidgetProps) {
 	const router = useRouter();
 	return (
@@ -193,11 +198,35 @@ function Regularity(props: WidgetProps) {
 			/>
 			<View className="gap-3 rounded-2xl bg-surface p-4">
 				<DayStrip statuses={props.data.statuses} today={props.data.today} />
-				<Text className="text-sm text-muted">
-					{regularityText(props.data.statuses, props.data.today)}
-				</Text>
+				<RegularityLines regularity={props.data.regularity} />
 			</View>
 		</View>
+	);
+}
+
+const progressLink = (router: ReturnType<typeof useRouter>) => ({
+	label: "Tout voir",
+	hint: "Ouvre ta progression",
+	onPress: () => router.push("/progress"),
+});
+
+// « Jalons franchis »: the stages passed and the goals achieved in the last two weeks
+function Milestones(props: WidgetProps) {
+	const router = useRouter();
+	return (
+		<HomeSection label="Jalons franchis" link={progressLink(router)}>
+			<MilestoneList milestones={props.data.milestones.slice(0, 3)} />
+		</HomeSection>
+	);
+}
+
+// « Records »: the personal records set in the last two weeks
+function Records(props: WidgetProps) {
+	const router = useRouter();
+	return (
+		<HomeSection label="Records" link={progressLink(router)}>
+			<RecordList records={props.data.records.slice(0, 3)} />
+		</HomeSection>
 	);
 }
 
@@ -210,4 +239,6 @@ export const WIDGET_COMPONENTS: Record<WidgetId, ComponentType<WidgetProps>> = {
 	stage_progress: StageProgress,
 	pinned_indicators: PinnedIndicators,
 	regularity: Regularity,
+	milestones: Milestones,
+	records: Records,
 };

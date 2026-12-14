@@ -39,6 +39,7 @@ import { useMovementSettings } from "@/lib/queries/movements";
 import { useProgram } from "@/lib/queries/programs";
 import { useSession } from "@/lib/queries/sessions";
 import { hasNoLoad, type Slot, type Trophy } from "@/lib/queries/types";
+import { celebrateSession } from "@/lib/session/celebrate";
 import { feelToSave } from "@/lib/session/feel";
 import {
 	chronoSeconds,
@@ -249,20 +250,15 @@ export default function QuickSession() {
 				}
 				await finishing.markDone(session);
 				const trophies = trophiesRef.current;
-				if (trophies.length > 0) {
-					Alert.alert(
-						"Nouveaux trophées 🏆",
-						trophies
-							.map(
-								(t) =>
-									`${t.name} : ${trophyTitle(t.trophy_type)} (${t.description})`,
-							)
-							.join("\n"),
-						[{ text: "OK", onPress: () => router.back() }],
-					);
-				} else {
-					router.back();
-				}
+				// The trophies won and the records beaten, in one alert
+				await celebrateSession({
+					sessionId: session.id,
+					trophyLines: trophies.map(
+						(t) =>
+							`${t.name} : ${trophyTitle(t.trophy_type)} (${t.description})`,
+					),
+					onDone: () => router.back(),
+				});
 			} catch (error) {
 				Alert.alert(
 					"Pas encore enregistré",

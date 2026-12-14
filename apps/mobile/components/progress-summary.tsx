@@ -11,6 +11,11 @@ import {
 import { Pressable, View, type ViewProps } from "react-native";
 
 import { SectionLabel } from "@/components/home-section";
+import {
+	MilestoneList,
+	RecordList,
+	RegularityLines,
+} from "@/components/motivation";
 import { ProgressRing } from "@/components/progress-ring";
 import { Screen } from "@/components/screen";
 import { Text } from "@/components/ui/text";
@@ -30,30 +35,35 @@ import {
 	type Entry,
 } from "@/lib/journal/values";
 import { errorMessage } from "@/lib/errors";
+import { milestones } from "@/lib/motivation/milestones";
+import { personalRecords, showsTrophies } from "@/lib/motivation/records";
+import {
+	regularity,
+	watchHolds,
+	withProgramStart,
+} from "@/lib/motivation/regularity";
 import { shortDay } from "@/lib/pathway/explain";
-import { sessionFacts } from "@/lib/pathway/model";
+import { activeDays, criteriaDays, sessionFacts } from "@/lib/pathway/model";
 import {
-	activeDayCount,
-	dayStatuses,
-	streak,
-	weeklyActiveDays,
-} from "@/lib/pathway/streaks";
-import { useIndicatorEntries, useIndicators } from "@/lib/queries/journal";
-import { PATHWAY_HISTORY_DAYS } from "@/lib/queries/pathways";
-import {
-	useLastSession,
-	useSessionsCount,
-	useSessionsRange,
-} from "@/lib/queries/sessions";
+	currentPathways,
+	overviewOf,
+	stageLinks,
+} from "@/lib/pathway/overview";
+import { dayStatuses, weeklyActiveDays } from "@/lib/pathway/streaks";
+import { PATHWAY_HISTORY_DAYS, usePathwayData } from "@/lib/queries/pathways";
+import { useGoals } from "@/lib/queries/plans";
+import { useRecordRows } from "@/lib/queries/records";
+import { useLastSession, useSessionsCount } from "@/lib/queries/sessions";
 import { useTrophies } from "@/lib/queries/trophies";
 import { useThemeColors } from "@/lib/theme";
 
-// Streaks and weekly bars look back a year at most, as the home screen does
+// Weekly bars look back a year at most, as the home screen does
 const HISTORY_DAYS = PATHWAY_HISTORY_DAYS;
 const WEEKS_SHOWN = 8;
+// The most recent records listed
+const RECORDS_SHOWN = 10;
 
 const rounded = (value: number) => formatNumber(Math.round(value * 10) / 10);
-const days = (count: number) => `${count} jour${count > 1 ? "s" : ""}`;
 
 /** When a value was noted: "aujourd’hui", "hier", "le 3 déc.", "semaine du 30 nov." */
 function whenText(indicator: Indicator, date: string, today: string): string {
@@ -165,23 +175,61 @@ function LinkRow(props: {
 // day-by-day view. `header` stays above the scrolling part (the view picker).
 export function ProgressSummary(props: { header: ViewProps["children"] }) {
 	const router = useRouter();
+	const colors = useThemeColors();
 	const today = dayKeyOf(new Date());
 	const since = addDays(today, -(HISTORY_DAYS - 1));
 
-	const sessionsRange = useSessionsRange(since, today);
-	const indicatorsQuery = useIndicators();
-	// The same query as the home screen: every entry up to today
-	const entriesQuery = useIndicatorEntries(null, today);
+	// The pathways, the journal, the year's sessions and the programs: shared with the home screen
+	const data = usePathwayData(today);
+	const sessionsRange = data.sessions;
+	const indicatorsQuery = data.indicators;
+	const entriesQuery = data.entries;
 	const sessionsCount = useSessionsCount();
 	const trophiesQuery = useTrophies();
 	const lastSession = useLastSession();
+	const goals = useGoals();
+	const recordRows = useRecordRows();
 
 	const facts = sessionFacts(sessionsRange.data ?? []);
 	const allIndicators = indicatorsQuery.data ?? [];
 	const entries = entriesQuery.data ?? [];
 	const statuses = dayStatuses(since, today, facts, allIndicators, entries);
-	const currentStreak = streak(statuses, today);
-	const active30 = activeDayCount(statuses, today, 30);
+
+	// The regularity against what the plan expects: the days due now, from their program's creation
+	const pathways = data.pathways.data ?? [];
+	const programs = data.programs.data ?? [];
+	const links = stageLinks(pathways, today);
+	const followed = currentPathways(pathways).map((pathway) => ({
+		overview: overviewOf(
+			pathway,
+			{
+				today,
+				indicators: allIndicators,
+				entries,
+				sessions: facts,
+				programDays: criteriaDays(programs),
+				performances: data.performances,
+			},
+			data.snoozes,
+		),
+	}));
+	const regular = regularity({
+		today,
+		days: withProgramStart(
+			activeDays(programs, links.stageDays, links.states),
+			programs,
+		),
+		sessions: facts,
+		indicators: allIndicators,
+		entries,
+		statuses,
+		watch: watchHolds(followed),
+	});
+	const passed = milestones(pathways, goals.data ?? []);
+	// The most recent records first
+	const records = personalRecords(recordRows.data ?? [])
+		.sort((a, b) => b.day.localeCompare(a.day))
+		.slice(0, RECORDS_SHOWN);
 
 	const pinned = pinnedIndicators(allIndicators).map((indicator) => {
 		const weekly = indicator.cadence === "weekly";
@@ -201,14 +249,10 @@ export function ProgressSummary(props: { header: ViewProps["children"] }) {
 	});
 
 	const trophies = trophiesQuery.data ?? [];
+	// The strength trophies only once the user did a movement that has some
+	const withTrophies = showsTrophies(trophies, recordRows.data ?? []);
 	const achievedTrophies = trophies.filter((t) => t.achieved).length;
 	const weight = lastSession.data?.body_weight ?? null;
-
-	const error =
-		(!sessionsRange.data && sessionsRange.error) ||
-		(!indicatorsQuery.data && indicatorsQuery.error) ||
-		(!entriesQuery.data && entriesQuery.error) ||
-		null;
 
 	return (
 		// The native tab bar leaves room for itself at the bottom
@@ -217,17 +261,11 @@ export function ProgressSummary(props: { header: ViewProps["children"] }) {
 			contentContainerClassName="gap-6"
 			header={props.header}
 			state={{
-				isLoading:
-					sessionsRange.isLoading ||
-					indicatorsQuery.isLoading ||
-					entriesQuery.isLoading,
+				isLoading: data.isLoading,
 				error:
-					error && errorMessage(error, "Impossible de charger ta progression."),
-				onRetry: () => {
-					sessionsRange.refetch();
-					indicatorsQuery.refetch();
-					entriesQuery.refetch();
-				},
+					data.error &&
+					errorMessage(data.error, "Impossible de charger ta progression."),
+				onRetry: data.refetch,
 			}}
 		>
 			{pinned.length > 0 && (
@@ -249,24 +287,29 @@ export function ProgressSummary(props: { header: ViewProps["children"] }) {
 
 			<View className="gap-2">
 				<SectionLabel label="Régularité" />
-				<View className="flex-row flex-wrap gap-x-2 rounded-2xl bg-surface p-4">
-					{currentStreak.current > 0 && (
-						<Text className="text-sm font-medium">
-							Série : {days(currentStreak.current)} ·
-						</Text>
-					)}
-					<Text className="text-sm text-muted">
-						{days(active30)} actif{active30 > 1 ? "s" : ""} sur 30
-					</Text>
-					{currentStreak.best > 1 &&
-						currentStreak.best > currentStreak.current && (
-							<Text className="text-sm text-muted">
-								· meilleure série : {days(currentStreak.best)}
-							</Text>
-						)}
+				<View className="rounded-2xl bg-surface p-4">
+					<RegularityLines regularity={regular} />
 				</View>
 				<WeeklyBars weeks={weeklyActiveDays(statuses, today, WEEKS_SHOWN)} />
 			</View>
+
+			{passed.length > 0 && (
+				<View className="gap-2">
+					<SectionLabel label="Jalons franchis" />
+					<View className="rounded-2xl bg-surface px-4">
+						<MilestoneList milestones={passed} />
+					</View>
+				</View>
+			)}
+
+			{records.length > 0 && (
+				<View className="gap-2">
+					<SectionLabel label="Records" />
+					<View className="rounded-2xl bg-surface px-4">
+						<RecordList records={records} />
+					</View>
+				</View>
+			)}
 
 			<View className="gap-2">
 				<SectionLabel label="En chiffres" />
@@ -276,29 +319,6 @@ export function ProgressSummary(props: { header: ViewProps["children"] }) {
 							{sessionsCount.data ?? "–"}
 						</Text>
 					</Tile>
-					<Pressable
-						onPress={() => router.push("/trophies")}
-						accessibilityRole="button"
-						accessibilityLabel={`Trophées : ${achievedTrophies} sur ${trophies.length}`}
-						className="flex-1 active:opacity-70"
-					>
-						<Tile icon={Trophy} label="Trophées">
-							<View className="flex-row items-center gap-2">
-								<ProgressRing
-									value={
-										trophies.length > 0 ? achievedTrophies / trophies.length : 0
-									}
-									size={26}
-									strokeWidth={3.5}
-								/>
-								<Text className="text-lg font-bold">
-									{trophiesQuery.data
-										? `${achievedTrophies}/${trophies.length}`
-										: "–"}
-								</Text>
-							</View>
-						</Tile>
-					</Pressable>
 					<Tile icon={Gauge} label="Poids">
 						<Text className="text-2xl font-bold">
 							{weight ? formatNumber(weight) : "–"}
@@ -307,6 +327,35 @@ export function ProgressSummary(props: { header: ViewProps["children"] }) {
 					</Tile>
 				</View>
 			</View>
+
+			{withTrophies && (
+				<View className="gap-2">
+					<SectionLabel label="Trophées force" />
+					<Pressable
+						onPress={() => router.push("/trophies")}
+						accessibilityRole="button"
+						accessibilityLabel={`Trophées : ${achievedTrophies} sur ${trophies.length}`}
+						className="flex-row items-center gap-3 rounded-2xl bg-surface p-4 active:opacity-70"
+					>
+						<ProgressRing
+							value={
+								trophies.length > 0 ? achievedTrophies / trophies.length : 0
+							}
+							size={30}
+							strokeWidth={3.5}
+						/>
+						<View className="flex-1">
+							<Text className="text-base font-medium">
+								{achievedTrophies} sur {trophies.length}
+							</Text>
+							<Text className="text-sm text-muted">
+								Paliers de force, par mouvement
+							</Text>
+						</View>
+						<Trophy size={18} color={colors.mutedForeground} />
+					</Pressable>
+				</View>
+			)}
 
 			<View className="rounded-2xl bg-surface px-4">
 				<LinkRow

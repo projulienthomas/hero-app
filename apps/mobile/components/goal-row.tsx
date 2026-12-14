@@ -1,3 +1,4 @@
+import * as Haptics from "expo-haptics";
 import { Button } from "heroui-native";
 import {
 	Check,
@@ -12,6 +13,7 @@ import { ProgressRing } from "@/components/progress-ring";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import type { GoalProgress } from "@/lib/goals/evaluate";
+import { goalCelebration } from "@/lib/motivation/milestones";
 import { shortDay } from "@/lib/pathway/explain";
 import { useSetGoalAchieved } from "@/lib/queries/plans";
 import type { GoalRow as Goal } from "@/lib/queries/types";
@@ -147,6 +149,14 @@ export function useAchieveGoal() {
 						setAchieved.mutate(
 							{ id, achievedAt: new Date().toISOString() },
 							{
+								// A goal achieved is a milestone, celebrated soberly
+								onSuccess: () => {
+									Haptics.notificationAsync(
+										Haptics.NotificationFeedbackType.Success,
+									);
+									const alert = goalCelebration(title);
+									Alert.alert(alert.title, alert.message);
+								},
 								onError: (error) =>
 									Alert.alert(
 										"Erreur",

@@ -90,6 +90,18 @@ function context(overrides: Partial<DashboardContext> = {}): DashboardContext {
 		pathways: [],
 		pinned: [],
 		statuses: [],
+		regularity: {
+			today: null,
+			week: null,
+			dayStreak: 0,
+			weekStreak: 0,
+			completeDays: 0,
+			expectedDays: 0,
+			activeDays: 0,
+			watch: false,
+		},
+		milestones: [],
+		records: [],
 		...overrides,
 	};
 }
@@ -188,11 +200,13 @@ test("the list of the sheet follows the user's order, and a move swaps two neigh
 		"stage_progress",
 		"week_schedule",
 		"next_session",
+		"milestones",
 		"pinned_indicators",
+		"records",
 		"regularity",
 	]);
-	const moved = moveWidget(list, "pinned_indicators", -1);
-	assert.deepEqual(moved.slice(2, 4), ["pinned_indicators", "next_session"]);
+	const moved = moveWidget(list, "milestones", -1);
+	assert.deepEqual(moved.slice(2, 4), ["milestones", "next_session"]);
 	assert.deepEqual(moveWidget(list, "stage_progress", -1), list);
 	assert.deepEqual(
 		layoutList(rehab, { order: ["regularity"], hidden: [] })[0],
@@ -309,4 +323,34 @@ test("the main action of the moment keeps its saved place when the others move",
 		["week_schedule", "next_session", "regularity", "pinned_indicators"],
 	);
 	assert.deepEqual(mergeOrder(null, ["regularity"]), ["regularity"]);
+});
+
+test("milestones and records: shown once something is recent, before the regularity", () => {
+	assert.equal(
+		resolveDashboard(strength).secondary.includes("milestones"),
+		false,
+	);
+	const milestone = {
+		id: "t1",
+		kind: "stage" as const,
+		day: TODAY,
+		title: "Étape 2",
+		subtitle: "Parcours A",
+		pathwayId: "pa",
+		goalId: null,
+	};
+	const record = {
+		movementId: "m",
+		movementName: "Exercice B",
+		kind: "longest_hold" as const,
+		score: 45,
+		text: "45 s",
+		day: TODAY,
+	};
+	assert.deepEqual(
+		resolveDashboard(
+			context({ ...strength, milestones: [milestone], records: [record] }),
+		).secondary,
+		["milestones", "records", "regularity"],
+	);
 });
