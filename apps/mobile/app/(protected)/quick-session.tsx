@@ -305,7 +305,13 @@ export default function QuickSession() {
 	}
 
 	const cuesSlot = slots.find((slot) => slot.id === cuesFor) ?? null;
-	const doneCount = checked.length + loggedSlots.size;
+	// A slot counts once ticked, logged before or saved by this screen, even if unticked while it saved
+	const doneCount = slots.filter(
+		(slot) =>
+			checked.includes(slot.id) ||
+			loggedSlots.has(slot.id) ||
+			savedSlots.includes(slot.id),
+	).length;
 
 	return (
 		<Screen
@@ -324,7 +330,10 @@ export default function QuickSession() {
 							onPress={handleFinish}
 							// Exercises already logged are enough: a routine whose last step failed can still end
 							isDisabled={
-								isFinishing || (checked.length === 0 && loggedSlots.size === 0)
+								isFinishing ||
+								(doneCount === 0 &&
+									loggedSlots.size === 0 &&
+									savedSlots.length === 0)
 							}
 						>
 							{isFinishing ? (
@@ -450,7 +459,9 @@ export default function QuickSession() {
 						{chronoFor === slot.id && chrono !== null && (
 							<TimerCompact
 								durationSeconds={chrono}
-								label={entry.sets[0]?.holdSeconds ? "Tenue" : "Chrono"}
+								label={
+									entry.sets.some((set) => set.holdSeconds) ? "Tenue" : "Chrono"
+								}
 							/>
 						)}
 					</View>
