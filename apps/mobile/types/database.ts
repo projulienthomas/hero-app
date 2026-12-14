@@ -70,6 +70,70 @@ export type Database = {
 					},
 				];
 			};
+			goals: {
+				Row: {
+					achieved_at: string | null;
+					created_at: string;
+					horizon: Database["public"]["Enums"]["goal_horizon"];
+					id: string;
+					note: string | null;
+					owner_id: string;
+					plan_id: string;
+					position: number;
+					target_config: Json;
+					target_date: string | null;
+					target_kind: Database["public"]["Enums"]["goal_target_kind"];
+					title: string;
+					updated_at: string;
+				};
+				ComputedFields: never;
+				Insert: {
+					achieved_at?: string | null;
+					created_at?: string;
+					horizon: Database["public"]["Enums"]["goal_horizon"];
+					id?: string;
+					note?: string | null;
+					owner_id?: string;
+					plan_id: string;
+					position?: number;
+					target_config?: Json;
+					target_date?: string | null;
+					target_kind?: Database["public"]["Enums"]["goal_target_kind"];
+					title: string;
+					updated_at?: string;
+				};
+				Update: {
+					achieved_at?: string | null;
+					created_at?: string;
+					horizon?: Database["public"]["Enums"]["goal_horizon"];
+					id?: string;
+					note?: string | null;
+					owner_id?: string;
+					plan_id?: string;
+					position?: number;
+					target_config?: Json;
+					target_date?: string | null;
+					target_kind?: Database["public"]["Enums"]["goal_target_kind"];
+					title?: string;
+					updated_at?: string;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "goals_owner_id_fkey";
+						columns: ["owner_id"];
+						isOneToOne: false;
+						referencedRelation: "profiles";
+						referencedColumns: ["id"];
+					},
+					{
+						foreignKeyName: "goals_plan_id_fkey";
+						columns: ["plan_id"];
+						isOneToOne: false;
+						referencedRelation: "plans";
+						referencedColumns: ["id"];
+					},
+				];
+			};
 			indicator_entries: {
 				Row: {
 					created_at: string;
@@ -134,6 +198,7 @@ export type Database = {
 					name: string;
 					owner_id: string;
 					pinned: boolean;
+					plan_id: string | null;
 					position: number;
 					unit: string | null;
 					updated_at: string;
@@ -153,6 +218,7 @@ export type Database = {
 					name: string;
 					owner_id?: string;
 					pinned?: boolean;
+					plan_id?: string | null;
 					position?: number;
 					unit?: string | null;
 					updated_at?: string;
@@ -171,6 +237,7 @@ export type Database = {
 					name?: string;
 					owner_id?: string;
 					pinned?: boolean;
+					plan_id?: string | null;
 					position?: number;
 					unit?: string | null;
 					updated_at?: string;
@@ -181,6 +248,13 @@ export type Database = {
 						columns: ["owner_id"];
 						isOneToOne: false;
 						referencedRelation: "profiles";
+						referencedColumns: ["id"];
+					},
+					{
+						foreignKeyName: "indicators_plan_id_fkey";
+						columns: ["plan_id"];
+						isOneToOne: false;
+						referencedRelation: "plans";
 						referencedColumns: ["id"];
 					},
 				];
@@ -853,6 +927,7 @@ export type Database = {
 					name: string;
 					note: string | null;
 					owner_id: string;
+					plan_id: string | null;
 					position: number;
 					updated_at: string;
 				};
@@ -866,6 +941,7 @@ export type Database = {
 					name: string;
 					note?: string | null;
 					owner_id?: string;
+					plan_id?: string | null;
 					position?: number;
 					updated_at?: string;
 				};
@@ -878,6 +954,7 @@ export type Database = {
 					name?: string;
 					note?: string | null;
 					owner_id?: string;
+					plan_id?: string | null;
 					position?: number;
 					updated_at?: string;
 				};
@@ -889,10 +966,63 @@ export type Database = {
 						referencedRelation: "profiles";
 						referencedColumns: ["id"];
 					},
+					{
+						foreignKeyName: "pathways_plan_id_fkey";
+						columns: ["plan_id"];
+						isOneToOne: false;
+						referencedRelation: "plans";
+						referencedColumns: ["id"];
+					},
+				];
+			};
+			plans: {
+				Row: {
+					archived_at: string | null;
+					created_at: string;
+					dashboard_config: Json;
+					id: string;
+					name: string;
+					note: string | null;
+					owner_id: string;
+					position: number;
+					updated_at: string;
+				};
+				ComputedFields: never;
+				Insert: {
+					archived_at?: string | null;
+					created_at?: string;
+					dashboard_config?: Json;
+					id?: string;
+					name: string;
+					note?: string | null;
+					owner_id?: string;
+					position?: number;
+					updated_at?: string;
+				};
+				Update: {
+					archived_at?: string | null;
+					created_at?: string;
+					dashboard_config?: Json;
+					id?: string;
+					name?: string;
+					note?: string | null;
+					owner_id?: string;
+					position?: number;
+					updated_at?: string;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "plans_owner_id_fkey";
+						columns: ["owner_id"];
+						isOneToOne: false;
+						referencedRelation: "profiles";
+						referencedColumns: ["id"];
+					},
 				];
 			};
 			profiles: {
 				Row: {
+					active_plan_id: string | null;
 					active_program_id: string | null;
 					created_at: string;
 					email: string | null;
@@ -904,6 +1034,7 @@ export type Database = {
 				};
 				ComputedFields: never;
 				Insert: {
+					active_plan_id?: string | null;
 					active_program_id?: string | null;
 					created_at?: string;
 					email?: string | null;
@@ -914,6 +1045,7 @@ export type Database = {
 					updated_at?: string;
 				};
 				Update: {
+					active_plan_id?: string | null;
 					active_program_id?: string | null;
 					created_at?: string;
 					email?: string | null;
@@ -924,6 +1056,13 @@ export type Database = {
 					updated_at?: string;
 				};
 				Relationships: [
+					{
+						foreignKeyName: "profiles_active_plan_id_fkey";
+						columns: ["active_plan_id"];
+						isOneToOne: false;
+						referencedRelation: "plans";
+						referencedColumns: ["id"];
+					},
 					{
 						foreignKeyName: "profiles_active_program_id_fkey";
 						columns: ["active_program_id"];
@@ -995,6 +1134,7 @@ export type Database = {
 					legacy_key: string | null;
 					name: string;
 					owner_id: string;
+					plan_id: string | null;
 					updated_at: string;
 				};
 				ComputedFields: never;
@@ -1005,6 +1145,7 @@ export type Database = {
 					legacy_key?: string | null;
 					name: string;
 					owner_id: string;
+					plan_id?: string | null;
 					updated_at?: string;
 				};
 				Update: {
@@ -1014,6 +1155,7 @@ export type Database = {
 					legacy_key?: string | null;
 					name?: string;
 					owner_id?: string;
+					plan_id?: string | null;
 					updated_at?: string;
 				};
 				Relationships: [
@@ -1022,6 +1164,13 @@ export type Database = {
 						columns: ["owner_id"];
 						isOneToOne: false;
 						referencedRelation: "profiles";
+						referencedColumns: ["id"];
+					},
+					{
+						foreignKeyName: "programs_plan_id_fkey";
+						columns: ["plan_id"];
+						isOneToOne: false;
+						referencedRelation: "plans";
 						referencedColumns: ["id"];
 					},
 				];
@@ -1393,6 +1542,7 @@ export type Database = {
 			ensure_profile: {
 				Args: Record<PropertyKey, never>;
 				Returns: {
+					active_plan_id: string | null;
 					active_program_id: string | null;
 					created_at: string;
 					email: string | null;
@@ -1448,6 +1598,13 @@ export type Database = {
 			criterion_role: "advance" | "watch";
 			day_cadence: "free" | "per_day" | "per_week";
 			finisher_kind: "drop_sets" | "cheat_reps" | "switch" | "mini_sets";
+			goal_horizon: "short" | "medium" | "long";
+			goal_target_kind:
+				| "manual"
+				| "indicator"
+				| "stage"
+				| "sessions"
+				| "performance";
 			indicator_cadence: "daily" | "weekly";
 			indicator_kind: "scale" | "number" | "yes_no" | "choice";
 			load_rule: "none" | "same" | "percent" | "step";
@@ -1618,6 +1775,14 @@ export const Constants = {
 			criterion_role: ["advance", "watch"],
 			day_cadence: ["free", "per_day", "per_week"],
 			finisher_kind: ["drop_sets", "cheat_reps", "switch", "mini_sets"],
+			goal_horizon: ["short", "medium", "long"],
+			goal_target_kind: [
+				"manual",
+				"indicator",
+				"stage",
+				"sessions",
+				"performance",
+			],
 			indicator_cadence: ["daily", "weekly"],
 			indicator_kind: ["scale", "number", "yes_no", "choice"],
 			load_rule: ["none", "same", "percent", "step"],

@@ -57,6 +57,8 @@ export type ProgramListItem = Pick<
 	Tables<"programs">,
 	"id" | "name" | "created_at" | "archived_at"
 > & {
+	/** The plan of the program (ADR-0010); missing in a list kept on the device by an earlier build */
+	plan_id?: string | null;
 	program_days: (Pick<
 		ProgramDay,
 		"id" | "name" | "position" | "cadence" | "cadence_count" | "min_gap_hours"
@@ -149,3 +151,7 @@ export type PathwayDetail = PathwayRow & {
 	criteria: CriterionRow[];
 	transitions: TransitionRow[];
 };
+
+// Plans and goals (ADR-0010)
+export type PlanRow = Tables<"plans">;
+export type GoalRow = Tables<"goals">;

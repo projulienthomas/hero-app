@@ -103,6 +103,18 @@ export default function ProtectedLayout() {
 					name="progress"
 					options={{ headerTitle: "Progression" }}
 				/>
+				<Stack.Screen
+					name="plans"
+					options={{ headerTitle: "Plan et objectifs" }}
+				/>
+				<Stack.Screen
+					name="plan-edit/[id]"
+					options={{ ...EDIT_MODAL, headerTitle: "Plan" }}
+				/>
+				<Stack.Screen
+					name="goal-edit/[id]"
+					options={{ ...EDIT_MODAL, headerTitle: "Objectif" }}
+				/>
 				<Stack.Screen name="pathways" options={{ headerTitle: "Parcours" }} />
 				<Stack.Screen
 					name="pathway/[id]"

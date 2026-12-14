@@ -15,6 +15,7 @@ import {
 	MessageSquare,
 	Route,
 	SlidersHorizontal,
+	Target,
 	Timer,
 	Trophy,
 	UserRound,
@@ -38,6 +39,12 @@ type Link = {
 };
 
 const TRAINING: Link[] = [
+	{
+		label: "Plan et objectifs",
+		description: "Court, moyen et long terme",
+		icon: Target,
+		href: "/plans",
+	},
 	{ label: "Programme", icon: ClipboardList, href: "/program" },
 	{ label: "Mes exercices", icon: Dumbbell, href: "/movements" },
 	{ label: "Parcours", icon: Route, href: "/pathways" },

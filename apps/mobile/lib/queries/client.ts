@@ -25,6 +25,9 @@ export const queryKeys = {
 	program: (id: string) => ["programs", id] as const,
 	pathways: ["pathways"] as const,
 	pathwaySnoozes: ["pathway-snoozes"] as const,
+	// Plans and their goals (ADR-0010)
+	plans: ["plans"] as const,
+	goals: ["goals"] as const,
 	// Kept on the device: the reminder settings and the system permission
 	reminderSettings: ["reminder-settings"] as const,
 	homeLayout: (userId: string | null) => ["home-layout", userId] as const,

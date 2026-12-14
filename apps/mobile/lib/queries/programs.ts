@@ -79,7 +79,7 @@ export function usePrograms() {
 				await supabase
 					.from("programs")
 					.select(
-						"id, name, created_at, archived_at, program_days(id, name, position, cadence, cadence_count, min_gap_hours, slots(count))",
+						"id, name, created_at, archived_at, plan_id, program_days(id, name, position, cadence, cadence_count, min_gap_hours, slots(count))",
 					)
 					.order("created_at", { ascending: true }),
 			);
