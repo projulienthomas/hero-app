@@ -8,6 +8,7 @@ import { Text } from "@/components/ui/text";
 import {
 	editableLayout,
 	layoutList,
+	mergeOrder,
 	moveWidget,
 	widgetOf,
 	type DashboardContext,
@@ -60,10 +61,7 @@ export function HomeLayoutSheet(props: {
 	// The widgets that can be arranged now: the main action of the moment is left out, and keeps its
 	// saved place for when it is no longer the main one
 	const order = layoutList(props.ctx, layout);
-	const withSaved = (ids: WidgetId[]) => [
-		...ids,
-		...(layout.order ?? []).filter((id) => !ids.includes(id)),
-	];
+	const withSaved = (ids: WidgetId[]) => mergeOrder(layout.order, ids);
 
 	const update = (next: HomeLayout) => save.mutate(next);
 	const move = (id: WidgetId, direction: -1 | 1) =>

@@ -60,6 +60,7 @@ export type SummarySession = {
 		created_at: string;
 		comment: string | null;
 		movement: {
+			id?: string;
 			name: string;
 			measure?: string | null;
 			load_type?: string | null;
@@ -85,11 +86,8 @@ export type SummaryInput = {
 	programs: CadenceProgram[];
 	sessions: SummarySession[];
 	pathways: PathwayInput[];
-	/** The user's settings of library movements (their load type wins), by movement name */
-	movementSettings?: {
-		load_type: string | null;
-		movement: { name: string } | null;
-	}[];
+	/** The user's settings of library movements: their load type wins */
+	movementSettings?: { movement_id: string; load_type: string | null }[];
 };
 
 const WEEKDAYS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
@@ -508,7 +506,8 @@ function exerciseLine(
 	const movement = exercise.movement && {
 		...exercise.movement,
 		load_type:
-			loadTypes.get(exercise.movement.name) ?? exercise.movement.load_type,
+			(exercise.movement.id && loadTypes.get(exercise.movement.id)) ||
+			exercise.movement.load_type,
 	};
 	const sets = [...exercise.logged_sets].sort(
 		(a, b) => a.set_order - b.set_order,
@@ -536,8 +535,14 @@ function exerciseLine(
 		warmups > 0 ? ` + ${plural(warmups, "série")} d’échauffement` : "";
 	if (parts.length === 0 && !warmup && !exercise.comment) return null;
 	const comment = exercise.comment ? ` — « ${cell(exercise.comment)} »` : "";
-	const done = parts.length > 0 ? parts.join(" · ") : "aucune série";
-	return `- ${name} : ${done}${warmup}${comment}`;
+	if (parts.length === 0) {
+		const only =
+			warmups > 0
+				? `${plural(warmups, "série")} d’échauffement`
+				: "aucune série";
+		return `- ${name} : ${only}${comment}`;
+	}
+	return `- ${name} : ${parts.join(" · ")}${warmup}${comment}`;
 }
 
 function sessionsSection(input: SummaryInput, from: DayKey): string | null {
@@ -558,8 +563,8 @@ function sessionsSection(input: SummaryInput, from: DayKey): string | null {
 	if (done.length === 0) return null;
 	const loadTypes = new Map(
 		(input.movementSettings ?? []).flatMap((setting) =>
-			setting.movement && setting.load_type
-				? [[setting.movement.name, setting.load_type] as const]
+			setting.load_type
+				? [[setting.movement_id, setting.load_type] as const]
 				: [],
 		),
 	);

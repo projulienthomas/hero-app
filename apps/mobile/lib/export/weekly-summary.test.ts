@@ -546,7 +546,10 @@ test("the user's load type of a library movement wins over the library's", () =>
 		programs: [],
 		pathways: [],
 		movementSettings: [
-			{ load_type: "external", movement: { name: "Exercice D" } },
+			{ movement_id: "m-lib", load_type: "external" },
+			// Another movement of the same name: its setting does not apply
+			{ movement_id: "m-other", load_type: "none" },
+			{ movement_id: "m-other-own-lib", load_type: "none" },
 		],
 		sessions: [
 			session(TODAY, {
@@ -555,17 +558,43 @@ test("the user's load type of a library movement wins over the library's", () =>
 						created_at: noon(TODAY),
 						comment: null,
 						movement: {
+							id: "m-lib",
 							name: "Exercice D",
 							measure: "reps",
 							load_type: "none",
 						},
 						logged_sets: sets([{ weight: 12, reps: 10 }]),
 					},
+					{
+						created_at: noon(TODAY),
+						comment: null,
+						// The user's own movement with the same name as a library one
+						movement: {
+							id: "m-other-own",
+							name: "Exercice D",
+							measure: "reps",
+							load_type: "external",
+						},
+						logged_sets: sets([{ weight: 20, reps: 8 }]),
+					},
+					{
+						created_at: noon(TODAY),
+						comment: null,
+						movement: {
+							id: "m-e",
+							name: "Exercice E",
+							measure: "reps",
+							load_type: "external",
+						},
+						logged_sets: sets([{ kind: "warmup", weight: 20, reps: 5 }]),
+					},
 				],
 			}),
 		],
 	});
 	assert.match(text, /- Exercice D : 12 kg × 10\n/);
+	assert.match(text, /- Exercice D : 20 kg × 8\n/);
+	assert.match(text, /- Exercice E : 1 série d’échauffement\n/);
 });
 
 test("the streak reads past the period; a stage entered during it shows sessions, not adherence", () => {

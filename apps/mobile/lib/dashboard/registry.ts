@@ -286,3 +286,19 @@ export function editableLayout(
 		],
 	};
 }
+
+/**
+ * The saved order once the widgets the sheet lists (`ids`, in their new order) are put back: each
+ * takes the next of their places, and a widget the sheet leaves out (the main action of the moment)
+ * keeps its own. Widgets never saved come last.
+ */
+export function mergeOrder(
+	saved: WidgetId[] | null,
+	ids: WidgetId[],
+): WidgetId[] {
+	const queue = [...ids];
+	const kept = (saved ?? []).map((id) =>
+		ids.includes(id) ? (queue.shift() as WidgetId) : id,
+	);
+	return [...kept, ...queue];
+}

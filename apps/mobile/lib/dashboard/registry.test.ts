@@ -11,6 +11,7 @@ import {
 	DEFAULT_LAYOUT,
 	editableLayout,
 	layoutList,
+	mergeOrder,
 	moveWidget,
 	pinnedTrend,
 	remainingCriteria,
@@ -297,4 +298,15 @@ test("the sheet starts from what the screen shows: the widgets past the first th
 	assert.deepEqual(resolveDashboard(rehab, layout), resolveDashboard(rehab));
 	const own = { order: ["regularity" as const], hidden: [] };
 	assert.equal(editableLayout(rehab, own), own);
+});
+
+test("the main action of the moment keeps its saved place when the others move", () => {
+	assert.deepEqual(
+		mergeOrder(
+			["regularity", "next_session", "week_schedule"],
+			["week_schedule", "regularity", "pinned_indicators"],
+		),
+		["week_schedule", "next_session", "regularity", "pinned_indicators"],
+	);
+	assert.deepEqual(mergeOrder(null, ["regularity"]), ["regularity"]);
 });
