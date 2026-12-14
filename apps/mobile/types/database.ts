@@ -263,6 +263,8 @@ export type Database = {
 				Row: {
 					comment: string | null;
 					created_at: string;
+					effort: number | null;
+					feel: Json | null;
 					id: string;
 					movement_id: string;
 					owner_id: string;
@@ -274,6 +276,8 @@ export type Database = {
 				Insert: {
 					comment?: string | null;
 					created_at?: string;
+					effort?: number | null;
+					feel?: Json | null;
 					id?: string;
 					movement_id: string;
 					owner_id: string;
@@ -284,6 +288,8 @@ export type Database = {
 				Update: {
 					comment?: string | null;
 					created_at?: string;
+					effort?: number | null;
+					feel?: Json | null;
 					id?: string;
 					movement_id?: string;
 					owner_id?: string;
@@ -326,7 +332,10 @@ export type Database = {
 				Row: {
 					completed_at: string | null;
 					created_at: string;
+					distance_m: number | null;
 					duration_seconds: number | null;
+					effort: number | null;
+					hold_seconds: number | null;
 					id: string;
 					kind: Database["public"]["Enums"]["set_kind"];
 					logged_exercise_id: string;
@@ -344,7 +353,10 @@ export type Database = {
 				Insert: {
 					completed_at?: string | null;
 					created_at?: string;
+					distance_m?: number | null;
 					duration_seconds?: number | null;
+					effort?: number | null;
+					hold_seconds?: number | null;
 					id?: string;
 					kind?: Database["public"]["Enums"]["set_kind"];
 					logged_exercise_id: string;
@@ -361,7 +373,10 @@ export type Database = {
 				Update: {
 					completed_at?: string | null;
 					created_at?: string;
+					distance_m?: number | null;
 					duration_seconds?: number | null;
+					effort?: number | null;
+					hold_seconds?: number | null;
 					id?: string;
 					kind?: Database["public"]["Enums"]["set_kind"];
 					logged_exercise_id?: string;
@@ -1077,6 +1092,7 @@ export type Database = {
 					cadence: Database["public"]["Enums"]["day_cadence"];
 					cadence_count: number | null;
 					created_at: string;
+					execution_mode: Database["public"]["Enums"]["execution_mode"];
 					id: string;
 					legacy_session_type:
 						| Database["public"]["Enums"]["session_type"]
@@ -1092,6 +1108,7 @@ export type Database = {
 					cadence?: Database["public"]["Enums"]["day_cadence"];
 					cadence_count?: number | null;
 					created_at?: string;
+					execution_mode?: Database["public"]["Enums"]["execution_mode"];
 					id?: string;
 					legacy_session_type?:
 						| Database["public"]["Enums"]["session_type"]
@@ -1106,6 +1123,7 @@ export type Database = {
 					cadence?: Database["public"]["Enums"]["day_cadence"];
 					cadence_count?: number | null;
 					created_at?: string;
+					execution_mode?: Database["public"]["Enums"]["execution_mode"];
 					id?: string;
 					legacy_session_type?:
 						| Database["public"]["Enums"]["session_type"]
@@ -1238,6 +1256,8 @@ export type Database = {
 			};
 			set_prescriptions: {
 				Row: {
+					distance_m: number | null;
+					hold_seconds: number | null;
 					id: string;
 					label: string | null;
 					load_rule: Database["public"]["Enums"]["load_rule"];
@@ -1250,6 +1270,8 @@ export type Database = {
 				};
 				ComputedFields: never;
 				Insert: {
+					distance_m?: number | null;
+					hold_seconds?: number | null;
 					id?: string;
 					label?: string | null;
 					load_rule?: Database["public"]["Enums"]["load_rule"];
@@ -1261,6 +1283,8 @@ export type Database = {
 					slot_id: string;
 				};
 				Update: {
+					distance_m?: number | null;
+					hold_seconds?: number | null;
 					id?: string;
 					label?: string | null;
 					load_rule?: Database["public"]["Enums"]["load_rule"];
@@ -1321,6 +1345,8 @@ export type Database = {
 			slots: {
 				Row: {
 					created_at: string;
+					cues: Json | null;
+					effort_cap: number | null;
 					finisher_count: number | null;
 					finisher_kind: Database["public"]["Enums"]["finisher_kind"] | null;
 					finisher_load_step: number | null;
@@ -1342,6 +1368,8 @@ export type Database = {
 				ComputedFields: never;
 				Insert: {
 					created_at?: string;
+					cues?: Json | null;
+					effort_cap?: number | null;
 					finisher_count?: number | null;
 					finisher_kind?: Database["public"]["Enums"]["finisher_kind"] | null;
 					finisher_load_step?: number | null;
@@ -1362,6 +1390,8 @@ export type Database = {
 				};
 				Update: {
 					created_at?: string;
+					cues?: Json | null;
+					effort_cap?: number | null;
 					finisher_count?: number | null;
 					finisher_kind?: Database["public"]["Enums"]["finisher_kind"] | null;
 					finisher_load_step?: number | null;
@@ -1562,6 +1592,8 @@ export type Database = {
 			save_exercise: {
 				Args: {
 					p_comment?: string;
+					p_effort?: number;
+					p_feel?: Json;
 					p_id?: string;
 					p_movement_id: string;
 					p_session_id?: string;
@@ -1597,6 +1629,7 @@ export type Database = {
 			criterion_reference: "value" | "baseline";
 			criterion_role: "advance" | "watch";
 			day_cadence: "free" | "per_day" | "per_week";
+			execution_mode: "guided" | "quick";
 			finisher_kind: "drop_sets" | "cheat_reps" | "switch" | "mini_sets";
 			goal_horizon: "short" | "medium" | "long";
 			goal_target_kind:
@@ -1774,6 +1807,7 @@ export const Constants = {
 			criterion_reference: ["value", "baseline"],
 			criterion_role: ["advance", "watch"],
 			day_cadence: ["free", "per_day", "per_week"],
+			execution_mode: ["guided", "quick"],
 			finisher_kind: ["drop_sets", "cheat_reps", "switch", "mini_sets"],
 			goal_horizon: ["short", "medium", "long"],
 			goal_target_kind: [
