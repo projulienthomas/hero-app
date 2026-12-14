@@ -1,3 +1,4 @@
+import { randomUUID } from "expo-crypto";
 import { Host, Switch } from "@expo/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Button, Input, TextArea } from "heroui-native";
@@ -121,13 +122,14 @@ function PlanForm(props: { plan: PlanRow | null; plans: PlanRow[] }) {
 		makeActive: true,
 	}));
 	const [draft, setDraft] = useState(initial);
+	const [newId] = useState(() => randomUUID());
 	const [submitted, setSubmitted] = useState(false);
 	const scroll = useFormScroll();
 
 	const isDirty = !isSameForm(draft, initial);
 	const guard = useUnsavedChangesGuard(isDirty);
 	const nameIssue = submitted
-		? planNameIssue(draft.name, props.plans, existing?.id ?? null)
+		? planNameIssue(draft.name, props.plans, existing?.id ?? newId)
 		: null;
 	const isSaving = createPlan.isPending || updatePlan.isPending;
 	const isActive =
@@ -138,7 +140,7 @@ function PlanForm(props: { plan: PlanRow | null; plans: PlanRow[] }) {
 
 	const save = () => {
 		if (isSaving) return;
-		const issue = planNameIssue(draft.name, props.plans, existing?.id ?? null);
+		const issue = planNameIssue(draft.name, props.plans, existing?.id ?? newId);
 		if (issue || draft.note.length > PLAN_NOTE_MAX) {
 			setSubmitted(true);
 			scroll.reveal("name");
@@ -157,6 +159,7 @@ function PlanForm(props: { plan: PlanRow | null; plans: PlanRow[] }) {
 		} else {
 			createPlan.mutate(
 				{
+					id: newId,
 					name: draft.name.trim(),
 					note,
 					position: props.plans.length,

@@ -167,6 +167,22 @@ function wholeNumber(
 	return { ok: true, value };
 }
 
+function percent(
+	text: string,
+	field: GoalField,
+):
+	| { ok: true; value: number }
+	| { ok: false; field: GoalField; message: string } {
+	const value = parseOptional(text);
+	if (value === null) {
+		return { ok: false, field, message: "Renseigne ce nombre." };
+	}
+	if (Number.isNaN(value) || value <= 0 || value > 100) {
+		return { ok: false, field, message: "Un pourcentage de 0 à 100." };
+	}
+	return { ok: true, value };
+}
+
 function targetOf(
 	draft: GoalDraft,
 ):
@@ -237,13 +253,10 @@ function targetOf(
 		}
 		case "sessions": {
 			const adherence = draft.sessionMeasure === "adherence";
-			const count = wholeNumber(
-				draft.countMin,
-				"countMin",
-				1,
-				adherence ? 100 : 10000,
-				true,
-			);
+			// Adherence is a percentage: 75,5 is fine; a count of sessions is whole
+			const count = adherence
+				? percent(draft.countMin, "countMin")
+				: wholeNumber(draft.countMin, "countMin", 1, 10000, true);
 			if (!count.ok) return count;
 			const window = wholeNumber(
 				draft.windowDays,

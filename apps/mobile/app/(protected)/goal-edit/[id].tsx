@@ -168,7 +168,12 @@ function GoalForm(props: {
 				plan_id: props.planId,
 				position: existing?.position ?? props.position,
 				...result.values,
-				target_config: result.values.target_config as Json,
+				// The app does not edit a reserved target: it keeps what an import wrote
+				target_config:
+					existing?.target_kind === "performance" &&
+					result.values.target_kind === "performance"
+						? existing.target_config
+						: (result.values.target_config as Json),
 			},
 			{
 				onSuccess: () => guard.leave(() => router.back()),

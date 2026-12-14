@@ -76,9 +76,12 @@ function exportTarget(goal: GoalForExport, names: PlanExportNames) {
 			return null;
 		case "indicator": {
 			const c = target.config;
+			const indicator = names.indicators.get(c.indicator_id);
+			// An indicator deleted since: the goal is kept, without its target
+			if (!indicator) return null;
 			return compact({
 				kind: "indicator",
-				indicator: names.indicators.get(c.indicator_id),
+				indicator,
 				aggregate: c.aggregate,
 				comparator: c.comparator,
 				threshold: c.threshold,
@@ -89,10 +92,13 @@ function exportTarget(goal: GoalForExport, names: PlanExportNames) {
 		}
 		case "sessions": {
 			const c = target.config;
+			const day = c.program_day_id ? names.days.get(c.program_day_id) : null;
+			// A program day deleted since: left out rather than widened to every day
+			if (day === undefined) return null;
 			return compact({
 				kind: "sessions",
 				measure: c.session_measure,
-				day: c.program_day_id ? names.days.get(c.program_day_id) : null,
+				day,
 				count_min: c.count_min,
 				threshold: c.threshold,
 				window_days: c.window_days,
@@ -139,6 +145,7 @@ export function exportPlans(
 						note: goal.note,
 						target_date: goal.target_date,
 						achieved_at: goal.achieved_at,
+						created_at: goal.created_at,
 						target: exportTarget(goal, names),
 					}),
 				),

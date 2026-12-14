@@ -642,6 +642,8 @@ const goalSchema = z
 		target_date: day.nullish(),
 		/** When the user said it is reached (ISO 8601) */
 		achieved_at: instant.nullish(),
+		/** When the goal was written (ISO 8601): a target without a window counts from that day */
+		created_at: instant.nullish(),
 		target: goalTarget.nullish(),
 	})
 	.strict()

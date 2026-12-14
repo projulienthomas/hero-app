@@ -209,6 +209,7 @@ A **goal**:
 | `note`        | no       | up to 4000 characters                                                                           |
 | `target_date` | no       | a day; displayed, never read to decide                                                          |
 | `achieved_at` | no       | when the user said it is reached (ISO 8601, written by the export); the app never sets it alone |
+| `created_at`  | no       | when the goal was written (ISO 8601, written by the export); a window without days starts there |
 | `target`      | no       | how the app follows it, below; missing: the user confirms it themselves                         |
 
 A **target** has a `kind`:

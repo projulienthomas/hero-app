@@ -351,7 +351,10 @@ function apply(source: Account, steps: ImportStep[]): Account {
 				break;
 			case "goals":
 				for (const row of step.rows) {
-					account.goals.push({ ...row, created_at: tick(account) });
+					account.goals.push({
+						...row,
+						created_at: row.created_at ?? tick(account),
+					});
 				}
 				break;
 			case "active_plan":
@@ -1188,7 +1191,13 @@ test("a history other than the pathway's is left out with a warning", () => {
 test("plans and goals are exported by name and read back into their plan", () => {
 	const source = sourceAccount();
 	const data = exportOf(source);
-	assert.deepEqual(data.plans, [
+	// Each goal says when it was written; the rest is compared without it
+	assert.ok(
+		data.plans[0].goals.every((goal: { created_at?: string }) => goal.created_at),
+	);
+	const plans = structuredClone(data.plans);
+	for (const goal of plans[0].goals) delete goal.created_at;
+	assert.deepEqual(plans, [
 		{
 			name: "Plan A",
 			note: "Note du plan",
@@ -1243,6 +1252,10 @@ test("plans and goals are exported by name and read back into their plan", () =>
 	const planA = copy.plans.find((row) => row.name === "Plan A");
 	assert.ok(planA);
 	assert.equal(copy.activePlanId, planA.id);
+	assert.equal(
+		copy.goals.find((goal) => goal.title === "Objectif D")?.created_at,
+		source.goals.find((goal) => goal.title === "Objectif D")?.created_at,
+	);
 	assert.equal(copy.programs[0].plan_id, planA.id);
 	assert.equal(copy.pathways[0].plan_id, planA.id);
 	const stage = copy.goals.find((goal) => goal.title === "Objectif B");
@@ -1290,4 +1303,26 @@ test("a plan's name must be known, an item in another plan stays there, the plan
 	assert.deepEqual(again.warnings, [
 		"« Programme A » est déjà dans un autre plan : il y reste.",
 	]);
+
+	// A plan followed in the file but archived in an account that follows none: not followed
+	const archived = structuredClone(source);
+	archived.activePlanId = null;
+	const planA = archived.plans.find((row) => row.name === "Plan A");
+	assert.ok(planA);
+	planA.archived_at = NOW;
+	const third = plan(exportOf(source), archived, "third");
+	assert.deepEqual(third.steps, []);
+	assert.deepEqual(third.warnings, [
+		"« Plan A » est archivé dans ton compte : il n’est pas suivi.",
+	]);
+
+	// A goal whose indicator was deleted since is exported without its target, and still reads
+	const deleted = structuredClone(source);
+	deleted.indicators = deleted.indicators.filter(
+		(row) => row.name !== "Indicateur A",
+	);
+	const data = exportOf(deleted);
+	assert.equal(data.plans[0].goals[0].title, "Objectif A");
+	assert.equal(data.plans[0].goals[0].target, undefined);
+	parsed(data);
 });

@@ -26,6 +26,8 @@ export type GoalInsert = {
 	target_config: Record<string, unknown>;
 	achieved_at: string | null;
 	position: number;
+	/** When the goal was written, from the file: a window without a length starts that day */
+	created_at?: string;
 };
 
 export type PlanLink = {
@@ -97,10 +99,14 @@ export function planPlans(input: PlansInput): PlansResult {
 	// Plans by name: the account's, then the file's new ones
 	const plans = new Map<
 		string,
-		{ id: string; name: string; created: boolean }
+		{ id: string; name: string; archived: boolean }
 	>();
 	for (const plan of ctx.plans ?? []) {
-		plans.set(key(plan.name), { id: plan.id, name: plan.name, created: false });
+		plans.set(key(plan.name), {
+			id: plan.id,
+			name: plan.name,
+			archived: plan.archived_at !== null,
+		});
 	}
 	let position = Math.max(
 		-1,
@@ -123,7 +129,11 @@ export function planPlans(input: PlansInput): PlansResult {
 			archived_at: plan.archived ? input.now : null,
 		};
 		steps.push({ kind: "plan", label: `Plan « ${name} »`, row });
-		plans.set(key(name), { id: row.id, name, created: true });
+		plans.set(key(name), {
+			id: row.id,
+			name,
+			archived: Boolean(plan.archived),
+		});
 		summary.plans.created.push(name);
 	}
 
@@ -208,6 +218,7 @@ export function planPlans(input: PlansInput): PlansResult {
 				...target,
 				achieved_at: goal.achieved_at ?? null,
 				position: goalPosition,
+				...(goal.created_at ? { created_at: goal.created_at } : {}),
 			});
 		});
 	});
@@ -221,8 +232,14 @@ export function planPlans(input: PlansInput): PlansResult {
 		const active = (doc.plans ?? []).find(
 			(plan) => plan.active && !plan.archived,
 		);
-		const planId = active ? plans.get(key(active.name))?.id : undefined;
-		if (planId) {
+		const found = active ? plans.get(key(active.name)) : undefined;
+		const planId = found?.id;
+		// A plan archived in the account cannot be followed: the database would refuse it
+		if (found?.archived) {
+			warnings.push(
+				`« ${found.name} » est archivé dans ton compte : il n’est pas suivi.`,
+			);
+		} else if (planId) {
 			steps.push({
 				kind: "active_plan",
 				label: `Plan suivi : « ${active?.name.trim()} »`,

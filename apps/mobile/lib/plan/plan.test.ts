@@ -338,6 +338,10 @@ test("a sessions goal counts the plan's days unless it names one", () => {
 		ctx({ sessions }),
 	);
 	assert.equal(named.status, "met");
+	// A plan without a program day counts no session, not every session
+	const empty = evaluateGoal(goal("g", target), ctx({ sessions, planDayIds: [] }));
+	assert.equal(empty.status, "insufficient_data");
+	assert.equal(empty.text, "Aucun jour de programme dans ce plan");
 });
 
 test("a stage goal follows its pathway's transitions", () => {
@@ -464,11 +468,11 @@ test("validateGoalDraft checks the title and turns each kind into its target", (
 		title: "A",
 		kind: "sessions",
 		sessionMeasure: "adherence",
-		countMin: "80",
+		countMin: "75,5",
 	});
 	assert.deepEqual(adherence.ok && adherence.values.target_config, {
 		session_measure: "adherence",
-		threshold: 80,
+		threshold: 75.5,
 		window_days: null,
 		program_day_id: null,
 	});

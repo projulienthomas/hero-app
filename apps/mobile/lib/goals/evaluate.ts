@@ -140,6 +140,14 @@ function evaluateRule(
 		: created < ctx.today
 			? created
 			: ctx.today;
+	// A plan without program days has no sessions of its own: the engine would count every session
+	if (kind === "sessions" && !config.program_day_id && ctx.planDayIds.length === 0) {
+		return {
+			status: "insufficient_data",
+			progress: null,
+			text: "Aucun jour de programme dans ce plan",
+		};
+	}
 	const evalContext: EvalContext = {
 		today: ctx.today,
 		enteredOn,
