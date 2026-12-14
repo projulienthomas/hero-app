@@ -155,12 +155,8 @@ export default function PlansScreen() {
 										key={result.goal.id}
 										result={result}
 										isPending={setAchieved.isPending}
-										onPress={() =>
-											router.push(`/goal-edit/${result.goal.id}`)
-										}
-										onAchieve={() =>
-											achieve(result.goal.id, result.goal.title)
-										}
+										onPress={() => router.push(`/goal-edit/${result.goal.id}`)}
+										onAchieve={() => achieve(result.goal.id, result.goal.title)}
 									/>
 								))}
 								<Button

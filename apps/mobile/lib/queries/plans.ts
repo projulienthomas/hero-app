@@ -192,8 +192,7 @@ export function useSetActivePlan() {
 					.update({ active_plan_id: input.planId })
 					.eq("id", input.userId),
 			),
-		onSettled: () =>
-			client.invalidateQueries({ queryKey: queryKeys.profile }),
+		onSettled: () => client.invalidateQueries({ queryKey: queryKeys.profile }),
 	});
 }
 

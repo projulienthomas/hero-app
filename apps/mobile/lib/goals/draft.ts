@@ -148,7 +148,9 @@ function wholeNumber(
 	min: number,
 	max: number,
 	required: boolean,
-): { ok: true; value: number | null } | { ok: false; field: GoalField; message: string } {
+):
+	| { ok: true; value: number | null }
+	| { ok: false; field: GoalField; message: string } {
 	const value = parseOptional(text);
 	if (value === null) {
 		return required
@@ -167,20 +169,36 @@ function wholeNumber(
 
 function targetOf(
 	draft: GoalDraft,
-): { ok: true; target: GoalTarget } | { ok: false; field: GoalField; message: string } {
+):
+	| { ok: true; target: GoalTarget }
+	| { ok: false; field: GoalField; message: string } {
 	switch (draft.kind) {
 		case "manual":
 		case "performance":
 			return { ok: true, target: { kind: draft.kind } };
 		case "indicator": {
 			if (!draft.indicatorId) {
-				return { ok: false, field: "indicator", message: "Choisis un indicateur." };
+				return {
+					ok: false,
+					field: "indicator",
+					message: "Choisis un indicateur.",
+				};
 			}
 			const threshold = parseOptional(draft.threshold);
 			if (threshold === null || Number.isNaN(threshold)) {
-				return { ok: false, field: "threshold", message: "Renseigne le seuil." };
+				return {
+					ok: false,
+					field: "threshold",
+					message: "Renseigne le seuil.",
+				};
 			}
-			const window = wholeNumber(draft.windowDays, "windowDays", 1, WINDOW_MAX, true);
+			const window = wholeNumber(
+				draft.windowDays,
+				"windowDays",
+				1,
+				WINDOW_MAX,
+				true,
+			);
 			if (!window.ok) return window;
 			const matching = draft.aggregate === "matching_days";
 			const count = wholeNumber(
@@ -210,7 +228,8 @@ function targetOf(
 						threshold,
 						window_days: window.value as number,
 						// A day counts once it is noted: by default, as many values as days asked for
-						min_entries: entries.value ?? (matching ? (count.value as number) : 1),
+						min_entries:
+							entries.value ?? (matching ? (count.value as number) : 1),
 						...(matching ? { count_min: count.value } : {}),
 					},
 				},
@@ -226,7 +245,13 @@ function targetOf(
 				true,
 			);
 			if (!count.ok) return count;
-			const window = wholeNumber(draft.windowDays, "windowDays", 1, WINDOW_MAX, false);
+			const window = wholeNumber(
+				draft.windowDays,
+				"windowDays",
+				1,
+				WINDOW_MAX,
+				false,
+			);
 			if (!window.ok) return window;
 			return {
 				ok: true,
@@ -265,13 +290,25 @@ function targetOf(
 export function validateGoalDraft(draft: GoalDraft): Checked {
 	const title = draft.title.trim();
 	if (title.length === 0) {
-		return { ok: false, field: "title", message: "Donne un titre à l’objectif." };
+		return {
+			ok: false,
+			field: "title",
+			message: "Donne un titre à l’objectif.",
+		};
 	}
 	if (title.length > TITLE_MAX) {
-		return { ok: false, field: "title", message: `${TITLE_MAX} caractères au plus.` };
+		return {
+			ok: false,
+			field: "title",
+			message: `${TITLE_MAX} caractères au plus.`,
+		};
 	}
 	if (draft.note.length > NOTE_MAX) {
-		return { ok: false, field: "note", message: `${NOTE_MAX} caractères au plus.` };
+		return {
+			ok: false,
+			field: "note",
+			message: `${NOTE_MAX} caractères au plus.`,
+		};
 	}
 	const target = targetOf(draft);
 	if (!target.ok) return target;

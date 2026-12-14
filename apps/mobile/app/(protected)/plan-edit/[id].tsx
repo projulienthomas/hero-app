@@ -67,7 +67,9 @@ function ItemSwitch(props: {
 			<Host matchContents>
 				<Switch
 					value={owner === props.planId}
-					onValueChange={(inPlan) => props.onChange(inPlan ? props.planId : null)}
+					onValueChange={(inPlan) =>
+						props.onChange(inPlan ? props.planId : null)
+					}
 				/>
 			</Host>
 		</View>
@@ -128,7 +130,8 @@ function PlanForm(props: { plan: PlanRow | null; plans: PlanRow[] }) {
 		? planNameIssue(draft.name, props.plans, existing?.id ?? null)
 		: null;
 	const isSaving = createPlan.isPending || updatePlan.isPending;
-	const isActive = existing !== null && profile.data?.active_plan_id === existing.id;
+	const isActive =
+		existing !== null && profile.data?.active_plan_id === existing.id;
 
 	const fail = (fallback: string) => (error: unknown) =>
 		Alert.alert("Erreur", errorMessage(error, fallback));

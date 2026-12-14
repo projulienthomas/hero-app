@@ -201,7 +201,11 @@ const day = (id: string, name: string): ActiveDay => ({
 	activeSince: null,
 });
 
-const session = (id: string, dayKey: string, programDayId = "d1"): SessionFact => ({
+const session = (
+	id: string,
+	dayKey: string,
+	programDayId = "d1",
+): SessionFact => ({
 	id,
 	programDayId,
 	day: dayKey,
@@ -212,7 +216,13 @@ const session = (id: string, dayKey: string, programDayId = "d1"): SessionFact =
 const ctx = (extra: Partial<GoalContext> = {}): GoalContext => ({
 	today: TODAY,
 	indicators: [
-		{ id: "i1", name: "Indicateur A", kind: "scale", unit: null, cadence: "daily" },
+		{
+			id: "i1",
+			name: "Indicateur A",
+			kind: "scale",
+			unit: null,
+			cadence: "daily",
+		},
 	],
 	entries: [],
 	sessions: [],
@@ -300,7 +310,11 @@ test("an indicator goal reads the journal as a pathway criterion, never marks it
 test("a sessions goal counts the plan's days unless it names one", () => {
 	const target = {
 		target_kind: "sessions" as const,
-		target_config: { session_measure: "sessions", count_min: 4, window_days: 14 },
+		target_config: {
+			session_measure: "sessions",
+			count_min: 4,
+			window_days: 14,
+		},
 	};
 	const sessions = [
 		session("a", addDays(TODAY, -1)),
@@ -315,7 +329,11 @@ test("a sessions goal counts the plan's days unless it names one", () => {
 	const named = evaluateGoal(
 		goal("g", {
 			...target,
-			target_config: { ...target.target_config, count_min: 1, program_day_id: "d2" },
+			target_config: {
+				...target.target_config,
+				count_min: 1,
+				program_day_id: "d2",
+			},
 		}),
 		ctx({ sessions }),
 	);
@@ -401,7 +419,11 @@ test("validateGoalDraft checks the title and turns each kind into its target", (
 			target_config: {},
 		},
 	});
-	const indicator = { ...emptyGoalDraft(), title: "A", kind: "indicator" as const };
+	const indicator = {
+		...emptyGoalDraft(),
+		title: "A",
+		kind: "indicator" as const,
+	};
 	assert.equal(
 		(validateGoalDraft(indicator) as { field: string }).field,
 		"indicator",
@@ -425,9 +447,16 @@ test("validateGoalDraft checks the title and turns each kind into its target", (
 		count_min: 12,
 	});
 	assert.equal(
-		(validateGoalDraft({ ...indicator, indicatorId: "i1", threshold: "3", windowDays: "0" }) as {
-			field: string;
-		}).field,
+		(
+			validateGoalDraft({
+				...indicator,
+				indicatorId: "i1",
+				threshold: "3",
+				windowDays: "0",
+			}) as {
+				field: string;
+			}
+		).field,
 		"windowDays",
 	);
 	const adherence = validateGoalDraft({
@@ -444,9 +473,16 @@ test("validateGoalDraft checks the title and turns each kind into its target", (
 		program_day_id: null,
 	});
 	assert.equal(
-		(validateGoalDraft({ ...emptyGoalDraft(), title: "A", kind: "stage", pathwayId: "w1" }) as {
-			field: string;
-		}).field,
+		(
+			validateGoalDraft({
+				...emptyGoalDraft(),
+				title: "A",
+				kind: "stage",
+				pathwayId: "w1",
+			}) as {
+				field: string;
+			}
+		).field,
 		"stage",
 	);
 });
@@ -465,7 +501,13 @@ test("a saved goal reads back into the same form", () => {
 	assert.equal(checked.ok, true);
 	if (!checked.ok) return;
 	assert.deepEqual(draftFromGoal(checked.values), draft);
-	const stage = { ...emptyGoalDraft(), title: "C", kind: "stage" as const, pathwayId: "w", stageId: "s" };
+	const stage = {
+		...emptyGoalDraft(),
+		title: "C",
+		kind: "stage" as const,
+		pathwayId: "w",
+		stageId: "s",
+	};
 	const saved = validateGoalDraft(stage);
 	assert.equal(saved.ok && draftFromGoal(saved.values).stageId, "s");
 });

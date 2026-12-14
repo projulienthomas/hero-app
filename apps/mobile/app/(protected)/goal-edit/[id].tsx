@@ -42,7 +42,8 @@ import {
 	usePlanView,
 	useSaveGoal,
 	useSetGoalAchieved,
- useGoals } from "@/lib/queries/plans";
+	useGoals,
+} from "@/lib/queries/plans";
 import type { GoalRow } from "@/lib/queries/types";
 import { useThemeColors } from "@/lib/theme";
 import type { Json } from "@/types/database";
@@ -142,7 +143,8 @@ function GoalForm(props: {
 	const checked = submitted ? validateGoalDraft(draft) : null;
 	const errorFor = (field: GoalField) =>
 		checked && !checked.ok && checked.field === field ? checked.message : null;
-	const set = (changes: Partial<GoalDraft>) => setDraft({ ...draft, ...changes });
+	const set = (changes: Partial<GoalDraft>) =>
+		setDraft({ ...draft, ...changes });
 	const today = dayKeyOf(new Date());
 	const fail = (fallback: string) => (error: unknown) =>
 		Alert.alert(
@@ -354,7 +356,9 @@ function GoalForm(props: {
 					<View className="flex-row gap-2">
 						<NumberField
 							label={
-								draft.sessionMeasure === "adherence" ? "Au moins (%)" : "Au moins"
+								draft.sessionMeasure === "adherence"
+									? "Au moins (%)"
+									: "Au moins"
 							}
 							value={draft.countMin}
 							isInvalid={errorFor("countMin") !== null}
@@ -373,7 +377,10 @@ function GoalForm(props: {
 						<Choices<string | null>
 							options={[
 								{ value: null, label: "Tous les jours du plan" },
-								...props.days.map((day) => ({ value: day.id, label: day.name })),
+								...props.days.map((day) => ({
+									value: day.id,
+									label: day.name,
+								})),
 							]}
 							value={draft.programDayId}
 							onChange={(programDayId) => set({ programDayId })}
@@ -478,7 +485,10 @@ export default function GoalEditScreen() {
 				<CloseHeader onClose={() => router.back()} />
 				<Text className="text-center text-muted">
 					{plan.error || goals.error
-						? errorMessage(plan.error ?? goals.error, "Impossible de charger l’objectif.")
+						? errorMessage(
+								plan.error ?? goals.error,
+								"Impossible de charger l’objectif.",
+							)
 						: planId
 							? "Cet objectif n’existe plus."
 							: "Crée d’abord ton plan."}

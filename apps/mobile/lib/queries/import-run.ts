@@ -21,8 +21,14 @@ import {
 } from "../pathway/import-plan.ts";
 
 import { fetchPathways } from "./pathway-rows.ts";
-import { fetchAllPages, unwrap, type Client } from "./results.ts";
-import type { IndicatorEntry, IndicatorRow, ProgramListItem } from "./types";
+import { fetchAllPages, unwrap, unwrapMaybe, type Client } from "./results.ts";
+import type {
+	GoalRow,
+	IndicatorEntry,
+	IndicatorRow,
+	PlanRow,
+	ProgramListItem,
+} from "./types";
 import type { Json } from "@/types/database";
 
 /** Progress of a run: steps done out of all, and what is being written */
@@ -50,6 +56,9 @@ export async function readImportContext(
 		movementSettings,
 		sessions,
 		slots,
+		plans,
+		goals,
+		profile,
 	] = await Promise.all([
 		fetchAllPages<IndicatorRow>(
 			(from, to) =>
@@ -77,7 +86,7 @@ export async function readImportContext(
 				client
 					.from("programs")
 					.select(
-						"id, name, created_at, archived_at, program_days(id, name, position, cadence, cadence_count, min_gap_hours, slots(count))",
+						"id, name, created_at, archived_at, plan_id, program_days(id, name, position, cadence, cadence_count, min_gap_hours, slots(count))",
 					)
 					.order("created_at", { ascending: true })
 					.order("id", { ascending: true })
@@ -131,6 +140,28 @@ export async function readImportContext(
 					.range(from, to),
 			pages,
 		),
+		// Plans and goals, matched by name and title (ADR-0010)
+		fetchAllPages<PlanRow>(
+			(from, to) =>
+				client
+					.from("plans")
+					.select("*")
+					.order("position", { ascending: true })
+					.order("id", { ascending: true })
+					.range(from, to),
+			pages,
+		),
+		fetchAllPages<GoalRow>(
+			(from, to) =>
+				client
+					.from("goals")
+					.select("*")
+					.order("position", { ascending: true })
+					.order("id", { ascending: true })
+					.range(from, to),
+			pages,
+		),
+		client.from("profiles").select("active_plan_id").maybeSingle(),
 	]);
 	return {
 		userId,
@@ -142,6 +173,9 @@ export async function readImportContext(
 		movementSettings,
 		sessions,
 		slots,
+		plans,
+		goals,
+		activePlanId: unwrapMaybe(profile)?.active_plan_id ?? null,
 	};
 }
 
@@ -311,6 +345,37 @@ async function runStep(client: Client, step: ImportStep) {
 			return;
 		case "sessions":
 			await writeSessions(client, step.sessions);
+			return;
+		case "plan":
+			unwrap(await client.from("plans").insert(step.row));
+			return;
+		case "plan_links":
+			for (const link of step.links) {
+				unwrap(
+					await client
+						.from(link.table)
+						.update({ plan_id: link.plan_id })
+						.eq("id", link.id),
+				);
+			}
+			return;
+		case "goals":
+			unwrap(
+				await client.from("goals").insert(
+					step.rows.map((row) => ({
+						...row,
+						target_config: row.target_config as Json,
+					})),
+				),
+			);
+			return;
+		case "active_plan":
+			unwrap(
+				await client
+					.from("profiles")
+					.update({ active_plan_id: step.planId })
+					.eq("id", step.userId),
+			);
 			return;
 	}
 }

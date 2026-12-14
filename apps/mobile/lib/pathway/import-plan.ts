@@ -50,6 +50,11 @@ import {
 	type ImportWatchRule,
 } from "./import.ts";
 import type { Cadence, DayKey, TransitionKind } from "./model.ts";
+import {
+	planPlans,
+	type PlansContext,
+	type PlanStep,
+} from "../plan/import-plans.ts";
 
 // The account --------------------------------------------------------------------------------------
 
@@ -68,6 +73,8 @@ export type ExistingProgram = {
 	id: string;
 	name: string;
 	created_at: string;
+	/** Its plan (ADR-0010); missing: in no plan */
+	plan_id?: string | null;
 	program_days: {
 		id: string;
 		name: string;
@@ -85,11 +92,14 @@ export type ExistingPathway = SavedPathway & {
 	transitions: unknown[];
 	/** Read to say when the file archives a pathway the account has not archived */
 	archived_at?: string | null;
+	/** Its plan (ADR-0010); missing: in no plan */
+	plan_id?: string | null;
 };
 
-export type ImportContext = {
+export type ImportContext = PlansContext & {
 	userId: string;
-	indicators: Indicator[];
+	/** With their plan (ADR-0010); missing: in no plan */
+	indicators: (Indicator & { plan_id?: string | null })[];
 	/** The user's movements and the library */
 	movements: ExistingMovement[];
 	programs: ExistingProgram[];
@@ -257,7 +267,9 @@ export type ImportStep =
 	/** Journal values, an upsert on (indicator, day) */
 	| { kind: "entries"; label: string; rows: Entry[] }
 	/** Sessions with their exercises (save_exercise), a few at a time */
-	| { kind: "sessions"; label: string; sessions: SessionWrite[] };
+	| { kind: "sessions"; label: string; sessions: SessionWrite[] }
+	/** Plans, the items put in them, their goals, the plan followed (ADR-0010) */
+	| PlanStep;
 
 export type ImportSummary = {
 	indicators: { created: string[]; existing: string[] };
@@ -283,6 +295,9 @@ export type ImportSummary = {
 		existing: number;
 		exercises: number;
 	};
+	plans: { created: string[]; existing: string[] };
+	/** Goals created */
+	goals: number;
 };
 
 /**
@@ -562,7 +577,14 @@ export function planImport(
 			rejected: [],
 		},
 		sessions: { created: 0, completed: 0, existing: 0, exercises: 0 },
+		plans: { created: [], existing: [] },
+		goals: 0,
 	};
+	// The items of the file once planned, by index, with their plan in the account (ADR-0010)
+	type Planned = { id: string; existingPlanId: string | null | undefined };
+	const plannedIndicators: (Planned | null)[] = [];
+	const plannedPrograms: (Planned | null)[] = [];
+	const plannedPathways: (Planned | null)[] = [];
 	const followUp: ImportFollowUp = { programs: [], pathways: [] };
 	const fail = (path: string, message: string) => {
 		errors.push({ path, message });
@@ -613,6 +635,11 @@ export function planImport(
 				}
 			}
 			summary.indicators.existing.push(existing.name);
+			plannedIndicators[i] = {
+				id: existing.id,
+				existingPlanId:
+					ctx.indicators.find((row) => row.id === existing.id)?.plan_id ?? null,
+			};
 			return;
 		}
 		const values = indicatorValues(indicator);
@@ -636,6 +663,7 @@ export function planImport(
 			archived_at: indicator.archived ? options.now : null,
 		};
 		steps.push({ kind: "indicator", label: `Indicateur « ${row.name} »`, row });
+		plannedIndicators[i] = { id: row.id, existingPlanId: undefined };
 		indicators.set(key(row.name), row);
 		summary.indicators.created.push(row.name);
 	});
@@ -808,6 +836,10 @@ export function planImport(
 		} else {
 			summary.programs.existing.push(program.name.trim());
 		}
+		plannedPrograms[p] = {
+			id: programId,
+			existingPlanId: existing ? (existingRow?.plan_id ?? null) : undefined,
+		};
 		let dayPosition = Math.max(
 			0,
 			...(existingRow?.program_days ?? []).map((day) => day.position),
@@ -918,11 +950,25 @@ export function planImport(
 	};
 
 	// Pathways --------------------------------------------------------------------------------------
+	// Each pathway with its stages, for the goals that point to a stage
+	const pathwayStages = new Map<
+		string,
+		{ id: string; stages: { id: string; name: string }[] }
+	>(
+		ctx.pathways.map((pathway) => [
+			key(pathway.name),
+			{ id: pathway.id, stages: pathway.stages },
+		]),
+	);
 	(doc.pathways ?? []).forEach((pathway, p) => {
 		const at = `pathways[${p}]`;
 		const name = pathway.name.trim();
 		const existing = ctx.pathways.find((row) => key(row.name) === key(name));
 		const pathwayId = existing?.id ?? options.newId();
+		plannedPathways[p] = {
+			id: pathwayId,
+			existingPlanId: existing ? (existing.plan_id ?? null) : undefined,
+		};
 		const hasBaseline = Boolean(pathway.baseline);
 		const confirmations: { criterionId: string; confirmedOn: DayKey }[] = [];
 		let unconfirmed = 0;
@@ -1099,6 +1145,7 @@ export function planImport(
 			)
 			.filter((c): c is CriterionDraft => c !== null);
 
+		pathwayStages.set(key(name), { id: pathwayId, stages });
 		const document: PathwayDocument = {
 			name,
 			note: blankToNull(pathway.note),
@@ -1238,6 +1285,26 @@ export function planImport(
 		});
 		summary.transitions += transitions.length;
 	});
+
+	// Plans and goals ------------------------------------------------------------------------------
+	const planned = planPlans({
+		doc,
+		ctx,
+		userId: ctx.userId,
+		now: options.now,
+		newId: options.newId,
+		indicator: (name) => indicators.get(key(name)) ?? null,
+		indicatorAt: (i) => plannedIndicators[i] ?? null,
+		programAt: (i) => plannedPrograms[i] ?? null,
+		pathwayAt: (i) => plannedPathways[i] ?? null,
+		day: dayId,
+		pathway: (name) => pathwayStages.get(key(name)) ?? null,
+		fail,
+	});
+	steps.push(...planned.steps);
+	warnings.push(...planned.warnings);
+	summary.plans = planned.summary.plans;
+	summary.goals = planned.summary.goals;
 
 	// Journal ---------------------------------------------------------------------------------------
 	if (doc.journal?.length) {

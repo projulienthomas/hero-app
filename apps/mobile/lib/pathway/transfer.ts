@@ -7,8 +7,11 @@ import type { Criterion, TransitionKind } from "./model.ts";
 
 /** A saved pathway with its history (a PathwayDetail fits) */
 export type PathwayForExport = SavedPathway & {
+	id: string;
 	position: number;
 	archived_at: string | null;
+	/** Its plan (ADR-0010); missing: in no plan */
+	plan_id?: string | null;
 	transitions: {
 		to_stage_id: string | null;
 		to_stage_name: string | null;
@@ -36,6 +39,8 @@ export type ExportNames = {
 	indicators: Map<string, string>;
 	/** Program day id → its program and day names */
 	days: Map<string, DayRef>;
+	/** Plan id → its name (ADR-0010); missing: no plan written */
+	plan?: (planId: string | null | undefined) => string | null;
 };
 
 // Drops the keys that hold nothing: a missing key always means "no value"
@@ -164,6 +169,7 @@ export function exportPathways(
 		const stageName = new Map(stages.map((stage) => [stage.id, stage.name]));
 		return compact({
 			name: pathway.name,
+			plan: names.plan?.(pathway.plan_id) ?? null,
 			note: pathway.note,
 			archived: pathway.archived_at !== null ? true : null,
 			baseline:

@@ -23,7 +23,12 @@ type Belonging = {
 	archived_at: string | null;
 };
 
-type Goal = { id: string; plan_id: string; position: number; created_at: string };
+type Goal = {
+	id: string;
+	plan_id: string;
+	position: number;
+	created_at: string;
+};
 
 /** The name of the plan made up for a user without one, and of the first one created for them */
 export const DEFAULT_PLAN_NAME = "Mon plan";
@@ -71,9 +76,7 @@ export function activePlanOf<T extends PlanInput>(
 	activePlanId: string | null | undefined,
 ): T | null {
 	const current = currentPlans(plans);
-	return (
-		current.find((plan) => plan.id === activePlanId) ?? current[0] ?? null
-	);
+	return current.find((plan) => plan.id === activePlanId) ?? current[0] ?? null;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>

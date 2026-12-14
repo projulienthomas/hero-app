@@ -27,14 +27,20 @@ function GoalIcon(props: { result: GoalProgress<Goal> }) {
 
 	if (status === "achieved") {
 		return (
-			<View style={box} className="items-center justify-center rounded-full bg-accent">
+			<View
+				style={box}
+				className="items-center justify-center rounded-full bg-accent"
+			>
 				<Check size={16} color={colors.accentForeground} strokeWidth={2.5} />
 			</View>
 		);
 	}
 	if (status === "insufficient_data") {
 		return (
-			<View style={box} className="items-center justify-center rounded-full bg-default">
+			<View
+				style={box}
+				className="items-center justify-center rounded-full bg-default"
+			>
 				<Hourglass size={14} color={colors.mutedForeground} />
 			</View>
 		);
@@ -48,7 +54,10 @@ function GoalIcon(props: { result: GoalProgress<Goal> }) {
 	}
 	if (status === "not_followed") {
 		return (
-			<View style={box} className="items-center justify-center rounded-full bg-default">
+			<View
+				style={box}
+				className="items-center justify-center rounded-full bg-default"
+			>
 				<Minus size={14} color={colors.mutedForeground} />
 			</View>
 		);

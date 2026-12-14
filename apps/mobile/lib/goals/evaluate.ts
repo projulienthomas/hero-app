@@ -177,7 +177,11 @@ function evaluateStageTarget(
 	);
 	const target = stages.findIndex((stage) => stage.id === config.stage_id);
 	if (!pathway || target === -1) {
-		return { status: "not_followed", progress: null, text: "Étape introuvable" };
+		return {
+			status: "not_followed",
+			progress: null,
+			text: "Étape introuvable",
+		};
 	}
 	const state = pathwayState(
 		pathway.id,
@@ -229,7 +233,12 @@ export function evaluateGoal<G extends GoalInput>(
 	}
 	switch (target.kind) {
 		case "manual":
-			return { goal, status: "to_confirm", progress: null, text: "À confirmer" };
+			return {
+				goal,
+				status: "to_confirm",
+				progress: null,
+				text: "À confirmer",
+			};
 		case "performance":
 			return {
 				goal,

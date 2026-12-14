@@ -20,13 +20,14 @@ import { LABEL_MAX, NAME_MAX, NOTE_MAX } from "./document.ts";
 export const PATHWAY_FORMAT = "hero-app.pathway";
 export const EXPORT_FORMAT = "hero-app.export";
 /**
- * The version the export writes. 2 added what makes the export read back whole: the sessions' exact
+ * The version the export writes. 3 added plans and their goals (ADR-0010), and the `plan` of an
+ * indicator, a program or a pathway. 2 added what makes the export read back whole: the sessions' exact
  * time, a set's `completed_at`, `movement_settings` and `stage_deleted` in a history. A file of
  * version 1 (an older export, or a file written by hand) still reads: what it lacks is not restored,
  * or found another way (a session of version 1 is matched by its day).
  */
-export const FORMAT_VERSION = 2;
-const VERSIONS = [1, 2] as const;
+export const FORMAT_VERSION = 3;
+const VERSIONS = [1, 2, 3] as const;
 
 /** A problem of the file, at a path such as "pathways[0].stages[1]" ("" for the whole file) */
 export type ImportError = { path: string; message: string };
@@ -40,6 +41,8 @@ const day = z
 	.refine(isDayKey, { message: "jour attendu au format AAAA-MM-JJ" });
 
 const nameKey = (name: string) => name.trim().toLowerCase();
+/** The plan an item belongs to, by its name (ADR-0010); missing: in no plan */
+const planRef = text(60).nullish();
 
 // Names unique in a list (case and outer spaces ignored), each duplicate reported at its place
 function uniqueNames<T>(
@@ -86,6 +89,7 @@ const indicatorObject = z
 		lower_is_better: z.boolean().nullish(),
 		pinned: z.boolean().nullish(),
 		archived: z.boolean().nullish(),
+		plan: planRef,
 	})
 	.strict();
 
@@ -297,6 +301,7 @@ const programSchema = z
 		active: z.boolean().nullish(),
 		/** true: a new program is created archived. An existing program is never changed */
 		archived: z.boolean().nullish(),
+		plan: planRef,
 		days: z.array(programDaySchema).min(1),
 	})
 	.strict()
@@ -456,6 +461,7 @@ const pathwaySchema = z
 		note: optionalText(NOTE_MAX),
 		position: integer(0, 1000).nullish(),
 		archived: z.boolean().nullish(),
+		plan: planRef,
 		baseline: z
 			.object({ from: day, to: day })
 			.strict()
@@ -591,6 +597,108 @@ const sessionSchema = z
 
 export type ImportSession = z.infer<typeof sessionSchema>;
 
+// Plans and goals (ADR-0010) ------------------------------------------------------------------------
+
+const goalTarget = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("manual") }).strict(),
+	z
+		.object({
+			kind: z.literal("indicator"),
+			indicator: text(NAME_MAX_LENGTH),
+			aggregate: z.enum(["average", "sum", "min", "max", "matching_days"]),
+			comparator: z.enum(["lte", "gte"]),
+			threshold: z.number(),
+			window_days: integer(1, 365),
+			min_entries: integer(1, 365),
+			count_min: integer(1, 365).nullish(),
+		})
+		.strict(),
+	z
+		.object({
+			kind: z.literal("sessions"),
+			measure: z.enum(["sessions", "active_days", "adherence"]),
+			day: dayRefSchema.nullish(),
+			count_min: integer(1, 10000).nullish(),
+			threshold: z.number().min(1).max(100).nullish(),
+			window_days: integer(1, 365).nullish(),
+		})
+		.strict(),
+	z
+		.object({
+			kind: z.literal("stage"),
+			pathway: text(NAME_MAX),
+			stage: text(NAME_MAX),
+		})
+		.strict(),
+	// Reserved: kept as written, not followed by the app yet
+	z.object({ kind: z.literal("performance") }).passthrough(),
+]);
+
+const goalSchema = z
+	.object({
+		title: text(120),
+		horizon: z.enum(["short", "medium", "long"]),
+		note: optionalText(4000),
+		target_date: day.nullish(),
+		/** When the user said it is reached (ISO 8601) */
+		achieved_at: instant.nullish(),
+		target: goalTarget.nullish(),
+	})
+	.strict()
+	.superRefine((value, ctx) => {
+		const target = value.target;
+		const missing = (key: string, kind: string) =>
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				path: ["target", key],
+				message: `obligatoire avec ${kind}`,
+			});
+		if (
+			target?.kind === "indicator" &&
+			target.aggregate === "matching_days" &&
+			!target.count_min
+		) {
+			missing("count_min", "matching_days");
+		}
+		if (target?.kind === "sessions") {
+			if (target.measure === "adherence" && !target.threshold) {
+				missing("threshold", "adherence");
+			} else if (target.measure !== "adherence" && !target.count_min) {
+				missing("count_min", target.measure);
+			}
+		}
+	});
+
+export type ImportGoal = z.infer<typeof goalSchema>;
+
+const planSchema = z
+	.object({
+		name: text(60),
+		note: optionalText(4000),
+		/** true: the plan followed. Applied only to an account that follows none */
+		active: z.boolean().nullish(),
+		/** true: a new plan is created archived. An existing plan is never changed */
+		archived: z.boolean().nullish(),
+		goals: z.array(goalSchema).nullish(),
+	})
+	.strict()
+	.superRefine((value, ctx) => {
+		const seen = new Set<string>();
+		(value.goals ?? []).forEach((goal, i) => {
+			const key = nameKey(goal.title);
+			if (seen.has(key)) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ["goals", i, "title"],
+					message: `L’objectif « ${goal.title.trim()} » apparaît deux fois`,
+				});
+			}
+			seen.add(key);
+		});
+	});
+
+export type ImportPlanItem = z.infer<typeof planSchema>;
+
 // The file ---------------------------------------------------------------------------------------
 
 const documentSchema = z
@@ -599,7 +707,7 @@ const documentSchema = z
 		version: z
 			.number()
 			.refine((value) => (VERSIONS as readonly number[]).includes(value), {
-				message: `doit valoir ${VERSIONS.join(" ou ")}`,
+				message: `doit valoir ${VERSIONS.slice(0, -1).join(", ")} ou ${VERSIONS[VERSIONS.length - 1]}`,
 			}),
 		description: z.string().nullish(),
 		exported_at: z.string().nullish(),
@@ -610,6 +718,7 @@ const documentSchema = z
 		journal: z.array(journalDaySchema).nullish(),
 		movement_settings: z.array(movementSettingSchema).nullish(),
 		sessions: z.array(sessionSchema).nullish(),
+		plans: z.array(planSchema).nullish(),
 	})
 	.strict()
 	.superRefine((value, ctx) => {
@@ -641,6 +750,7 @@ const documentSchema = z
 			["pathways"],
 			"Le parcours",
 		);
+		uniqueNames(value.plans, (p) => p.name, ctx, ["plans"], "Le plan");
 	});
 
 export type ImportDocument = z.infer<typeof documentSchema>;
