@@ -57,7 +57,7 @@ What the user notes in the journal ([ADR-0003](adr/0003-journal-indicators.md)).
 | `cadence`         | no                                       | `daily` (default), `weekly` (noted on the Monday of the week) or `periodic` (a check noted every `interval_days`) |
 | `interval_days`   | periodic: yes                            | 2 to 365 days between two checks; only with `periodic`. A periodic indicator is never late and never reminded     |
 | `lower_is_better` | no                                       | `true`, `false` or `null` (neither); only colors trends. Ignored for a choice                                     |
-| `pinned`          | no                                       | `true`: pinned, shown first on the Progression screen. Two at most: a third one is not pinned (a warning says so) |
+| `pinned`          | no                                       | `true`: pinned, shown first in Progrès → Synthèse. Two at most: a third one is not pinned (a warning says so) |
 | `archived`        | no                                       | `true`: created archived (export), and then never pinned                                                          |
 | `plan`            | no                                       | the name of its [plan](#plans); missing: in no plan, shown with every plan                                        |
 

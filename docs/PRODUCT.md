@@ -65,6 +65,11 @@ Its limits are the reason for [ADR-0001](adr/0001-programs-as-data.md): session 
 - The app proposes a **transition** (move on, step back, an alert); the user confirms it with a date and a note, or chooses "Plus tard". The last transition can be undone; a stage can be changed by hand at any time.
 - Pathways need a connection, like the journal. They are in the complete export, and a pathway written by the user (with its indicators, movements, programs and history) can be imported from a JSON file ([IMPORT.md](IMPORT.md)); importing the same file again creates nothing. At the end, the app offers to make a new program active and to start a new pathway; it never does either on its own.
 
+### Plans and navigation
+
+- A **plan** gathers what the user follows at a time: programs, pathways, indicators and **goals** short, medium and long term ([ADR-0011](adr/0011-plans.md)).
+- Four tabs, by intent: Aujourd’hui (what to do now), Mon plan (the plan from above: long-term goal, frieze of the main pathway's stages, tracks, goals, watch rules; and day by day: the program days of the current stage with their cadence, their mode and each exercise's dose and Consignes), Journal, and Progrès (the synthesis and the history of the sessions). Réglages, a rare destination, opens from Aujourd’hui.
+
 ### Reminders
 
 - Two reminders, each turned on with its time in Réglages → Rappels, kept on the phone: the sessions due today by the cadence of the program days, and the journal in the evening. Off by default; the permission is asked only when one is turned on.
