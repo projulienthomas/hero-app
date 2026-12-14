@@ -86,7 +86,7 @@ export async function readImportContext(
 				client
 					.from("programs")
 					.select(
-						"id, name, created_at, archived_at, plan_id, program_days(id, name, position, cadence, cadence_count, min_gap_hours, slots(count))",
+						"id, name, created_at, archived_at, plan_id, program_days(id, name, position, cadence, cadence_count, min_gap_hours, execution_mode, slots(count))",
 					)
 					.order("created_at", { ascending: true })
 					.order("id", { ascending: true })
@@ -132,7 +132,7 @@ export async function readImportContext(
 				client
 					.from("slots")
 					.select(
-						"id, program_day_id, position, movement_id, superset_group, progression_rule, rest_seconds, rest_per_side, tempo, note, is_key_lift, finisher_kind, finisher_count, finisher_load_step, finisher_rest_seconds, finisher_movement_id, set_prescriptions(position, rep_min, rep_max, load_rule, load_value, rest_seconds, label), slot_alternatives(movement_id, position, reason)",
+						"id, program_day_id, position, movement_id, superset_group, progression_rule, rest_seconds, rest_per_side, tempo, note, cues, effort_cap, is_key_lift, finisher_kind, finisher_count, finisher_load_step, finisher_rest_seconds, finisher_movement_id, set_prescriptions(position, rep_min, rep_max, load_rule, load_value, rest_seconds, label, hold_seconds, distance_m), slot_alternatives(movement_id, position, reason)",
 					)
 					.order("program_day_id", { ascending: true })
 					.order("position", { ascending: true })
@@ -194,6 +194,8 @@ async function writeSessions(client: Client, sessions: SessionWrite[]) {
 					p_session_id: exercise.session_id,
 					p_movement_id: exercise.movement_id,
 					p_comment: exercise.comment ?? undefined,
+					p_effort: exercise.effort,
+					p_feel: exercise.feel as Json | undefined,
 					// A transport document: its shape is checked by the function
 					p_sets: exercise.sets as unknown as Json,
 				}),
@@ -280,6 +282,14 @@ async function runStep(client: Client, step: ImportStep) {
 			return;
 		case "day":
 			unwrap(await client.from("program_days").insert(step.row));
+			return;
+		case "mode":
+			unwrap(
+				await client
+					.from("program_days")
+					.update({ execution_mode: step.mode })
+					.eq("id", step.dayId),
+			);
 			return;
 		case "cadence":
 			unwrap(

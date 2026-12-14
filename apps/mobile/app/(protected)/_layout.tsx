@@ -80,6 +80,10 @@ export default function ProtectedLayout() {
 					options={{ headerTitle: "Séance guidée" }}
 				/>
 				<Stack.Screen
+					name="quick-session"
+					options={{ headerTitle: "Routine express" }}
+				/>
+				<Stack.Screen
 					name="movements"
 					options={{ headerTitle: "Mes exercices type" }}
 				/>

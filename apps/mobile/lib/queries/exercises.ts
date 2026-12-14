@@ -10,11 +10,13 @@ import { supabase } from "@/config/supabase";
 import { queryKeys, unwrap, unwrapMaybe } from "./client";
 import { newestOf } from "@/lib/progression/history";
 import type { StoredTargetReason } from "@/lib/progression/engine";
+import type { Feel } from "@/lib/session/feel";
+import type { Json } from "@/types/database";
 
 import type { LoggedExerciseWithSession, SetKind, Trophy } from "./types";
 
 const EXERCISE_SELECT =
-	"*, logged_sets(set_order, weight, reps, kind, side, duration_seconds, completed_at, target_weight, target_rep_min, target_rep_max, target_reason), movement:movements(*), sessions(id, date_session)";
+	"*, logged_sets(set_order, weight, reps, kind, side, duration_seconds, hold_seconds, distance_m, effort, completed_at, target_weight, target_rep_min, target_rep_max, target_reason), movement:movements(*), sessions(id, date_session)";
 
 // A last performance has at least one working set done (reps or seconds): an exercise stopped after its
 // warm-up, with only finisher parts, or with only empty rows saved by an older build, is not one (its
@@ -153,6 +155,10 @@ export type SaveExerciseInput = {
 	slotId?: string | null;
 	sessionId?: string;
 	comment: string;
+	/** 0-10; left out, a rewrite keeps the stored effort */
+	effort?: number | null;
+	/** Left out, a rewrite keeps the stored feel (lib/session/feel.ts) */
+	feel?: Feel | null;
 	sets: {
 		weight: number;
 		reps: number;
@@ -164,6 +170,9 @@ export type SaveExerciseInput = {
 		target_rep_max?: number | null;
 		target_reason?: StoredTargetReason | null;
 		duration_seconds?: number | null;
+		hold_seconds?: number | null;
+		distance_m?: number | null;
+		effort?: number | null;
 	}[];
 };
 
@@ -184,6 +193,8 @@ export function useSaveExercise() {
 					p_comment: input.comment,
 					p_id: input.id,
 					p_slot_id: input.slotId ?? undefined,
+					p_effort: input.effort ?? undefined,
+					p_feel: (input.feel ?? undefined) as Json | undefined,
 				}),
 			);
 			return result as unknown as { id: string; new_trophies: Trophy[] };

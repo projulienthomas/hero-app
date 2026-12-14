@@ -34,6 +34,7 @@ import {
 	hasUnsent,
 	isFinished,
 	markSent,
+	setExerciseFeel,
 	setRest,
 	sidesInDraft,
 	skipLoggedElsewhere,
@@ -41,6 +42,7 @@ import {
 	swapMovement,
 	type SessionDraft,
 } from "./draft";
+import type { Feel } from "./feel";
 import { loadDraft, saveDraft } from "./draft-storage";
 import { adjustRest, type RestTimer } from "./rest";
 import { scheduleRestNotification } from "./rest-notification";
@@ -318,7 +320,7 @@ export function useGuidedSession(sessionId: string) {
 	// The target shown is kept with the set: what the app proposed, beside what was lifted
 	const complete = (
 		index: number,
-		values: { weight: number; reps: number },
+		values: { weight: number; reps: number; holdSeconds?: number | null },
 	) => {
 		const step = queue[index];
 		const target = step ? targetOf(step) : null;
@@ -343,6 +345,11 @@ export function useGuidedSession(sessionId: string) {
 			),
 		);
 	};
+	// The effort and the ressenti noted at the end of a slot's exercise: it is sent again with them
+	const noteFeel = (
+		slotId: string,
+		values: { effort: number | null; feel: Feel | null },
+	) => apply((current) => setExerciseFeel(current, slotId, values, new Date()));
 	const skip = (index: number) =>
 		apply((current) => skipStep(current, queue, index, new Date()));
 	const goTo = (index: number) =>
@@ -528,6 +535,7 @@ export function useGuidedSession(sessionId: string) {
 		targetOf,
 		lastOf,
 		complete,
+		noteFeel,
 		skip,
 		goTo,
 		changeRest,

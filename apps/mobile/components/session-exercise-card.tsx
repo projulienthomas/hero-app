@@ -4,7 +4,9 @@ import { Pressable, View } from "react-native";
 import { Text } from "@/components/ui/text";
 import { formatNumber } from "@/lib/journal/values";
 import { numberedWorkingSets } from "@/lib/logged-sets";
+import { distanceText, durationText } from "@/lib/program/dose-text";
 import type { LoggedExercise } from "@/lib/queries/types";
+import { effortText, feelText } from "@/lib/session/feel";
 import { useThemeColors } from "@/lib/theme";
 
 const OTHER_KINDS = [
@@ -15,7 +17,8 @@ const OTHER_KINDS = [
 	["mini", "mini-série"],
 ] as const;
 
-// An exercise logged in the session: its working sets, how many of the other kinds, its note
+// An exercise logged in the session: its working sets (with their hold and distance), how many of the
+// other kinds, its effort and ressenti, its note
 export function SessionExerciseCard(props: {
 	exercise: LoggedExercise;
 	onPress: () => void;
@@ -30,6 +33,9 @@ export function SessionExerciseCard(props: {
 		).length;
 		return count > 0 ? `${count} × ${label}` : null;
 	}).filter(Boolean);
+	const felt = [effortText(exercise.effort), feelText(exercise.feel)]
+		.filter(Boolean)
+		.join(" · ");
 
 	return (
 		<Pressable
@@ -64,6 +70,16 @@ export function SessionExerciseCard(props: {
 										? `${set.duration_seconds} s`
 										: `${set.reps} reps`}
 								</Text>
+								{set.hold_seconds ? (
+									<Text className="text-xs text-muted">
+										tenue {durationText(set.hold_seconds)}
+									</Text>
+								) : null}
+								{set.distance_m ? (
+									<Text className="text-xs text-muted">
+										{distanceText(set.distance_m)}
+									</Text>
+								) : null}
 								{/* Nothing to show for a set done without a load */}
 								{set.weight > 0 && (
 									<Text className="text-xs text-muted">
@@ -75,6 +91,12 @@ export function SessionExerciseCard(props: {
 					})}
 				</View>
 			</View>
+
+			{felt !== "" && (
+				<Text className="mb-3 text-xs text-muted">
+					{felt.replace(/^./, (c) => c.toUpperCase())}
+				</Text>
+			)}
 
 			{others.length > 0 && (
 				<Text className="mb-3 text-xs text-muted">{others.join(" · ")}</Text>

@@ -166,6 +166,10 @@ function ExerciseForm(props: {
 			kind: set.kind as SetKind,
 			side: set.side,
 			duration_seconds: set.duration_seconds,
+			// What a set recorded besides its load and reps survives an edit
+			hold_seconds: set.hold_seconds ?? null,
+			distance_m: set.distance_m ?? null,
+			effort: set.effort ?? null,
 			completed_at: set.completed_at ?? undefined,
 			target_weight: set.target_weight ?? null,
 			target_rep_min: set.target_rep_min ?? null,

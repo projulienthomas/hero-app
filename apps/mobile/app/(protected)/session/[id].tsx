@@ -424,6 +424,8 @@ export default function SessionDetail() {
 	}
 
 	const isGuidable = Boolean(session.program_day_id) && !session.is_done;
+	// A day run as a « Routine express » opens its checklist instead of the guided session
+	const isQuick = session.program_day?.execution_mode === "quick";
 	const exerciseCount = session.logged_exercises.length;
 
 	return (
@@ -481,14 +483,18 @@ export default function SessionDetail() {
 								<Button
 									onPress={() =>
 										router.push({
-											pathname: "/(protected)/guided-session",
+											pathname: isQuick
+												? "/(protected)/quick-session"
+												: "/(protected)/guided-session",
 											params: { sessionId: session.id },
 										})
 									}
 									className="mt-4"
 								>
 									<PlayIcon size={16} color={themeColors.accentForeground} />
-									<Button.Label>Séance guidée</Button.Label>
+									<Button.Label>
+										{isQuick ? "Routine express" : "Séance guidée"}
+									</Button.Label>
 								</Button>
 							)}
 							<Button

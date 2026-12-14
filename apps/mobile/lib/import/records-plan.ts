@@ -221,6 +221,12 @@ export type SessionInsert = {
 	comment: string | null;
 };
 
+// A feel as the file has it, without the keys it leaves empty
+const withoutNulls = (value: Record<string, unknown>) =>
+	Object.fromEntries(
+		Object.entries(value).filter(([, v]) => v !== null && v !== undefined),
+	);
+
 /** A set as save_exercise takes it */
 export type SetPayload = {
 	weight: number;
@@ -233,6 +239,10 @@ export type SetPayload = {
 	target_rep_min: number | null;
 	target_rep_max: number | null;
 	target_reason: "increase" | "repeat" | "derived" | "calibration" | null;
+	/** Only when the file has them */
+	hold_seconds?: number;
+	distance_m?: number;
+	effort?: number;
 };
 
 /** One call of save_exercise, with the id the app chose (a call repeated writes nothing twice) */
@@ -241,6 +251,9 @@ export type ExerciseWrite = {
 	session_id: string;
 	movement_id: string;
 	comment: string | null;
+	/** Only when the file has them */
+	effort?: number;
+	feel?: Record<string, unknown>;
 	sets: SetPayload[];
 };
 
@@ -355,6 +368,8 @@ export function planSessions(input: {
 						session_id: sessionId,
 						movement_id: movementId,
 						comment: blankToNull(exercise.comment),
+						...(exercise.effort != null ? { effort: exercise.effort } : {}),
+						...(exercise.feel ? { feel: withoutNulls(exercise.feel) } : {}),
 						sets: sets.map((set) => ({
 							weight: set.load_kg,
 							reps: set.reps ?? 0,
@@ -366,6 +381,11 @@ export function planSessions(input: {
 							target_rep_min: set.target?.rep_min ?? null,
 							target_rep_max: set.target?.rep_max ?? null,
 							target_reason: set.target?.reason ?? null,
+							...(set.hold_seconds != null
+								? { hold_seconds: set.hold_seconds }
+								: {}),
+							...(set.distance_m != null ? { distance_m: set.distance_m } : {}),
+							...(set.effort != null ? { effort: set.effort } : {}),
 						})),
 					},
 				];

@@ -73,6 +73,7 @@ type Account = {
 			cadence: "free" | "per_day" | "per_week";
 			cadence_count: number | null;
 			min_gap_hours: number | null;
+			execution_mode?: "guided" | "quick";
 			slots: SlotPlan[];
 		}[];
 	}[];
@@ -279,6 +280,11 @@ function apply(source: Account, steps: ImportStep[]): Account {
 					if (day.id === step.dayId) Object.assign(day, step);
 				}
 				break;
+			case "mode":
+				for (const day of allDays(account)) {
+					if (day.id === step.dayId) day.execution_mode = step.mode;
+				}
+				break;
 			case "slots":
 				for (const day of allDays(account)) {
 					if (day.id === step.dayId) day.slots = structuredClone(step.slots);
@@ -407,6 +413,8 @@ function exportOf(account: Account) {
 				rest_per_side: slot.settings.rest_per_side,
 				tempo: slot.settings.tempo || null,
 				note: slot.settings.note || null,
+				cues: slot.settings.cues,
+				effort_cap: slot.settings.effort_cap,
 				finisher_kind: slot.settings.finisher_kind,
 				finisher_count: slot.settings.finisher_count,
 				finisher_load_step: slot.settings.finisher_load_step,
@@ -437,6 +445,8 @@ function exportOf(account: Account) {
 			logged_exercises: session.exercises.map((exercise) => ({
 				created_at: exercise.created_at,
 				comment: exercise.comment,
+				effort: exercise.effort ?? null,
+				feel: exercise.feel ?? null,
 				movement: name(exercise.movement_id),
 				logged_sets: exercise.sets.map((set, n) => ({
 					...set,
@@ -590,7 +600,21 @@ const SEED = {
 						{ movement: "Alias 1", key_lift: true },
 					],
 				},
-				{ name: "Jour 2" },
+				{
+					name: "Jour 2",
+					mode: "quick",
+					slots: [
+						{
+							movement: "Mouvement A",
+							cues: { setup: "Position A", stop_rule: "Arrêt A" },
+							effort_cap: 4,
+							sets: [
+								{ rep_min: 5, rep_max: 5, hold_seconds: 5 },
+								{ rep_min: 5, rep_max: 5, hold_seconds: 5, distance_m: 20 },
+							],
+						},
+					],
+				},
 			],
 		},
 	],
@@ -658,7 +682,20 @@ const SEED = {
 			program_day: "Jour 2",
 			done: true,
 			exercises: [
-				{ movement: "Mouvement A", sets: [{ load_kg: 22, reps: 8 }] },
+				{
+					movement: "Mouvement A",
+					effort: 3,
+					feel: { level: "pain", pain: 2, note: "Note A" },
+					sets: [
+						{
+							load_kg: 22,
+							reps: 8,
+							hold_seconds: 5,
+							distance_m: 10,
+							effort: 3,
+						},
+					],
+				},
 			],
 		},
 		{
@@ -1193,7 +1230,9 @@ test("plans and goals are exported by name and read back into their plan", () =>
 	const data = exportOf(source);
 	// Each goal says when it was written; the rest is compared without it
 	assert.ok(
-		data.plans[0].goals.every((goal: { created_at?: string }) => goal.created_at),
+		data.plans[0].goals.every(
+			(goal: { created_at?: string }) => goal.created_at,
+		),
 	);
 	const plans = structuredClone(data.plans);
 	for (const goal of plans[0].goals) delete goal.created_at;
@@ -1325,4 +1364,55 @@ test("a plan's name must be known, an item in another plan stays there, the plan
 	assert.equal(data.plans[0].goals[0].title, "Objectif A");
 	assert.equal(data.plans[0].goals[0].target, undefined);
 	parsed(data);
+});
+
+test("a « Routine express », its cues, holds, effort and feel are exported and read back", () => {
+	const data = exportOf(sourceAccount());
+	const day = data.programs[0].days[1];
+	assert.equal(day.mode, "quick");
+	assert.deepEqual(day.slots[0].cues, {
+		setup: "Position A",
+		stop_rule: "Arrêt A",
+	});
+	assert.equal(day.slots[0].effort_cap, 4);
+	assert.deepEqual(day.slots[0].sets[1], {
+		rep_min: 5,
+		rep_max: 5,
+		load_rule: "same",
+		hold_seconds: 5,
+		distance_m: 20,
+	});
+	assert.equal(
+		data.programs[0].days[0].mode,
+		undefined,
+		"guided is the default",
+	);
+	const exercise = data.sessions[1].exercises[0];
+	assert.equal(exercise.effort, 3);
+	assert.deepEqual(exercise.feel, { level: "pain", pain: 2, note: "Note A" });
+	assert.deepEqual(exercise.sets[0], {
+		type: "working",
+		load_kg: 22,
+		reps: 8,
+		hold_seconds: 5,
+		distance_m: 10,
+		effort: 3,
+	});
+});
+
+test("an existing day run another way gets the file's mode", () => {
+	const source = sourceAccount();
+	const changed = structuredClone(source);
+	const day = changed.programs[0].days.find((d) => d.name === "Jour 2");
+	assert.ok(day);
+	day.execution_mode = "guided";
+	const again = plan(exportOf(source), changed, "mode");
+	assert.deepEqual(
+		again.steps.map((step) => step.kind),
+		["mode"],
+	);
+	assert.deepEqual(
+		plan(exportOf(source), apply(changed, again.steps), "x").steps,
+		[],
+	);
 });

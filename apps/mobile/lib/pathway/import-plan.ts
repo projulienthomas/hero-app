@@ -24,6 +24,7 @@ import {
 	type SessionWrite,
 } from "../import/records-plan.ts";
 import type { ConflictPolicy } from "../journal/csv-import.ts";
+import { cuesToSave, readCues, type Cues } from "../program/cues.ts";
 import { defaultRange } from "../program/default-prescription.ts";
 import { MAX_PINNED, type Indicator } from "../journal/indicators.ts";
 import type { Entry } from "../journal/values.ts";
@@ -82,6 +83,8 @@ export type ExistingProgram = {
 		cadence: Cadence;
 		cadence_count: number | null;
 		min_gap_hours: number | null;
+		/** Absent in older callers: guided */
+		execution_mode?: ExecutionMode;
 		slots: { count: number }[];
 	}[];
 };
@@ -119,7 +122,10 @@ export type ImportContext = PlansContext & {
 };
 
 /** A slot of the account as the plan compares it with the file */
-export type ExistingSlot = Omit<SlotSettings, "tempo" | "note"> & {
+export type ExistingSlot = Omit<
+	SlotSettings,
+	"tempo" | "note" | "cues" | "effort_cap"
+> & {
 	id: string;
 	program_day_id: string;
 	position: number;
@@ -127,6 +133,9 @@ export type ExistingSlot = Omit<SlotSettings, "tempo" | "note"> & {
 	superset_group: number | null;
 	tempo: string | null;
 	note: string | null;
+	/** Absent in older callers: none */
+	cues?: unknown;
+	effort_cap?: number | null;
 	set_prescriptions: (SetInput & { position: number })[];
 	slot_alternatives: {
 		movement_id: string;
@@ -160,11 +169,15 @@ export type DayCadence = {
 	min_gap_hours: number | null;
 };
 
+export type ExecutionMode = "guided" | "quick";
+
 export type DayInsert = DayCadence & {
 	id: string;
 	program_id: string;
 	name: string;
 	position: number;
+	/** Only for a « Routine express »: guided is the database's default */
+	execution_mode?: ExecutionMode;
 };
 
 /** What save_slot takes for a slot, its superset partner aside */
@@ -180,6 +193,9 @@ export type SlotSettings = {
 	finisher_load_step: number | null;
 	finisher_rest_seconds: number | null;
 	finisher_movement_id: string | null;
+	/** The « Consignes », null when there are none */
+	cues: Cues | null;
+	effort_cap: number | null;
 };
 
 export type SetInput = {
@@ -189,6 +205,9 @@ export type SetInput = {
 	load_value: number | null;
 	rest_seconds: number | null;
 	label: string | null;
+	/** Only when the file has them */
+	hold_seconds?: number | null;
+	distance_m?: number | null;
 };
 
 export type SlotPlan = {
@@ -236,6 +255,8 @@ export type ImportStep =
 	  }
 	| { kind: "day"; label: string; row: DayInsert }
 	| ({ kind: "cadence"; label: string; dayId: string } & DayCadence)
+	/** How an existing day's session runs: guided or « Routine express » */
+	| { kind: "mode"; label: string; dayId: string; mode: ExecutionMode }
 	| { kind: "slots"; label: string; dayId: string; slots: SlotPlan[] }
 	/** The settings of slots that exist with their movements but were never configured (save_slot) */
 	| {
@@ -390,7 +411,12 @@ const UNCONFIGURED: SlotSettings = {
 	finisher_load_step: null,
 	finisher_rest_seconds: null,
 	finisher_movement_id: null,
+	cues: null,
+	effort_cap: null,
 };
+
+const sameCues = (a: unknown, b: unknown) =>
+	JSON.stringify(readCues(a)) === JSON.stringify(readCues(b));
 
 const sameSettings = (slot: ExistingSlot, settings: SlotSettings) =>
 	slot.progression_rule === settings.progression_rule &&
@@ -403,7 +429,9 @@ const sameSettings = (slot: ExistingSlot, settings: SlotSettings) =>
 	slot.finisher_count === settings.finisher_count &&
 	slot.finisher_load_step === settings.finisher_load_step &&
 	slot.finisher_rest_seconds === settings.finisher_rest_seconds &&
-	slot.finisher_movement_id === settings.finisher_movement_id;
+	slot.finisher_movement_id === settings.finisher_movement_id &&
+	sameCues(slot.cues, settings.cues) &&
+	(slot.effort_cap ?? null) === settings.effort_cap;
 
 const orderedSets = (slot: ExistingSlot) =>
 	[...slot.set_prescriptions].sort((a, b) => a.position - b.position);
@@ -419,7 +447,9 @@ const sameSets = (slot: ExistingSlot, sets: SetInput[]) => {
 				set.load_rule === sets[i].load_rule &&
 				set.load_value === sets[i].load_value &&
 				set.rest_seconds === sets[i].rest_seconds &&
-				(set.label ?? null) === sets[i].label,
+				(set.label ?? null) === sets[i].label &&
+				(set.hold_seconds ?? null) === (sets[i].hold_seconds ?? null) &&
+				(set.distance_m ?? null) === (sets[i].distance_m ?? null),
 		)
 	);
 };
@@ -792,6 +822,8 @@ export function planImport(
 							: null,
 					finisher_rest_seconds: finisher?.rest_seconds ?? null,
 					finisher_movement_id: finisherMovement,
+					cues: cuesToSave(slot.cues ?? {}),
+					effort_cap: slot.effort_cap ?? null,
 				},
 				sets: slot.sets
 					? slot.sets.map((set, n) => ({
@@ -802,6 +834,10 @@ export function planImport(
 							load_value: n === 0 ? null : (set.load_value ?? null),
 							rest_seconds: set.rest_seconds ?? null,
 							label: blankToNull(set.label),
+							...(set.hold_seconds != null
+								? { hold_seconds: set.hold_seconds }
+								: {}),
+							...(set.distance_m != null ? { distance_m: set.distance_m } : {}),
 						}))
 					: // As save_program_day: 8-12 reps, or 30-45 seconds for a timed movement
 						defaultSets(defaultRange(measures.get(movement))),
@@ -863,6 +899,9 @@ export function planImport(
 						name: day.name.trim(),
 						position: dayPosition,
 						...(cadence ?? FREE),
+						...(day.mode === "quick"
+							? { execution_mode: "quick" as const }
+							: {}),
 					},
 				});
 				days.set(key(day.name), id);
@@ -889,6 +928,14 @@ export function planImport(
 					...cadence,
 				});
 				summary.days.cadences += 1;
+			}
+			if (day.mode && day.mode !== (existingDay.execution_mode ?? "guided")) {
+				steps.push({
+					kind: "mode",
+					label: `Mode de « ${label} »`,
+					dayId: existingDay.id,
+					mode: day.mode,
+				});
 			}
 			// A day left without exercises (an import cut short) gets those of the file
 			const slotCount = existingDay.slots[0]?.count ?? 0;

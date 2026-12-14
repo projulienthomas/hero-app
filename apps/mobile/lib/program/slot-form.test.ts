@@ -123,3 +123,33 @@ test("a stored load step reads with a decimal comma and is read back", () => {
 	);
 	assert.equal(parsed.loadValue, -2.5);
 });
+
+test("a hold, a distance and an effort cap are checked", () => {
+	const withSet = (changes: Partial<SlotFormInput["sets"][number]>) => ({
+		...form,
+		sets: [{ ...set, ...changes }],
+	});
+	assert.deepEqual(
+		fields(withSet({ holdSeconds: "5", distanceM: "20,5" })),
+		[],
+	);
+	assert.deepEqual(
+		slotFormIssues(withSet({ holdSeconds: "2,5" })).map((i) => i.input),
+		["set:0:hold"],
+	);
+	assert.deepEqual(
+		slotFormIssues(withSet({ distanceM: "0" })).map((i) => i.input),
+		["set:0:distance"],
+	);
+	assert.deepEqual(fields({ ...form, effortCap: "4" }), []);
+	assert.deepEqual(fields({ ...form, effortCap: "11" }), ["effort-cap"]);
+	assert.deepEqual(parsedSet({ ...set, holdSeconds: "5", distanceM: "" }, 0), {
+		repMin: 8,
+		repMax: 12,
+		loadRule: "none",
+		loadValue: null,
+		restSeconds: null,
+		holdSeconds: 5,
+		distanceM: null,
+	});
+});

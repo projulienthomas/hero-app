@@ -8,6 +8,7 @@ import {
 	ArrowUpIcon,
 	CheckIcon,
 	CloudOffIcon,
+	InfoIcon,
 	SkipForwardIcon,
 } from "lucide-react-native";
 import { useRef, useState } from "react";
@@ -19,9 +20,12 @@ import {
 	View,
 } from "react-native";
 
+import { CuesSheet } from "@/components/cues-sheet";
+import { FeelPicker, type FeelValue } from "@/components/feel-picker";
 import { MovementFrames } from "@/components/movement-frames";
 import { MovementThumbnail } from "@/components/movement-thumbnail";
 import { RestPanel } from "@/components/rest-panel";
+import { TimerCompact } from "@/components/timer-compact";
 import {
 	Screen,
 	SCREEN_CONTENT,
@@ -40,7 +44,10 @@ import {
 	parseSetNumber,
 } from "@/lib/logged-sets";
 import { FormError } from "@/components/form-error";
+import { hasCues } from "@/lib/program/cues";
+import { durationText, slotDoseLine } from "@/lib/program/dose-text";
 import { hasNoLoad } from "@/lib/queries/types";
+import { feelToSave } from "@/lib/session/feel";
 import type { SetTarget } from "@/lib/progression/engine";
 import { stagnationSentence } from "@/lib/progression/reason-text";
 import { currentIndex } from "@/lib/session/draft";
@@ -120,6 +127,13 @@ export default function GuidedSession() {
 	const [filledFor, setFilledFor] = useState<string | null>(null);
 	const [isFinishing, setIsFinishing] = useState(false);
 	const [showFrames, setShowFrames] = useState(false);
+	const [showCues, setShowCues] = useState(false);
+	// The slot whose exercise just ended: its effort and ressenti can be noted, never required
+	const [feelSlotId, setFeelSlotId] = useState<string | null>(null);
+	const [feelValue, setFeelValue] = useState<FeelValue>({
+		effort: null,
+		feel: null,
+	});
 	// The value refused by « Série faite », shown under the fields until it is edited
 	const [entryProblem, setEntryProblem] = useState<{
 		field: "weight" | "reps";
@@ -137,6 +151,12 @@ export default function GuidedSession() {
 	const movement = step ? guided.movementOf(step) : null;
 	// Done without a load: nothing to enter, the set is logged at 0 kg
 	const noLoad = movement ? hasNoLoad(movement) : false;
+	// The hold of each rep the current working set prescribes: a « Tenue » countdown is offered
+	const prescription =
+		step?.kind === "working"
+			? (guided.slotOf(step)?.set_prescriptions[step.setIndex] ?? null)
+			: null;
+	const holdSeconds = prescription?.hold_seconds ?? null;
 	// How its loads read (PDC, no load): the step's movement, else an external load
 	const loadFormat = {
 		load_type: movement?.load_type ?? "external",
@@ -205,7 +225,19 @@ export default function GuidedSession() {
 			return;
 		}
 		Keyboard.dismiss();
-		guided.complete(index, { weight: w ?? 0, reps: r ?? 0 });
+		guided.complete(index, {
+			weight: w ?? 0,
+			reps: r ?? 0,
+			holdSeconds: step.kind === "working" ? holdSeconds : null,
+		});
+		if (step.isLastOfSlot) {
+			const exercise = draft?.exercises[step.slotId];
+			setFeelSlotId(step.slotId);
+			setFeelValue({
+				effort: exercise?.effort ?? null,
+				feel: exercise?.feel ?? null,
+			});
+		}
 	};
 
 	const handleFinish = () => {
@@ -528,9 +560,34 @@ export default function GuidedSession() {
 					{slot?.tempo && (
 						<Text className="text-sm text-muted">Tempo : {slot.tempo}</Text>
 					)}
-					{slot?.note && (
+					{slot?.effort_cap !== null && slot?.effort_cap !== undefined && (
+						<Text className="text-sm text-muted">
+							Plafond d’effort : {String(slot.effort_cap).replace(".", ",")}/10
+						</Text>
+					)}
+					{/* Without structured cues, the note stays where it was; with them, it is in the sheet */}
+					{slot?.note && !hasCues(slot.cues, null) && (
 						<Text className="text-sm text-muted">{slot.note}</Text>
 					)}
+					{slot && hasCues(slot.cues, null) && (
+						<Button
+							size="sm"
+							variant="ghost"
+							onPress={() => setShowCues(true)}
+							className="self-start"
+						>
+							<InfoIcon size={14} color={themeColors.foreground} />
+							<Button.Label>Consignes</Button.Label>
+						</Button>
+					)}
+					{holdSeconds ? (
+						<View className="gap-1">
+							<Text className="text-sm text-muted">
+								Tenue de {durationText(holdSeconds)} à chaque rep
+							</Text>
+							<TimerCompact durationSeconds={holdSeconds} label="Tenue" />
+						</View>
+					) : null}
 
 					<View className="flex-row gap-3">
 						{!noLoad && (
@@ -603,6 +660,40 @@ export default function GuidedSession() {
 					<Text className="text-sm text-muted">
 						Termine la séance pour l’enregistrer.
 					</Text>
+				</View>
+			)}
+
+			{feelSlotId && guided.day.slots.some((s) => s.id === feelSlotId) && (
+				<View className="gap-3 rounded-2xl border border-border bg-surface p-4">
+					<Text className="font-semibold">
+						{guided.day.slots.find((s) => s.id === feelSlotId)?.movement.name} :
+						effort et ressenti (facultatif)
+					</Text>
+					<FeelPicker value={feelValue} onChange={setFeelValue} showEffort />
+					<View className="flex-row gap-2">
+						<Button
+							size="sm"
+							onPress={() => {
+								guided.noteFeel(feelSlotId, {
+									effort: feelValue.effort,
+									feel: feelToSave(feelValue.feel),
+								});
+								setFeelSlotId(null);
+							}}
+							isDisabled={
+								feelValue.effort === null && feelToSave(feelValue.feel) === null
+							}
+						>
+							<Button.Label>Noter</Button.Label>
+						</Button>
+						<Button
+							size="sm"
+							variant="ghost"
+							onPress={() => setFeelSlotId(null)}
+						>
+							<Button.Label>Passer</Button.Label>
+						</Button>
+					</View>
 				</View>
 			)}
 
@@ -679,6 +770,22 @@ export default function GuidedSession() {
 					);
 				})}
 			</View>
+
+			<CuesSheet
+				title={movement?.name ?? ""}
+				slot={
+					showCues && slot
+						? {
+								cues: slot.cues,
+								note: slot.note,
+								dose: slotDoseLine(slot, slot.movement.measure, {
+									unilateral: slot.movement.unilateral,
+								}),
+							}
+						: null
+				}
+				onClose={() => setShowCues(false)}
+			/>
 		</Screen>
 	);
 }

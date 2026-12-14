@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import {
 	ChevronDown,
 	ChevronUp,
+	InfoIcon,
 	Minus,
 	PlusCircle,
 	SlidersHorizontal,
@@ -20,7 +21,9 @@ import {
 } from "react-native";
 
 import { errorMessage } from "@/lib/errors";
+import { CuesSheet } from "@/components/cues-sheet";
 import { DayCadenceCard } from "@/components/day-cadence-card";
+import { DayModeCard } from "@/components/day-mode-card";
 import { useUnsavedChangesGuard } from "@/components/form-guard";
 import { FormHeader } from "@/components/form-header";
 import { MovementPicker } from "@/components/movement-picker";
@@ -46,8 +49,9 @@ import {
 	useSetActiveProgram,
 	useUnarchiveProgram,
 } from "@/lib/queries/programs";
+import { hasCues } from "@/lib/program/cues";
+import { slotDoseLine } from "@/lib/program/dose-text";
 import {
-	prescriptionLabels,
 	type Movement,
 	type ProgramDay,
 	type ProgramListItem,
@@ -62,8 +66,11 @@ type MovementRef = Pick<Movement, "id" | "name">;
 interface ExerciseProgram {
 	/** Existing slot: keeps its set prescriptions when saved */
 	slotId?: string;
-	/** "3 × 4-6 / 6-8 / 8-10", for existing slots */
+	/** "3 × 8–12 · repos 1 min 30 s", for existing slots */
 	summary?: string;
+	/** The « Consignes » and the note of an existing slot */
+	cues?: unknown;
+	note?: string | null;
 	movement: MovementRef;
 	alternatives: MovementRef[];
 	order: number;
@@ -116,6 +123,7 @@ export default function ProgramPage() {
 	const unarchiveProgram = useUnarchiveProgram();
 	// Local draft, edited until saved
 	const [exercises, setExercises] = useState<ExerciseProgram[]>([]);
+	const [cuesOf, setCuesOf] = useState<ExerciseProgram | null>(null);
 	const [targetExercise, setTargetExercise] = useState<number | null>(null);
 	const [isPickerOpen, setIsPickerOpen] = useState(false);
 	// Day being named: a new one (id null) or an existing one
@@ -146,7 +154,6 @@ export default function ProgramPage() {
 		// No day while another program loads: its exercises replace the previous program's
 		setExercises(
 			(day?.slots ?? []).map((slot, index, slots) => {
-				const labels = prescriptionLabels(slot);
 				const partners = slot.superset_group
 					? slots.filter(
 							(s) =>
@@ -154,8 +161,9 @@ export default function ProgramPage() {
 						)
 					: [];
 				const parts = [
-					labels.length > 0 ? `${labels.length} × ${labels.join(" / ")}` : null,
-					slot.rest_seconds !== null ? `repos ${slot.rest_seconds} s` : null,
+					slotDoseLine(slot, slot.movement.measure, {
+						unilateral: slot.movement.unilateral,
+					}),
 					partners.length > 0
 						? `superset avec ${partners.map((p) => p.movement.name).join(", ")}`
 						: null,
@@ -163,6 +171,8 @@ export default function ProgramPage() {
 				return {
 					slotId: slot.id,
 					summary: parts.length > 0 ? parts.join(" · ") : undefined,
+					cues: slot.cues,
+					note: slot.note,
 					movement: slot.movement,
 					alternatives: slot.alternatives.map(
 						(alternative) => alternative.movement,
@@ -877,6 +887,13 @@ export default function ProgramPage() {
 						canChange={() => !blockedByDraft()}
 					/>
 				)}
+				{day && (
+					<DayModeCard
+						key={`${day.id}:${day.execution_mode}`}
+						day={day}
+						canChange={() => !blockedByDraft()}
+					/>
+				)}
 
 				{/* Add Exercise Button */}
 				<Button onPress={openAddExercise} className="mb-4">
@@ -915,8 +932,25 @@ export default function ProgramPage() {
 											{exercise.order}. {exercise.movement.name}
 										</Text>
 										<Text className="text-sm text-muted">
-											{exercise.summary ?? "3 × 8-12 (par défaut)"}
+											{exercise.summary ?? "3 × 8–12 (par défaut)"}
 										</Text>
+										{exercise.note ? (
+											<Text className="text-sm text-muted" numberOfLines={2}>
+												{exercise.note}
+											</Text>
+										) : null}
+										{hasCues(exercise.cues, exercise.note ?? null) && (
+											<TouchableOpacity
+												onPress={() => setCuesOf(exercise)}
+												accessibilityRole="button"
+												accessibilityLabel={`Consignes de ${exercise.movement.name}`}
+												className="mt-1 flex-row items-center gap-1 self-start"
+												hitSlop={6}
+											>
+												<InfoIcon size={14} color={themeColors.brand} />
+												<Text className="text-sm text-accent">Consignes</Text>
+											</TouchableOpacity>
+										)}
 									</View>
 									<View className="flex-row items-center gap-1">
 										{exercise.slotId && (
@@ -1058,6 +1092,20 @@ export default function ProgramPage() {
 					</View>
 				)}
 			</Screen>
+
+			<CuesSheet
+				title={cuesOf?.movement.name ?? ""}
+				slot={
+					cuesOf
+						? {
+								cues: cuesOf.cues,
+								note: cuesOf.note ?? null,
+								dose: cuesOf.summary,
+							}
+						: null
+				}
+				onClose={() => setCuesOf(null)}
+			/>
 
 			{/* Exercise Picker BottomSheet */}
 			<Sheet
