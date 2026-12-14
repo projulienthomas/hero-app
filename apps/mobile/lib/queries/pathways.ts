@@ -172,7 +172,7 @@ export function useSnoozeStage() {
 }
 
 // The movements performance criteria read, done in any session, and the variants done for a slot of one
-// of them (ADR-0012): their working sets as facts. Under the exercises key, so saving an exercise
+// of them (ADR-0013): their working sets as facts. Under the exercises key, so saving an exercise
 // refetches it. Empty when no pathway has such a criterion.
 export function usePerformances(pathways: PathwayDetail[]) {
 	const movementIds = performanceMovementIds(pathways);
@@ -192,7 +192,7 @@ export function usePerformances(pathways: PathwayDetail[]) {
 					supabase
 						.from("logged_exercises")
 						.select(
-							"movement_id, session_id, created_at, sessions(date_session), slot:slots(movement_id), logged_sets(set_order, kind, side, reps, weight, duration_seconds)",
+							"movement_id, session_id, created_at, feel, sessions(date_session), slot:slots(movement_id, tolerance), logged_sets(set_order, kind, side, reps, weight, duration_seconds)",
 						)
 						.or(filter)
 						.order("created_at", { ascending: false })

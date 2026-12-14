@@ -19,6 +19,7 @@ import {
 } from "@/lib/pathway/document";
 import {
 	criterionFromTexts,
+	type AdvancedNumberField,
 	type CriterionNumberField,
 	type PerformanceNumberField,
 } from "@/lib/pathway/editor-checks";
@@ -62,6 +63,7 @@ const KINDS: { value: CriterionKind; label: string; help: string }[] = [
 const AGGREGATES: { value: CriterionAggregate; label: string }[] = [
 	{ value: "average", label: "Moyenne" },
 	{ value: "matching_days", label: "Jours au seuil" },
+	{ value: "consecutive_days", label: "Jours de suite" },
 	{ value: "sum", label: "Total" },
 	{ value: "min", label: "Plus basse" },
 	{ value: "max", label: "Plus haute" },
@@ -79,7 +81,10 @@ const MEASURES: { value: SessionMeasure; label: string }[] = [
 	{ value: "adherence", label: "Assiduité (%)" },
 ];
 
-type NumberField = CriterionNumberField | PerformanceNumberField;
+type NumberField =
+	| CriterionNumberField
+	| PerformanceNumberField
+	| AdvancedNumberField;
 
 const textOf = (value: number | null) =>
 	value === null ? "" : String(value).replace(".", ",");
@@ -94,6 +99,9 @@ const textsOf = (draft: CriterionDraft): Record<NumberField, string> => ({
 	perf_reps: textOf(draft.perf_reps),
 	perf_weight: textOf(draft.perf_weight),
 	perf_duration_seconds: textOf(draft.perf_duration_seconds),
+	reference_days: textOf(draft.reference_days),
+	end_threshold: textOf(draft.end_threshold),
+	end_count: textOf(draft.end_count),
 });
 
 function NumberInput(props: {
@@ -146,7 +154,8 @@ function Choices<T extends string | null>(props: {
 export function CriterionForm(props: {
 	initial: CriterionDraft;
 	isNew: boolean;
-	/** Indicators that can carry a threshold (not a choice), still entered */
+	/** Indicators that can carry a threshold (not a choice), still entered; a yes / no one can mark the
+	 * days a reference leaves out */
 	indicators: Pick<Indicator, "id" | "name" | "kind" | "unit" | "cadence">[];
 	/** Program days a sessions criterion can count */
 	days: { id: string; name: string }[];
@@ -176,6 +185,10 @@ export function CriterionForm(props: {
 	const movement =
 		movements.find((item) => item.id === draft.movement_id) ?? null;
 	const metric = draft.perf_metric ?? "reps";
+	// The reference: a mean read against the pathway's period or the days before, or each day of a run
+	const withReference =
+		draft.aggregate === "average" || draft.aggregate === "consecutive_days";
+	const yesNo = props.indicators.filter((item) => item.kind === "yes_no");
 	const setText = (field: NumberField) => (text: string) =>
 		setTexts({ ...texts, [field]: text });
 	const isDirty =
@@ -209,6 +222,11 @@ export function CriterionForm(props: {
 		if (draft.aggregate === "matching_days") {
 			visible.add("count_min");
 			visible.add("count_max");
+		}
+		if (draft.reference === "baseline") visible.add("reference_days");
+		if (draft.aggregate === "consecutive_days") {
+			visible.add("count_min");
+			visible.add("end");
 		}
 	}
 	if (draft.kind === "sessions") {
@@ -329,34 +347,110 @@ export function CriterionForm(props: {
 							value={draft.comparator ?? "lte"}
 							onChange={(comparator) => setDraft({ ...draft, comparator })}
 						/>
-						{draft.aggregate === "average" && props.hasBaseline && (
+						{withReference && (
 							<Choices
 								options={[
 									{ value: "value", label: "Valeur" },
 									{ value: "baseline", label: "Écart avec la référence" },
 								]}
 								value={draft.reference}
-								onChange={(reference) => setDraft({ ...draft, reference })}
+								onChange={(reference) => {
+									setDraft({ ...draft, reference });
+									// Without the pathway's period, the reference is the days before
+									if (
+										reference === "baseline" &&
+										!props.hasBaseline &&
+										texts.reference_days === ""
+									) {
+										setTexts({ ...texts, reference_days: "14" });
+									}
+								}}
 							/>
 						)}
-						{draft.aggregate === "average" &&
-							draft.reference === "baseline" && (
+						{withReference && draft.reference === "baseline" && (
+							<View ref={fieldAt("reference_days")} className="gap-3">
 								<Choices
 									options={[
-										{
-											value: "absolute",
-											label: indicator?.unit
-												? `Écart en ${indicator.unit}`
-												: "Écart en valeur",
-										},
-										{ value: "percent", label: "Écart en %" },
+										...(props.hasBaseline
+											? [{ value: "fixed", label: "Période du parcours" }]
+											: []),
+										{ value: "rolling", label: "Jours précédents" },
 									]}
-									value={draft.reference_mode}
-									onChange={(reference_mode) =>
-										setDraft({ ...draft, reference_mode })
+									value={texts.reference_days === "" ? "fixed" : "rolling"}
+									onChange={(source) =>
+										setTexts({
+											...texts,
+											reference_days:
+												source === "fixed" ? "" : texts.reference_days || "14",
+										})
 									}
 								/>
-							)}
+								{texts.reference_days !== "" && (
+									<View className="flex-row items-end gap-2">
+										<NumberInput
+											label="Jours de référence"
+											value={texts.reference_days}
+											onChange={setText("reference_days")}
+											isInvalid={errorFor("reference_days") !== null}
+											attachInput={inputAt("reference_days")}
+										/>
+										<View className="flex-1">
+											<Choices
+												options={[
+													{ value: "mean", label: "Moyenne" },
+													{ value: "median", label: "Médiane" },
+												]}
+												value={draft.reference_stat ?? "mean"}
+												onChange={(reference_stat) =>
+													setDraft({ ...draft, reference_stat })
+												}
+											/>
+										</View>
+									</View>
+								)}
+								{yesNo.length > 0 && (
+									<View className="gap-1">
+										<Text className="text-xs text-muted">
+											Jours laissés hors de la référence
+										</Text>
+										<Choices
+											options={[
+												{ value: "", label: "Aucun" },
+												...yesNo.map((item) => ({
+													value: item.id,
+													label: `« ${item.name} » à oui`,
+												})),
+											]}
+											value={draft.exclude_indicator_id ?? ""}
+											onChange={(id) =>
+												setDraft({
+													...draft,
+													exclude_indicator_id: id === "" ? null : id,
+												})
+											}
+										/>
+									</View>
+								)}
+								<FormError message={errorFor("reference_days")} />
+							</View>
+						)}
+						{withReference && draft.reference === "baseline" && (
+							<Choices
+								options={[
+									{
+										value: "absolute",
+										label: indicator?.unit
+											? `Écart en ${indicator.unit}`
+											: "Écart en valeur",
+									},
+									{ value: "percent", label: "Écart en %" },
+								]}
+								value={draft.reference_mode}
+								onChange={(reference_mode) =>
+									setDraft({ ...draft, reference_mode })
+								}
+							/>
+						)}
 						<FormError message={errorFor("reference")} />
 					</View>
 					<View
@@ -400,6 +494,59 @@ export function CriterionForm(props: {
 							}
 						/>
 					</View>
+					{draft.aggregate === "consecutive_days" && (
+						<View ref={fieldAt("count_min", "end")} className="gap-3">
+							<View className="flex-row">
+								<NumberInput
+									label="Jours de suite"
+									value={texts.count_min}
+									onChange={setText("count_min")}
+									isInvalid={errorFor("count_min") !== null}
+									attachInput={inputAt("count_min")}
+								/>
+							</View>
+							<FormError message={errorFor("count_min")} />
+							<Choices
+								options={[
+									{
+										value: "",
+										label: "Fin dès que la condition ne tient plus",
+									},
+									{ value: "lte", label: "Fin : ou moins" },
+									{ value: "gte", label: "Fin : ou plus" },
+								]}
+								value={draft.end_comparator ?? ""}
+								onChange={(end) =>
+									setDraft({
+										...draft,
+										end_comparator: end === "" ? null : end,
+									})
+								}
+							/>
+							{draft.end_comparator && (
+								<View className="flex-row gap-2">
+									<NumberInput
+										label={
+											draft.reference === "baseline"
+												? "Écart de fin"
+												: "Valeur de fin"
+										}
+										value={texts.end_threshold}
+										onChange={setText("end_threshold")}
+										isInvalid={errorFor("end") !== null}
+										attachInput={inputAt("end")}
+									/>
+									<NumberInput
+										label="Jours de suite"
+										value={texts.end_count}
+										onChange={setText("end_count")}
+										isInvalid={errorFor("end") !== null}
+									/>
+								</View>
+							)}
+							<FormError message={errorFor("end")} />
+						</View>
+					)}
 					{draft.aggregate === "matching_days" && (
 						<View ref={fieldAt("count_min", "count_max")} className="gap-1">
 							<View className="flex-row gap-2">
@@ -562,7 +709,9 @@ export function CriterionForm(props: {
 								/>
 							)}
 							<NumberInput
-								label={metric === "weight" ? "Charge (kg)" : "À (kg, facultatif)"}
+								label={
+									metric === "weight" ? "Charge (kg)" : "À (kg, facultatif)"
+								}
 								value={texts.perf_weight}
 								onChange={setText("perf_weight")}
 								isInvalid={
@@ -583,6 +732,16 @@ export function CriterionForm(props: {
 							}
 						/>
 					</View>
+					<Choices
+						options={[
+							{ value: "any", label: "Toute séance" },
+							{ value: "within", label: "Sans dépasser la tolérance" },
+						]}
+						value={draft.perf_within_tolerance ? "within" : "any"}
+						onChange={(value) =>
+							setDraft({ ...draft, perf_within_tolerance: value === "within" })
+						}
+					/>
 					<View ref={fieldAt("window_days")} className="gap-1">
 						<View className="flex-row">
 							<NumberInput
@@ -688,6 +847,9 @@ export function CriterionForm(props: {
 									props.days.find((day) => day.id === preview.program_day_id)
 										?.name ?? null,
 								movementName: movement?.name ?? null,
+								excludeName:
+									yesNo.find((item) => item.id === preview.exclude_indicator_id)
+										?.name ?? null,
 							},
 						) || "…"}
 					</Text>

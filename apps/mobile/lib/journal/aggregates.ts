@@ -3,7 +3,7 @@
 // is absent everywhere: it never counts as a zero. Pure, unit-tested with `npm test`.
 import { addDays, mondayOf } from "./dates.ts";
 import type { Indicator } from "./indicators.ts";
-import type { Entry } from "./values.ts";
+import { choicesOf, type Entry } from "./values.ts";
 
 export type Point = { date: string; value: number };
 
@@ -174,7 +174,8 @@ export type ChoiceShare = { choice: string; count: number; share: number };
 
 /**
  * For a choice indicator: how many times each choice was picked from `from`, in the order of the
- * indicator's choices. A value picked before its choice was removed is listed after them.
+ * indicator's choices. A value picked before its choice was removed is listed after them. Each choice
+ * of a multiple choice counts; the shares are of the days noted, so they may add up past 100 %.
  */
 export function choiceDistribution(
 	entries: Entry[],
@@ -185,12 +186,14 @@ export function choiceDistribution(
 		indicator.choices.map((choice) => [choice, 0]),
 	);
 	let total = 0;
+	// A multiple choice counts each choice ticked; the share is of the days noted
 	for (const entry of entries) {
-		if (entry.indicator_id !== indicator.id || entry.value_text === null) {
-			continue;
-		}
+		const picked = entry.indicator_id === indicator.id ? choicesOf(entry) : [];
+		if (picked.length === 0) continue;
 		if (from !== null && entry.entry_date < from) continue;
-		counts.set(entry.value_text, (counts.get(entry.value_text) ?? 0) + 1);
+		for (const choice of picked) {
+			counts.set(choice, (counts.get(choice) ?? 0) + 1);
+		}
 		total += 1;
 	}
 	return [...counts].map(([choice, count]) => ({

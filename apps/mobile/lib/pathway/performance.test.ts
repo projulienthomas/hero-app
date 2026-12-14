@@ -184,6 +184,35 @@ test("a logged exercise is a fact on the local day of its session, working sets 
 	);
 });
 
+test("a performance stays within its slot's tolerance only when every exercise of it does", () => {
+	const tolerance = { pain_max: 3 };
+	const at = local(2026, 6, 28);
+	const plain = exercise("m1", at, [reps(10)]);
+	const within = {
+		...exercise("m1", at, [reps(10)]),
+		feel: { pain: 2 },
+		slot: { tolerance },
+	};
+	const past = {
+		...exercise("m1", at, [reps(10)]),
+		feel: { pain: 5 },
+		slot: { tolerance },
+	};
+	const unnoted = { ...exercise("m1", at, [reps(10)]), slot: { tolerance } };
+	const facts = performanceFacts([plain, within, past, unnoted]);
+	assert.deepEqual(
+		facts.map((fact) => fact.withinTolerance),
+		[true, true, false, false],
+	);
+	// Two exercises of one movement in one session: one past the tolerance is enough
+	const [merged] = performanceFacts([
+		{ ...within, session_id: "same" },
+		{ ...past, session_id: "same" },
+	]);
+	assert.equal(merged.withinTolerance, false);
+	assert.equal(merged.sets.length, 2);
+});
+
 test("reps: met once one session holds every set at the target, with the load asked", () => {
 	const short = performanceFacts([
 		exercise("m1", local(2026, 6, 20), [

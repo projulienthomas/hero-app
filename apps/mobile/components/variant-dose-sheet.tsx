@@ -43,7 +43,7 @@ function DoseField(props: {
 }
 
 // The variants of a slot (its alternatives) with their dose: one tap opens the sheet that sets the
-// variant's own label, sets, range, hold and load (ADR-0012). An empty field takes the slot's value.
+// variant's own label, sets, range, hold and load (ADR-0013). An empty field takes the slot's value.
 // Written at once, apart from the slot's form.
 export function VariantDoses(props: { slot: Slot }) {
 	const saveDose = useSaveVariantDose();

@@ -1,7 +1,7 @@
 import { Stack } from "expo-router";
 
 // The tab's own stack, for its title: native tabs draw no header. Opaque like the signed-in stack.
-export default function SettingsStackLayout() {
+export default function PlanStackLayout() {
 	return (
 		<Stack
 			screenOptions={{
@@ -9,7 +9,7 @@ export default function SettingsStackLayout() {
 				headerTransparent: false,
 			}}
 		>
-			<Stack.Screen name="index" options={{ title: "Réglages" }} />
+			<Stack.Screen name="index" options={{ title: "Mon plan" }} />
 		</Stack>
 	);
 }

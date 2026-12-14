@@ -17,7 +17,7 @@ export type StartOptions = { onStarted?: () => void; placeId?: string | null };
 
 // Starts a session and opens it. The body weight starts from the last session's (editable on the
 // session screen). A day run as a « Routine express » opens its checklist instead of the session
-// screen. A user with places (ADR-0012) is asked « Où es-tu ? » first, for a program day: the sheet
+// screen. A user with places (ADR-0013) is asked « Où es-tu ? » first, for a program day: the sheet
 // (app/(protected)/session-place.tsx) starts it with the place. Used by the new session button, the
 // home screen and that sheet.
 export function useStartSession() {

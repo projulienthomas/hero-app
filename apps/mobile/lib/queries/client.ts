@@ -28,7 +28,7 @@ export const queryKeys = {
 	// Plans and their goals (ADR-0011)
 	plans: ["plans"] as const,
 	goals: ["goals"] as const,
-	// Where the user trains and the equipment there (ADR-0012)
+	// Where the user trains and the equipment there (ADR-0013)
 	places: ["places"] as const,
 	// Kept on the device: the reminder settings and the system permission
 	reminderSettings: ["reminder-settings"] as const,

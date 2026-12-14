@@ -28,10 +28,15 @@ import {
 } from "@/components/transition-sheet";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
+import {
+	milestoneCelebration,
+	passageMilestone,
+} from "@/lib/motivation/milestones";
 import { dayKeyOf } from "@/lib/journal/dates";
 import { cadenceText } from "@/lib/pathway/cadence";
 import { ruleOnly, type CriterionResult } from "@/lib/pathway/criteria";
 import {
+	orText,
 	plural,
 	RULES_NOTICE,
 	shortDay,
@@ -241,21 +246,41 @@ export default function StageScreen() {
 			return;
 		}
 		const from = state.status === "active" ? state.stageId : null;
+		const kind =
+			state.status === "not_started" && result.targetId !== null
+				? "start"
+				: transitionKind(pathway.stages, from, result.targetId);
+		// A stage passed or the pathway finished: a milestone, celebrated soberly
+		const milestone = passageMilestone(pathway, {
+			id: "",
+			from_stage_id: from,
+			to_stage_id: result.targetId,
+			to_stage_name: null,
+			kind,
+			effective_on: result.day,
+			created_at: new Date().toISOString(),
+		});
 		addTransition.mutate(
 			{
 				pathway_id: pathway.id,
 				from_stage_id: from,
 				to_stage_id: result.targetId,
-				kind:
-					state.status === "not_started" && result.targetId !== null
-						? "start"
-						: transitionKind(pathway.stages, from, result.targetId),
+				kind,
 				effective_on: result.day,
 				proposed: sheet.action.proposed,
 				reason: sheet.action.reason,
 				note: result.note,
 			},
-			{ onSuccess, onError },
+			{
+				onSuccess: () => {
+					onSuccess();
+					if (milestone) {
+						const alert = milestoneCelebration(milestone);
+						Alert.alert(alert.title, alert.message);
+					}
+				},
+				onError,
+			},
 		);
 	};
 
@@ -522,7 +547,9 @@ export default function StageScreen() {
 											<View className="flex-row items-center justify-between gap-2">
 												<Text className="flex-1 text-sm font-semibold">
 													{group.label ??
-														`Au moins ${group.min_met} sur ${rows.length}`}
+														(group.min_met === 1 && rows.length > 1
+															? "Un au choix"
+															: `Au moins ${group.min_met} sur ${rows.length}`)}
 												</Text>
 												{result && (
 													<Text
@@ -538,7 +565,9 @@ export default function StageScreen() {
 											</View>
 											{!result && (
 												<Text className="text-sm text-muted">
-													Au moins {group.min_met} sur {rows.length}
+													{group.min_met === 1 && rows.length > 1
+														? orText(rows.map((row) => row.rule))
+														: `Au moins ${group.min_met} sur ${rows.length}`}
 												</Text>
 											)}
 											{rows.map(renderRow)}

@@ -148,7 +148,7 @@ export default function NewLoggedExercise() {
 				s.alternatives.some((a) => a.movement.id === pickedMovementId),
 		) ??
 		null;
-	// With the dose of the alternative done, when it has its own (ADR-0012)
+	// With the dose of the alternative done, when it has its own (ADR-0013)
 	const slot = daySlot
 		? slotWithVariantDose(
 				slotWithMovementSettings(daySlot, settings),

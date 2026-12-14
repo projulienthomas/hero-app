@@ -1608,7 +1608,7 @@ test("the keys of a periodic indicator, a performance criterion and a progressio
 	}
 });
 
-// Places, a variant's own dose and the place of a session (ADR-0012)
+// Places, a variant's own dose and the place of a session (ADR-0013)
 const PLACES_FILE = {
 	format: "hero-app.export",
 	version: 4,
@@ -1809,4 +1809,196 @@ test("the export writes places, variants' doses and where each session was done,
 		hold_seconds: 5,
 		load_kg: null,
 	});
+});
+
+// The effort tolerance of a slot ------------------------------------------------------------------
+
+test("a slot's effort tolerance is imported, checked, and absent from an older file", () => {
+	const file = performanceFile((f) => {
+		f.pathways = [];
+		Object.assign(f.programs[0].days[0].slots[0], {
+			tolerance: {
+				pain_max: 3,
+				recovery_minutes: 30,
+				next_day: true,
+				consequence: " Texte A ",
+			},
+		});
+	});
+	const plan = planned(
+		planImport(parsed(JSON.stringify(file)), emptyContext(), {
+			today: TODAY,
+			now: NOW,
+			newId: ids(),
+		}),
+	);
+	const slots = plan.steps.flatMap((step) =>
+		step.kind === "slots" ? step.slots : [],
+	);
+	assert.deepEqual(slots[0].settings.tolerance, {
+		pain_max: 3,
+		recovery_minutes: 30,
+		next_day: true,
+		consequence: "Texte A",
+	});
+	assert.equal(slots[1].settings.tolerance, null);
+
+	const wrong = performanceFile((f) => {
+		Object.assign(f.programs[0].days[0].slots[0], {
+			tolerance: { pain_max: 12, other: true },
+		});
+	});
+	const result = parseImport(JSON.stringify(wrong));
+	assert.equal(result.ok, false);
+});
+
+// Advanced rules: a rolling reference, days in a row, "A ou B", a performance within the tolerance ---
+
+const ADVANCED_FILE = {
+	format: "hero-app.pathway",
+	version: 1,
+	indicators: [
+		{ name: "Indicateur A", type: "scale", min: 0, max: 10 },
+		{ name: "Indicateur B", type: "yes_no" },
+	],
+	pathways: [
+		{
+			name: "Parcours exemple",
+			stages: [
+				{
+					name: "Étape 1",
+					criteria: [
+						{
+							kind: "group",
+							min_met: 1,
+							criteria: [
+								{ kind: "min_days", count_min: 14 },
+								{
+									kind: "indicator",
+									indicator: "Indicateur A",
+									aggregate: "consecutive_days",
+									comparator: "lte",
+									threshold: 1,
+									reference: "baseline",
+									reference_days: 14,
+									reference_stat: "median",
+									window_days: 28,
+									count_min: 3,
+									min_entries: 3,
+								},
+							],
+						},
+					],
+					watch: [
+						{
+							kind: "indicator",
+							indicator: "Indicateur A",
+							aggregate: "consecutive_days",
+							comparator: "gte",
+							threshold: 2,
+							reference: "baseline",
+							reference_days: 7,
+							reference_stat: "median",
+							exclude_indicator: "Indicateur B",
+							end_comparator: "lte",
+							end_threshold: 1,
+							end_count: 2,
+							window_days: 28,
+							count_min: 2,
+							min_entries: 2,
+							label: "Message A",
+							action: "alert",
+						},
+					],
+				},
+			],
+		},
+	],
+};
+
+test("a rolling reference, days in a row and an end condition are imported and read back", () => {
+	const doc = parsed(JSON.stringify(ADVANCED_FILE));
+	const first = planned(
+		planImport(doc, emptyContext(), { today: TODAY, now: NOW, newId: ids() }),
+	);
+	const pathway = first.steps.find((step) => step.kind === "pathway");
+	assert.ok(pathway?.kind === "pathway");
+	const watch = pathway.document.stages[0].criteria.find(
+		(c) => c.role === "watch",
+	);
+	assert.ok(watch);
+	assert.equal(watch.aggregate, "consecutive_days");
+	assert.equal(watch.reference_days, 7);
+	assert.equal(watch.reference_stat, "median");
+	assert.ok(watch.exclude_indicator_id);
+	assert.equal(watch.end_comparator, "lte");
+	assert.equal(watch.end_count, 2);
+
+	const account = apply(emptyContext(), first.steps);
+	const indicators = new Map(account.indicators.map((i) => [i.id, i.name]));
+	const exported = exportPathways(account.pathways as FakePathway[], {
+		indicators,
+		days: new Map(),
+	});
+	assert.deepEqual(exported, ADVANCED_FILE.pathways);
+});
+
+test("the keys of the advanced rules are checked", () => {
+	const file = structuredClone(ADVANCED_FILE);
+	const watch = file.pathways[0].stages[0].watch[0] as Record<string, unknown>;
+	delete watch.end_count;
+	const group = file.pathways[0].stages[0].criteria[0] as {
+		criteria: Record<string, unknown>[];
+	};
+	group.criteria[1].reference = "value";
+	file.indicators[1] = {
+		name: "Indicateur B",
+		type: "scale",
+		min: 0,
+		max: 10,
+	} as never;
+	const plan = planImport(parsed(JSON.stringify(file)), emptyContext(), {
+		today: TODAY,
+		now: NOW,
+		newId: ids(),
+	});
+	assert.equal(plan.ok, false);
+	if (!plan.ok) {
+		assert.deepEqual(plan.errors.map(errorText).sort(), [
+			"pathways[0].stages[0].criteria[0].criteria[1] : « reference_days », « reference_stat » et « exclude_indicator » ne servent qu’avec « reference »: baseline",
+			"pathways[0].stages[0].watch[0] : une condition de fin dit « end_comparator », « end_threshold » et « end_count »",
+		]);
+	}
+});
+
+test("a performance within the tolerance is imported and read back", () => {
+	const file = performanceFile((f) => {
+		(
+			f.pathways[0].stages[0].criteria[0] as { within_tolerance?: boolean }
+		).within_tolerance = true;
+	});
+	const first = planned(
+		planImport(parsed(JSON.stringify(file)), emptyContext(), {
+			today: TODAY,
+			now: NOW,
+			newId: ids(),
+		}),
+	);
+	const pathway = first.steps.find((step) => step.kind === "pathway");
+	assert.ok(pathway?.kind === "pathway");
+	assert.equal(
+		pathway.document.stages[0].criteria[0].perf_within_tolerance,
+		true,
+	);
+	assert.equal(
+		pathway.document.stages[0].criteria[1].perf_within_tolerance,
+		false,
+	);
+	const account = apply(emptyContext(), first.steps);
+	const exported = exportPathways(account.pathways as FakePathway[], {
+		indicators: new Map(account.indicators.map((i) => [i.id, i.name])),
+		days: new Map(),
+		movements: new Map(account.movements.map((m) => [m.id, m.name])),
+	});
+	assert.deepEqual(exported, file.pathways);
 });

@@ -155,7 +155,7 @@ export function useGuidedSession(sessionId: string) {
 	const baseSlots = (day?.slots ?? []).map((slot) =>
 		slotWithMovementSettings(slot, settings),
 	);
-	// Where the session is done (ADR-0012): its equipment picks the variants and rounds the targets
+	// Where the session is done (ADR-0013): its equipment picks the variants and rounds the targets
 	const placeId = sessionQuery.data?.place_id ?? null;
 	const place =
 		(placesQuery.data ?? []).find((item) => item.id === placeId) ?? null;

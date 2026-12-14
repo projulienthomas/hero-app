@@ -53,7 +53,7 @@ function PlaceRowItem(props: { place: PlaceRow; onPress: () => void }) {
 	);
 }
 
-// « Mon matériel » (ADR-0012): the places where the user trains and what they have at each. « Où
+// « Mon matériel » (ADR-0013): the places where the user trains and what they have at each. « Où
 // es-tu ? » reads them at the start of a session to pick each exercise's variant.
 export default function PlacesScreen() {
 	const router = useRouter();

@@ -175,7 +175,7 @@ export function useCreateSession() {
 			dayId: string | null;
 			label: string;
 			bodyWeight: number;
-			/** Where it is done (ADR-0012); null: not said */
+			/** Where it is done (ADR-0013); null: not said */
 			placeId?: string | null;
 		}): Promise<Session> =>
 			unwrap(

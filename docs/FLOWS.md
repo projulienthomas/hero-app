@@ -9,7 +9,7 @@ How a user moves through the mobile app: first as built today (screens in `apps/
 ```mermaid
 flowchart LR
   launch[App launch] --> hasSession{Supabase session?}
-  hasSession -- yes --> home["Home tab<br/>(protected)/(tabs)/(home)/index"]
+  hasSession -- yes --> home["Aujourd’hui tab<br/>(protected)/(tabs)/(home)/index"]
   hasSession -- no --> welcome[welcome]
   welcome --> signIn[sign-in: email, Apple, Google]
   welcome --> signUp[sign-up]
@@ -64,28 +64,32 @@ flowchart TD
 
 ### Around the sessions
 
-- **Home** (`(tabs)/(home)/index`), a few **widgets** chosen by `lib/dashboard/registry.ts` from what the account holds ([ADR-0010](adr/0010-home-widgets.md)), each a small label over one card:
+- Four tabs, by intent: **Aujourd’hui** (the home screen), **Mon plan**, **Journal** and **Progrès**. **Réglages** is not a tab: the gear at the top right of Aujourd’hui pushes it (`settings`).
+- **Aujourd’hui** (`(tabs)/(home)/index`), a few **widgets** chosen by `lib/dashboard/registry.ts` from what the account holds ([ADR-0010](adr/0010-home-widgets.md)), each a small label over one card:
   - **Points de vigilance**, on top whenever a watch rule of a pathway holds: the user's own message, it opens the stage. Never hidden.
   - **One main action**: **Aujourd’hui · 1 sur 2** when the user has program days done n times a day (those days, one row each, "Tous les jours", "2 fois par jour · 1 faite · disponible à 16 h", Démarrer or Reprendre, and "Journal du jour", Remplir opens the journal; a done row is checked, "tout est fait" once they all are), else **Programme** ("Séance suivante", the active program's next day among its days without a cadence), else « Aujourd’hui » with the journal alone.
   - Then three other widgets at most, by how much they matter now: **Mon parcours** (the main pathway's current stage, "Jour 2 sur environ 21 · 1 critère sur 3 rempli", a bar of the criteria met, « Reste pour passer » with the criteria not met yet, the proposal of each pathway under it, one line per track), **Cette semaine** (the days done n times a week, one dot per session expected this week, never counted in today's rows), **Mes sensations** (the pinned indicators, their latest value and their average over 7 days against the 7 before), **Régularité** (the seven days of the week and one sentence, the streak or the active days of the week).
-  - « Ma progression » under the widgets, and "Tout voir" (Mes sensations, Régularité), open **Progression** (`progress`): the pinned indicators with their latest value and the comparison with the start, the regularity and the active days per week, the counts of sessions, trophies (opens `trophies`) and body weight, and the links to Statistiques and Jour par jour.
+  - "Tout voir" (Mes sensations, Régularité) opens the **Progrès** tab on « Synthèse »: the pinned indicators with their latest value and the comparison with the start, the regularity and the active days per week, the counts of sessions, trophies (opens `trophies`) and body weight, and the links to Statistiques and Jour par jour.
   - **Personnaliser l’accueil**, under the widgets: a sheet that shows or hides each widget and moves it up or down, kept on the phone for the account; the main action and the watch rules stay on top. « Revenir à l’accueil par défaut » forgets it.
   - **Copier pour Claude** at the foot (also on Réglages → Exporter and at the foot of a pathway): 7, 14 or 28 days, then « Copier le bilan » puts a short Markdown text in the clipboard, with a light tap and « Copié »: the main pathway and each track with its stage and day, its criteria with their value and state and the watch rules that hold, the changes of stage of the period, the regularity and, for each day with a cadence, its adherence when it was expected the whole period (else the sessions done), the journal day by day in one table, a column per daily indicator, with the period's summary and the comparison with the start, then the sessions done with their exercises and sets. A section with nothing is left out (`lib/export/weekly-summary.ts`). A build without the clipboard module opens the share sheet on the text instead.
   - A widget with nothing to show is left out; a new account without exercises, sessions, indicators or pathways sees "Pour commencer" (write the program, start a journal). The timer is in Réglages, and its pill shows while a countdown runs.
-- **Séances** tab: list of sessions, newest first.
-- **Programme** (Settings): one chip per program, the active one first and archived ones last ("· archivé"). The menu of the program shown renames it, makes it active, archives it after a confirmation (its days are no longer offered nor expected; archiving the active program makes the oldest other one active), unarchives it or deletes it. The new session sheet offers the active program's days, then the other programs not archived, then a free session.
-- **Settings** tab, a grouped list: Entraînement (Programme, Mes exercices, Parcours, Statistiques, Trophées, Minuteur), Journal (Indicateurs, Courbes, Rappels), Données (export and both imports), Compte (Profil, where the account is also deleted, Apparence light / dark / auto, Feedback in a form sheet, Crédits, sign out last).
+- **Progrès** tab (`(tabs)/progress`), a native segmented control: « Synthèse » (above) and « Séances », the sessions done newest first, each opening its detail where it is edited; « + » in the header starts one. `/progress?view=sessions` opens on the history, and the old `/sessions` link redirects there.
+- **Mon plan** tab (`(tabs)/plan`), a native segmented control:
+  - « Vue globale »: the plan followed with its first long-term goal not reached; the main pathway as a frieze (its current stage with "Jour 12 / ~28 j · 3/5 critères", the bar of its stages, then every stage in order, each opening `stage/[id]`, « Tout voir » the pathway); each parallel track in a compact card (its current stage, its stages as dots); the goals short, medium then long term with « C’est atteint »; the watch rules of the current stages, the user's words, "en ce moment" when one holds, with the fixed notice; « Gérer » links to Plan et objectifs, Programme and Parcours. A user without a plan is offered « Créer mon plan ».
+  - « Séances »: the plan's program days to do now (linked to no stage, or to a current one), each with its program when the plan has several, its cadence ("2× / jour · 3 h entre deux", "3× / semaine", "En rotation") and its mode (Routine express or Séance guidée), then each exercise with its dose ("2 × 5 tenues de 5 s · effort ≤ 4/10"); an exercise opens its Consignes. « Voir les autres étapes » adds the days of the stages that are not current, with their stage. « Modifier le programme » at the foot. `/plan?view=sessions` opens on it.
+- **Programme** (Mon plan → Gérer): one chip per program, the active one first and archived ones last ("· archivé"). The menu of the program shown renames it, makes it active, archives it after a confirmation (its days are no longer offered nor expected; archiving the active program makes the oldest other one active), unarchives it or deletes it. The new session sheet offers the active program's days, then the other programs not archived, then a free session.
+- **Réglages**, pushed from Aujourd’hui, a grouped list: Entraînement (Mes exercices, Statistiques, Trophées, Minuteur), Journal (Indicateurs, Courbes, Rappels), Données (export and both imports), Compte (Profil, where the account is also deleted, Apparence light / dark / auto, Feedback in a form sheet, Crédits, sign out last).
 
 ### Follow a pathway
 
 ```mermaid
 flowchart TD
-  settings["Settings: Parcours"] --> list["pathways<br/>main pathway · tracks · archived"]
+  settings["Mon plan: Parcours"] --> list["pathways<br/>main pathway · tracks · archived"]
   list --> create["pathway-edit/new<br/>name · note · baseline period · stages"]
   create --> stageEdit["stage-edit/[id]<br/>indicative length · program days · criteria · groups k of n · watch rules"]
   stageEdit --> global
   list --> global["pathway/[id]<br/>Jour N · timeline · current stage · every stage · tracks"]
-  home["Home: current stage of each pathway"] --> global
+  home["Aujourd’hui and Mon plan: current stage of each pathway"] --> global
   global --> start["Commencer: date, note"] --> global
   global --> stage["stage/[id]<br/>each criterion with its value · groups · watch rules · history"]
   stage --> proposal{"Proposal"}
@@ -117,7 +121,7 @@ flowchart TD
   sheet --> run2["Session with the place: badge « variante Maison », the variant's dose, loads of the place"]
 ```
 
-- The variant of a slot is its own movement, else its first alternative by position, that the place's equipment allows ([ADR-0012](adr/0012-equipment-places.md)). A slot with nothing possible is said before starting and runs its own movement; the user can skip it.
+- The variant of a slot is its own movement, else its first alternative by position, that the place's equipment allows ([ADR-0013](adr/0013-equipment-places.md)). A slot with nothing possible is said before starting and runs its own movement; the user can skip it.
 - The guided session can still swap a movement by hand before the slot's first set; the Routine express offers « Changer » on each exercise with alternatives.
 - A target on dumbbells is the closest dumbbell of the place; on elastic bands, a level that moves one at a time. A variant's own dose and load (slot settings, « Variantes ») replace the slot's.
 - Importing a program lists, for each place, the exercises it cannot do with the program's alternatives possible there, else library movements on the same muscle, as suggestions. Nothing is replaced.
@@ -126,7 +130,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  settings["Settings: Plan et objectifs"] --> plans["plans<br/>plan followed · goals short, medium, long term · other plans"]
+  settings["Mon plan: Plan et objectifs"] --> plans["plans<br/>plan followed · goals short, medium, long term · other plans"]
   plans --> pick["Plan suivi: pick another plan"] --> plans
   plans --> planEdit["plan-edit/[id]<br/>name · note · programs, pathways, indicators in it · archive"]
   plans --> goalEdit["goal-edit/[id]<br/>title · term · target day · how it is followed"]
@@ -141,7 +145,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  settings["Settings: Rappels"] --> screen["reminders<br/>Séances du jour · Journal du soir<br/>on / off · time"]
+  settings["Réglages: Rappels"] --> screen["reminders<br/>Séances du jour · Journal du soir<br/>on / off · time"]
   screen -- "turn one on" --> permission{"System permission"}
   permission -- refused --> denied["Notifications désactivées<br/>Ouvrir les réglages"]
   permission -- given --> plan

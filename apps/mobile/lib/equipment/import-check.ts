@@ -1,4 +1,4 @@
-// Before importing a program (ADR-0012): the exercises each place cannot do with its equipment, with the
+// Before importing a program (ADR-0013): the exercises each place cannot do with its equipment, with the
 // program's own alternatives that place allows, else movements of the library on the same muscle. They
 // are suggestions for the user to look at: nothing is replaced on its own. Pure, unit-tested with
 // `npm test`.

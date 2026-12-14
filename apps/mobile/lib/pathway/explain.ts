@@ -93,6 +93,8 @@ export function ruleText(
 		dayName: string | null;
 		/** The movement of a performance criterion */
 		movementName?: string | null;
+		/** The yes / no indicator whose « oui » days the reference leaves out */
+		excludeName?: string | null;
 	},
 ): string {
 	const indicator = names.indicator;
@@ -105,6 +107,9 @@ export function ruleText(
 			return `Au moins ${plural(c.count_min ?? 0, "jour")} dans l’étape`;
 		case "indicator": {
 			const name = quoted(indicator?.name);
+			if (c.aggregate === "consecutive_days") {
+				return consecutiveRule(c, indicator, names.excludeName ?? null);
+			}
 			if (c.aggregate === "matching_days") {
 				const unit = indicator?.cadence === "weekly" ? "fois" : "jours";
 				return `${name} ${atThreshold(c, indicator)} ${countRange(c.count_min, c.count_max)} ${unit} sur ${window}`;
@@ -115,7 +120,7 @@ export function ruleText(
 					c.reference_mode === "percent"
 						? percentThreshold(c.comparator ?? "gte", c.threshold ?? 0)
 						: thresholdText(c.comparator ?? "gte", c.threshold ?? 0, indicator);
-				return `${label} de ${name} sur ${plural(window, "jour")} : écart avec la référence de ${threshold}`;
+				return `${label} de ${name} sur ${plural(window, "jour")} : écart avec ${referenceRule(c, names.excludeName ?? null)} de ${threshold}`;
 			}
 			return `${label} de ${name} sur ${plural(window, "jour")} : ${thresholdText(c.comparator ?? "gte", c.threshold ?? 0, indicator)}`;
 		}
@@ -133,6 +138,95 @@ export function ruleText(
 			return `Au moins ${plural(c.count_min ?? 0, "séance")}${of} ${scope}`;
 		}
 	}
+}
+
+/**
+ * The reference in words: "la référence" (the pathway's period), "la médiane des 14 jours précédents
+ * (sans les jours « Indicateur B »)"
+ */
+export function referenceRule(
+	c: Pick<Criterion, "reference_days" | "reference_stat" | "exclude_indicator_id">,
+	excludeName: string | null,
+): string {
+	const without = c.exclude_indicator_id
+		? ` (sans les jours « ${excludeName ?? "?"} »)`
+		: "";
+	if (!c.reference_days) return `la référence${without}`;
+	const stat = c.reference_stat === "median" ? "la médiane" : "la moyenne";
+	return `${stat} des ${plural(c.reference_days, "jour")} précédents${without}`;
+}
+
+/** "3 ou plus", "+2 ou plus" (a difference), "+10 % ou plus" */
+function dayCondition(
+	c: Criterion,
+	comparator: CriterionComparator,
+	threshold: number,
+	indicator: IndicatorShape | null,
+): string {
+	if (c.reference !== "baseline") {
+		return thresholdText(comparator, threshold, indicator);
+	}
+	if (c.reference_mode === "percent") {
+		return percentThreshold(comparator, threshold);
+	}
+	const unit = indicator?.unit ? ` ${indicator.unit}` : "";
+	return `${threshold > 0 ? "+" : ""}${formatNumber(threshold)}${unit} ${comparator === "lte" ? "ou moins" : "ou plus"}`;
+}
+
+/**
+ * "« Indicateur A » à 3 ou plus 2 jours de suite, sur 14 jours", "« Indicateur A » : écart avec la
+ * médiane des 14 jours précédents de +2 ou plus 2 jours de suite, jusqu’à +1 ou moins 2 jours de
+ * suite, sur 28 jours"
+ */
+function consecutiveRule(
+	c: Criterion,
+	indicator: IndicatorShape | null,
+	excludeName: string | null,
+): string {
+	const name = `« ${indicator?.name ?? "?"} »`;
+	const unit = indicator?.cadence === "weekly" ? "semaine" : "jour";
+	const count = c.count_min ?? 1;
+	const inRow = `${plural(count, unit)} de suite`;
+	const condition = dayCondition(
+		c,
+		c.comparator ?? "gte",
+		c.threshold ?? 0,
+		indicator,
+	);
+	const head =
+		c.reference === "baseline"
+			? `${name} : écart avec ${referenceRule(c, excludeName)} de ${condition} ${inRow}`
+			: `${name} à ${condition} ${inRow}`;
+	const end =
+		c.end_comparator && c.end_threshold !== null && c.end_threshold !== undefined
+			? `, jusqu’à ${dayCondition(c, c.end_comparator, c.end_threshold, indicator)} ${plural(c.end_count ?? 1, unit)} de suite`
+			: "";
+	return `${head}${end}, sur ${plural(c.window_days ?? 0, "jour")}`;
+}
+
+/**
+ * Where days in a row stand: "Déclenché depuis le 3 déc. · fin : 1 jour sur 2", "1 jour de suite sur
+ * 2", "Aucun jour de suite pour l’instant"
+ */
+export function consecutiveText(
+	c: Criterion,
+	state: {
+		run: number;
+		since: DayKey | null;
+		/** Days in a row of the end condition while the state holds; null without one */
+		endRun: number | null;
+		weekly: boolean;
+	},
+): string {
+	const unit = state.weekly ? "semaine" : "jour";
+	const required = c.count_min ?? 1;
+	if (state.since !== null) {
+		const head = `Depuis le ${shortDay(state.since)}`;
+		return state.endRun !== null
+			? `${head} · fin : ${plural(state.endRun, unit)} sur ${c.end_count ?? 1}`
+			: head;
+	}
+	return `${plural(state.run, unit)} de suite sur ${required}`;
 }
 
 /** "6 valeurs sur 10 nécessaires": a window without enough values yet */
@@ -267,7 +361,10 @@ function performanceRule(c: Criterion, movementName: string | null): string {
 		c.window_days === null
 			? ", depuis le début de l’étape"
 			: `, sur ${plural(c.window_days, "jour")}`;
-	return `« ${movementName ?? "?"} » : ${what}${performanceCondition(c)}${same}${scope}`;
+	const tolerance = c.perf_within_tolerance
+		? ", sans dépasser la tolérance"
+		: "";
+	return `« ${movementName ?? "?"} » : ${what}${performanceCondition(c)}${same}${tolerance}${scope}`;
 }
 
 /** "3×20", "20 répétitions", "2×45 s", "1 min", "40 kg": sets of one session and what the last reached */
@@ -334,9 +431,20 @@ export function minDaysText(days: number, required: number): string {
 	return `Jour ${days} sur ${required}`;
 }
 
-/** "3 sur 6 remplis, 3 requis" */
+/**
+ * "3 sur 6 remplis, 3 requis"; a group where one is enough reads "Un au choix : rempli" (or "à
+ * remplir")
+ */
 export function groupText(met: number, total: number, minMet: number): string {
+	if (minMet === 1 && total > 1) {
+		return `Un au choix : ${met > 0 ? "rempli" : "à remplir"}`;
+	}
 	return `${met} sur ${total} ${met > 1 ? "remplis" : "rempli"}, ${minMet} requis`;
+}
+
+/** "« A » ou « B »": the rules of a group where one is enough, joined */
+export function orText(rules: string[]): string {
+	return rules.map((rule) => `« ${rule} »`).join(" ou ");
 }
 
 /** "3 critères sur 5 remplis" */

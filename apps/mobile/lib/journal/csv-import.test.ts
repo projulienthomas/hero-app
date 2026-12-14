@@ -469,3 +469,23 @@ test("a new indicator given another kind takes the column's texts as choices", (
 		[0, 10],
 	);
 });
+
+test("a cell of a multiple choice holds its choices separated by semicolons, as the export writes them", () => {
+	const several = indicator({
+		id: "several",
+		kind: "choice",
+		min_value: null,
+		max_value: null,
+		choices: ["Choix 1", "Choix 2", "Choix 3"],
+		multiple: true,
+	});
+	assert.deepEqual(csvCellValue(several, "choix 3 ; Choix 1"), {
+		ok: true,
+		value: {
+			value_number: null,
+			value_text: null,
+			value_choices: ["Choix 1", "Choix 3"],
+		},
+	});
+	assert.equal(csvCellValue(several, "Choix 1 ; Choix 9").ok, false);
+});

@@ -44,7 +44,9 @@ import { usePlaces } from "@/lib/queries/places";
 import { useProgram } from "@/lib/queries/programs";
 import { useSession } from "@/lib/queries/sessions";
 import { hasNoLoad, type Slot, type Trophy } from "@/lib/queries/types";
+import { celebrateSession } from "@/lib/session/celebrate";
 import { feelToSave } from "@/lib/session/feel";
+import { sharedTolerance } from "@/lib/session/tolerance";
 import {
 	chronoSeconds,
 	entrySets,
@@ -141,7 +143,7 @@ export default function QuickSession() {
 	const baseSlots = (day?.slots ?? []).map((slot) =>
 		slotWithMovementSettings(slot, settings),
 	);
-	// Where the routine is done (ADR-0012): each slot's movement is the one its equipment allows, and a
+	// Where the routine is done (ADR-0013): each slot's movement is the one its equipment allows, and a
 	// variant brings its own dose. A movement picked by hand wins.
 	const place =
 		(placesQuery.data ?? []).find((item) => item.id === session?.place_id) ??
@@ -292,20 +294,15 @@ export default function QuickSession() {
 				}
 				await finishing.markDone(session);
 				const trophies = trophiesRef.current;
-				if (trophies.length > 0) {
-					Alert.alert(
-						"Nouveaux trophées 🏆",
-						trophies
-							.map(
-								(t) =>
-									`${t.name} : ${trophyTitle(t.trophy_type)} (${t.description})`,
-							)
-							.join("\n"),
-						[{ text: "OK", onPress: () => router.back() }],
-					);
-				} else {
-					router.back();
-				}
+				// The trophies won and the records beaten, in one alert
+				await celebrateSession({
+					sessionId: session.id,
+					trophyLines: trophies.map(
+						(t) =>
+							`${t.name} : ${trophyTitle(t.trophy_type)} (${t.description})`,
+					),
+					onDone: () => router.back(),
+				});
 			} catch (error) {
 				Alert.alert(
 					"Pas encore enregistré",
@@ -370,7 +367,11 @@ export default function QuickSession() {
 							"gap-3 rounded-2xl border border-border bg-background p-4",
 						)}
 					>
-						<FeelPicker value={feel} onChange={setFeel} />
+						<FeelPicker
+							value={feel}
+							onChange={setFeel}
+							tolerance={sharedTolerance(slots.map((slot) => slot.tolerance))}
+						/>
 						<Button
 							onPress={handleFinish}
 							// Exercises already logged are enough: a routine whose last step failed can still end

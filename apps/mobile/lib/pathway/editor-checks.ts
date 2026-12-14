@@ -33,6 +33,15 @@ export const PERFORMANCE_NUMBER_FIELDS = [
 
 export type PerformanceNumberField = (typeof PERFORMANCE_NUMBER_FIELDS)[number];
 
+/** The numbers of a rolling reference and of days in a row, typed as text */
+export const ADVANCED_NUMBER_FIELDS = [
+	"reference_days",
+	"end_threshold",
+	"end_count",
+] as const;
+
+export type AdvancedNumberField = (typeof ADVANCED_NUMBER_FIELDS)[number];
+
 /** Where a performance number's problem is shown: the sets, the target of the measure, or the rest */
 export function performanceField(
 	metric: CriterionDraft["perf_metric"],
@@ -55,10 +64,13 @@ export function performanceField(
 export function criterionFromTexts(
 	draft: CriterionDraft,
 	texts: Record<CriterionNumberField, string> &
-		Partial<Record<PerformanceNumberField, string>>,
+		Partial<Record<PerformanceNumberField | AdvancedNumberField, string>>,
 ): CriterionDraft | FieldIssue<CriterionField> {
 	const values: Partial<
-		Record<CriterionNumberField | PerformanceNumberField, number | null>
+		Record<
+			CriterionNumberField | PerformanceNumberField | AdvancedNumberField,
+			number | null
+		>
 	> = {};
 	for (const field of CRITERION_NUMBER_FIELDS) {
 		const value = parseNumberInput(texts[field]);
@@ -74,6 +86,18 @@ export function criterionFromTexts(
 		if (value === "invalid") {
 			return {
 				field: performanceField(draft.perf_metric, field),
+				message: "Ce nombre n’est pas valide.",
+			};
+		}
+		values[field] = value;
+	}
+	for (const field of ADVANCED_NUMBER_FIELDS) {
+		const text = texts[field];
+		if (text === undefined) continue;
+		const value = parseNumberInput(text);
+		if (value === "invalid") {
+			return {
+				field: field === "reference_days" ? "reference_days" : "end",
 				message: "Ce nombre n’est pas valide.",
 			};
 		}
@@ -125,7 +149,7 @@ export function pathwayIssues(
 	const usesBaseline = [
 		...doc.watch,
 		...doc.stages.flatMap((stage) => stage.criteria),
-	].some((c) => c.reference === "baseline");
+	].some((c) => c.reference === "baseline" && !c.reference_days);
 	if (doc.baseline_from === null && usesBaseline) {
 		issues.push({
 			field: "baseline",

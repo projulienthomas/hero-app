@@ -9,6 +9,7 @@ import { compareToStart, seriesOf } from "../journal/aggregates.ts";
 import { addDays, dayRange, mondayOf } from "../journal/dates.ts";
 import { byPosition, type Indicator } from "../journal/indicators.ts";
 import {
+	choicesOf,
 	displayValue,
 	formatNumber,
 	indexEntries,
@@ -16,7 +17,12 @@ import {
 } from "../journal/values.ts";
 import { loadLabel } from "../load-format.ts";
 import { isTriggered, type CriterionResult } from "../pathway/criteria.ts";
-import { plural, shortDay, stageSummaryText } from "../pathway/explain.ts";
+import {
+	orText,
+	plural,
+	shortDay,
+	stageSummaryText,
+} from "../pathway/explain.ts";
 import {
 	activeDays,
 	criteriaDays,
@@ -57,15 +63,18 @@ export type SummarySession = {
 	comment: string | null;
 	is_done: boolean;
 	program_day: { name: string; program: { name: string } | null } | null;
-	/** Where it was done (ADR-0012); missing in older callers */
+	/** Where it was done (ADR-0013); missing in older callers */
 	place?: { name: string } | null;
 	logged_exercises: {
 		created_at: string;
 		comment: string | null;
-		/** The slot it was done for, with that slot's movement (ADR-0012); missing in older callers */
+		/** The feel noted, and its slot's tolerance, for a performance criterion « sans dépasser » */
+		feel?: unknown;
+		/** The slot it was done for, with that slot's movement (ADR-0013) and tolerance; missing in older callers */
 		slot?: {
 			movement_id?: string;
-			movement: { id?: string; name: string } | null;
+			movement?: { id?: string; name: string } | null;
+			tolerance?: unknown;
 		} | null;
 		movement: {
 			id?: string;
@@ -155,8 +164,19 @@ function criterionLine(result: CriterionResult, indent = ""): string {
 	const label = STATUS_LABELS[result.status];
 	// A manual criterion's text only repeats its state
 	const text = result.text && result.text !== label ? ` — ${result.text}` : "";
-	return `${indent}- [${label}] ${result.rule}${text}`;
+	return `${indent}- [${label}] ${result.rule}${text}${referenceNote(result)}`;
 }
+
+/** " · référence : 3,2": the value a rolling reference read, so the reader sees what was compared */
+function referenceNote(result: CriterionResult): string {
+	if (!result.criterion.reference_days || result.reference == null) return "";
+	return ` · référence : ${formatNumber(Math.round(result.reference * 10) / 10)}`;
+}
+
+/** A watch rule read day by day or against a rolling reference: its state is worth showing */
+const showsState = (result: CriterionResult) =>
+	result.criterion.aggregate === "consecutive_days" ||
+	Boolean(result.criterion.reference_days);
 
 const TRANSITION_LABELS: Record<TransitionKind, string> = {
 	start: "début, étape",
@@ -187,11 +207,15 @@ function pathwaySections(input: SummaryInput, from: DayKey): string[] {
 									session_id: session.id,
 									created_at: exercise.created_at,
 									sessions: { date_session: session.date_session },
-									// A variant counts for its slot's movement (ADR-0012)
-									slot: exercise.slot?.movement_id
-										? { movement_id: exercise.slot.movement_id }
-										: null,
 									logged_sets: exercise.logged_sets,
+									feel: exercise.feel,
+									// A variant counts for its slot's movement (ADR-0013); the slot's tolerance (ADR-0012)
+									slot: exercise.slot
+										? {
+												movement_id: exercise.slot.movement_id,
+												tolerance: exercise.slot.tolerance,
+											}
+										: null,
 								},
 							]
 						: [],
@@ -255,7 +279,7 @@ function pathwaySections(input: SummaryInput, from: DayKey): string[] {
 			);
 			for (const group of evaluation.groups) {
 				lines.push(
-					`- [${group.status === "met" ? "OK" : "Pas encore"}] ${group.group.label ?? "Groupe"} : ${group.text}`,
+					`- [${group.status === "met" ? "OK" : "Pas encore"}] ${group.group.label ?? (group.group.min_met === 1 && group.results.length > 1 ? orText(group.results.map((result) => result.rule)) : "Groupe")} : ${group.text}`,
 					...group.results.map((result) => criterionLine(result, "  ")),
 				);
 			}
@@ -268,10 +292,19 @@ function pathwaySections(input: SummaryInput, from: DayKey): string[] {
 				lines.push(
 					...triggered.map(
 						(result) =>
-							`- Déclenché : ${result.criterion.label ?? result.rule}${result.text ? ` — ${result.text}` : ""}`,
+							`- Déclenché : ${result.criterion.label ?? result.rule}${result.text ? ` — ${result.text}` : ""}${referenceNote(result)}`,
 					),
 				);
 			}
+			// Days in a row and rolling references not triggered: where they stand
+			lines.push(
+				...evaluation.watch
+					.filter((result) => !isTriggered(result) && showsState(result))
+					.map(
+						(result) =>
+							`- Pas déclenché : ${result.rule}${result.text ? ` — ${result.text}` : ""}${referenceNote(result)}`,
+					),
+			);
 		}
 		blocks.push(lines.join("\n"));
 	});
@@ -366,9 +399,10 @@ function summaryCell(indicator: Indicator, entries: Entry[]): string {
 	}
 	if (indicator.kind === "choice") {
 		const counts = new Map<string, number>();
+		// Each choice ticked counts, several for a multiple choice
 		for (const entry of entries) {
-			if (entry.value_text) {
-				counts.set(entry.value_text, (counts.get(entry.value_text) ?? 0) + 1);
+			for (const choice of choicesOf(entry)) {
+				counts.set(choice, (counts.get(choice) ?? 0) + 1);
 			}
 		}
 		return [...counts]
@@ -543,7 +577,7 @@ function exerciseLine(
 	);
 	const working = sets.filter((set) => set.kind !== "warmup");
 	const warmups = sets.length - working.length;
-	// Done as a variant of the slot's movement (ADR-0012): which one, said once
+	// Done as a variant of the slot's movement (ADR-0013): which one, said once
 	const slotMovement = exercise.slot?.movement?.name;
 	const variant =
 		slotMovement && exercise.movement && slotMovement !== exercise.movement.name

@@ -43,7 +43,7 @@ What a movement needs, one key of the library's list (`movements.equipment`: bar
 _Avoid_: gear, apparatus
 
 **Place**:
-Where the user trains (« Maison », « Salle », « Bureau ») and the **equipment** they have there, with the number of **band levels**, the lightest dumbbell and the step between two dumbbells. A user can have none: sessions then run the slot's movement, as before. UI: "Mon matériel", "Lieu". In code: `places`, ADR-0012.
+Where the user trains (« Maison », « Salle », « Bureau ») and the **equipment** they have there, with the number of **band levels**, the lightest dumbbell and the step between two dumbbells. A user can have none: sessions then run the slot's movement, as before. UI: "Mon matériel", "Lieu". In code: `places`, ADR-0013.
 _Avoid_: location, gym (for a place in general)
 
 **Band level**:
@@ -244,8 +244,12 @@ How hard an exercise (or a set) felt, from 0 to 10, noted by the user if they wi
 _Avoid_: RPE, intensity
 
 **Ressenti**:
-How an exercise felt, in one tap — « RAS », « Gêne légère » or « Douleur » — then, if wanted, a pain from 0 to 10 and a note; always optional, recorded as written and never interpreted. In code: `logged_exercises.feel` (`level`, `pain`, `note`, other keys kept).
+How an exercise felt, in one tap — « RAS », « Gêne légère » or « Douleur » — then, if wanted, a pain from 0 to 10 and a note; always optional, recorded as written and never interpreted. In code: `logged_exercises.feel` (`level`, `pain`, `note`, other keys kept). With a **tolerance**, two short yes / no answers: « Revenue en N min ? » (`recovered`) and « Plus forte le lendemain ? » (`worse_next_day`, which can be answered later from the logged exercise).
 _Avoid_: sensation, feedback, symptom
+
+**Tolerance**:
+The effort limits the user wrote for a slot — a local pain at most X/10, back down within N minutes, not stronger the next day — and the consequence they wrote for when a **ressenti** goes past them. The app compares the ressenti to the limits and shows that consequence word for word, nothing of its own; a limit not answered yet leaves the tolerance unknown. A **performance criterion** can count only the sessions within it. In code: `slots.tolerance`, `lib/session/tolerance.ts`. UI: "Tolérance", "Douleur locale ≤ 3/10, revenue en 30 min au plus, pas plus forte le lendemain", "Sans dépasser la tolérance".
+_Avoid_: pain threshold, limit, safety rule
 
 **Logged exercise**:
 A movement performed in a session, with its logged sets and comment.
@@ -260,8 +264,12 @@ One set as actually performed: kind (warm-up or working), load, repetitions, sid
 The lifter's weight, measured in the morning; it scales trophies and body-weight load types.
 
 **Trophy**:
-A level reached on a key lift movement, defined as repetitions at a multiple of body weight.
+A level reached on a key lift movement, defined as repetitions at a multiple of body weight. The Progression screen only shows them once the user won one or logged a working set on a movement that has some. UI: "Trophées force".
 _Avoid_: achievement, badge
+
+**Personal record**:
+The user's own best on a movement for one kind of measure, read from their working sets: the heaviest load, the best set (load × reps), the most reps without a load, the longest hold, the longest timed set, the longest distance. Never measured against a threshold of the app. A session sets a new one when it beats every earlier session of the movement; the first time a movement is done sets none. UI: "Records", "Nouveau record", "Charge max", "Meilleure série", "Plus longue tenue".
+_Avoid_: PR, best, high score
 
 **Trophy tier**:
 The rank of a trophy, from the first to the last: argent, or, platine, diamant, maître, grand maître, challenger (`trophy_type` silver … challenger). UI: « Trophée d’or », « le trophée de platine », always through `lib/trophies.ts`.
@@ -281,8 +289,16 @@ _Avoid_: metric, question, symptom, tracker
 An indicator noted every n days (2 to 365), such as a measure taken once a month. It is open again from the n-th day after its last entry and is never late: it counts neither in the day's journal nor in the reminders. UI: "Bilan", "Tous les 28 jours", "prochain bilan à partir du 12 janvier".
 _Avoid_: test, assessment, late, overdue
 
+**Conditional indicator**:
+An indicator asked only on the days a session of a given program day was done, or when a given yes / no indicator is « oui ». Elsewhere it is neither shown nor missing: the day's journal is complete without it. UI: "Demander après une séance de « Jour 1 »", "Demander quand « Indicateur A » vaut oui".
+_Avoid_: optional indicator, sub-question
+
+**Multiple choice**:
+A choice indicator where several of its boxes can be ticked the same day; each ticked option counts in the statistics. In code: `indicators.multiple`, `indicator_entries.value_choices`. UI: "Plusieurs réponses possibles".
+_Avoid_: tags, checklist
+
 **Pinned indicator**:
-An indicator shown first on the Progression screen, with its latest value and compared to its beginning; two at most. UI: "Épingler", "Indicateurs épinglés".
+An indicator shown first in Progrès → Synthèse, with its latest value and compared to its beginning; two at most. UI: "Épingler", "Indicateurs épinglés".
 _Avoid_: favorite, key metric
 
 **Entry**:
@@ -296,12 +312,28 @@ A calendar day, the user's local day, with at least one done **session** or one 
 _Avoid_: training day, workout day, completed day
 
 **Streak**:
-The number of active days in a row up to today. It counts up to yesterday until today is active, so it never breaks before the day is over, and it is always shown with the active days of the last 30. UI: "Série".
+The number of active days in a row up to today. It counts up to yesterday until today is active, so it never breaks before the day is over. The day-by-day view shows the month's best one; the home screen and the Progression screen show the **regularity** instead. UI: "Série", "meilleure série".
 _Avoid_: chain, combo
+
+**Complete day**:
+A day where everything the plan expected of it was done: each program day done n times a day reached its count, and each daily indicator was noted. A day that expected nothing is neither complete nor missed. Today counts once it is complete. UI: "Journée complète", "5 journées complètes d’affilée".
+_Avoid_: perfect day, success
+
+**Complete week**:
+A week where each program day done n times a week reached its target (its share for a week it started in) and each weekly indicator was noted. The current week counts once it is complete. UI: "Semaine complète · 3 sur 3 cette semaine", "4 semaines complètes d’affilée".
+_Avoid_: perfect week
+
+**Regularity**:
+How constant the user is against what their plan expects, not against a session every day: the complete day and week, the complete days or weeks in a row, and the active days of the last 30. While a **watch rule** holds, no streak is shown, only the facts ("18 jours actifs sur 30"). UI: "Régularité".
+_Avoid_: consistency score, discipline
 
 **Adherence**:
 How many of the sessions a program day's cadence expected over a period were done, each day or week capped at what it expected, so an extra session never makes up for a missing one. UI: "12 sur 14 prévues".
 _Avoid_: compliance, observance
+
+**Milestone**:
+A stage passed (an advance, a jump to a later stage, the end of a pathway) or a goal the user marked as achieved, on the « Jalons franchis » timeline of the Progression screen, newest first. A start or a step back is none, and an undone transition leaves the timeline. Celebrated soberly at the moment it happens. UI: "Jalons franchis", "Jalon franchi", "Objectif atteint".
+_Avoid_: badge, achievement, level up
 
 **Reminder**:
 A local notification at a time the user chose, on a day where something is due: the sessions of the program days due that day, or the journal not yet complete. Never sent once it is done. UI: "Rappel".
@@ -310,7 +342,7 @@ _Avoid_: alert (a pathway's watch rule), notification (the mechanism), nudge
 ## Home
 
 **Widget**:
-A block of the home screen that shows itself only when the account has something for it: the watch rules that hold (always on top), the one main action (the routines of the day, else the next session), then the stage of the pathway, the week, the pinned indicators, the regularity. The user can hide them or change their order, on the phone. UI: "Personnaliser l’accueil", "Mes sensations", "Régularité".
+A block of the home screen that shows itself only when the account has something for it: the watch rules that hold (always on top), the one main action (the routines of the day, else the next session), then the stage of the pathway, the week, the pinned indicators, the regularity, the milestones and the records of the last two weeks. The user can hide them or change their order, on the phone. UI: "Personnaliser l’accueil", "Mes sensations", "Régularité", "Jalons franchis", "Records".
 _Avoid_: card (for the block as a whole), tile, dashboard item
 
 **Summary for Claude**:
@@ -336,7 +368,15 @@ A criterion on a movement: one session holds n working sets that reach a number 
 _Avoid_: test, max, record (a **trophy** is a record)
 
 **Criterion group**:
-Criteria of a stage of which at least k must be met ("k of n"). A stage can be passed when every criterion outside a group and every group are met. UI: "Au moins 2 sur 3", "2 sur 3 remplis, 2 requis".
+Criteria of a stage of which at least k must be met ("k of n"). A stage can be passed when every criterion outside a group and every group are met. With k = 1 it reads « A ou B », each with its state. UI: "Au moins 2 sur 3", "2 sur 3 remplis, 2 requis", "Un au choix : rempli".
+
+**Reference**:
+What a criterion compared to a reference reads its value against: the pathway's fixed period, or a **rolling reference**, the mean or the median of the n days before (before the window, or before each day for **days in a row**), without the days a chosen yes / no indicator is « oui ». UI: "Écart avec la référence", "la médiane des 14 jours précédents (sans les jours « Indicateur B »)".
+_Avoid_: baseline in the UI, normal, average day
+
+**Days in a row**:
+A criterion or a watch rule whose condition must hold k days in a row (each day's value, or its difference with the reference). The state starts that day and lasts until an end condition held its own days in a row, or without one, until the first day the condition no longer holds; a day without a value breaks a run but never ends the state. UI: "2 jours de suite", "jusqu’à +1 ou moins 2 jours de suite", "Depuis le 3 déc."
+_Avoid_: streak (a streak counts active days), flare
 _Avoid_: block, rule set
 
 **Watch rule**:

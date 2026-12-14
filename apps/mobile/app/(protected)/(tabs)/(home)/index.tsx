@@ -1,12 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale/fr";
-import { useNavigation, useRouter } from "expo-router";
+import { Stack, useNavigation, useRouter } from "expo-router";
 import { Button } from "heroui-native";
+import { Settings } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import {
 	ActivityIndicator,
 	AppState,
+	Pressable,
 	RefreshControl,
 	View,
 } from "react-native";
@@ -21,15 +23,23 @@ import {
 import { Screen } from "@/components/screen";
 import type { Starter } from "@/components/today-card";
 import { Text } from "@/components/ui/text";
-import { resolveDashboard } from "@/lib/dashboard/registry";
+import { RECENT_DAYS, resolveDashboard } from "@/lib/dashboard/registry";
 import { errorMessage } from "@/lib/errors";
 import { addDays, dateOfDayKey, dayKeyOf } from "@/lib/journal/dates";
 import {
 	activeIndicators,
+	askedIndicators,
 	pinnedIndicators,
 	routineIndicators,
 } from "@/lib/journal/indicators";
 import { journalProgress } from "@/lib/journal/values";
+import { milestones, recentMilestones } from "@/lib/motivation/milestones";
+import { personalRecords, recentRecords } from "@/lib/motivation/records";
+import {
+	regularity,
+	watchHolds,
+	withProgramStart,
+} from "@/lib/motivation/regularity";
 import { dueToday } from "@/lib/pathway/cadence";
 import { homePlan, isEmptyHome } from "@/lib/pathway/home";
 import { activeDays, criteriaDays, sessionFacts } from "@/lib/pathway/model";
@@ -42,6 +52,7 @@ import { dayStatuses } from "@/lib/pathway/streaks";
 import { activeProgramOf } from "@/lib/program/rotation";
 import { useHomeLayout } from "@/lib/queries/home-layout";
 import { useIndicatorEntries, useIndicators } from "@/lib/queries/journal";
+import { useGoals } from "@/lib/queries/plans";
 import {
 	PATHWAY_HISTORY_DAYS,
 	usePathways,
@@ -50,6 +61,7 @@ import {
 } from "@/lib/queries/pathways";
 import { useProfile } from "@/lib/queries/profile";
 import { usePrograms } from "@/lib/queries/programs";
+import { useRecordRows } from "@/lib/queries/records";
 import { useSessionsRange } from "@/lib/queries/sessions";
 import { useStartSession } from "@/lib/session/use-start-session";
 import { useThemeColors } from "@/lib/theme";
@@ -100,7 +112,7 @@ function FirstSteps() {
 	);
 }
 
-// The home screen as widgets (lib/dashboard/registry.ts): a watch rule that holds on top, then the one
+// « Aujourd’hui », the home screen as widgets (lib/dashboard/registry.ts): a watch rule that holds on top, then the one
 // thing to do now (the routines of the day, else the next session), then three other widgets at most,
 // unless the user arranged them (« Personnaliser l’accueil »). « Copier pour Claude » at the foot.
 export default function Home() {
@@ -124,6 +136,9 @@ export default function Home() {
 	const pathwaysQuery = usePathways();
 	const performances = usePerformances(pathwaysQuery.data ?? []);
 	const snoozes = useSnoozes();
+	// The milestones and the records: their widgets show once they have something recent
+	const goals = useGoals();
+	const recordRows = useRecordRows();
 	const layout = useHomeLayout();
 	const [refreshing, setRefreshing] = useState(false);
 	const [customizing, setCustomizing] = useState(false);
@@ -153,7 +168,14 @@ export default function Home() {
 		// A periodic indicator is noted when its day comes: never counted as missing here
 		journal:
 			routineIndicators(indicators).length > 0
-				? journalProgress(routineIndicators(indicators), entries, today)
+				? journalProgress(
+						askedIndicators(routineIndicators(indicators), today, {
+							sessions: facts,
+							entries,
+						}),
+						entries,
+						today,
+					)
 				: null,
 	});
 
@@ -187,6 +209,25 @@ export default function Home() {
 		pinned: pinnedIndicators(allIndicators),
 		statuses,
 		entries,
+		regularity: regularity({
+			today,
+			days: withProgramStart(days, programs.data ?? []),
+			sessions: facts,
+			indicators: allIndicators,
+			entries,
+			statuses,
+			watch: watchHolds(followed),
+		}),
+		milestones: recentMilestones(
+			milestones(pathways, goals.data ?? []),
+			today,
+			RECENT_DAYS,
+		),
+		records: recentRecords(
+			personalRecords(recordRows.data ?? []),
+			today,
+			RECENT_DAYS,
+		),
 	};
 	const dashboard = resolveDashboard(data, layout.data);
 	const widgets = [
@@ -290,13 +331,6 @@ export default function Home() {
 					return <Widget key={id} data={data} starter={starter} />;
 				})}
 				<Button
-					variant="secondary"
-					onPress={() => router.push("/progress")}
-					accessibilityHint="Ouvre tes indicateurs épinglés, ta régularité, tes séances et tes trophées"
-				>
-					<Button.Label>Ma progression</Button.Label>
-				</Button>
-				<Button
 					variant="ghost"
 					size="sm"
 					onPress={() => setCustomizing(true)}
@@ -315,30 +349,48 @@ export default function Home() {
 	}
 
 	return (
-		// The native tab bar leaves room for itself at the bottom
-		<Screen
-			edges={[]}
-			contentContainerClassName="gap-6"
-			refreshControl={
-				<RefreshControl
-					refreshing={refreshing}
-					onRefresh={onRefresh}
-					tintColor={colors.mutedForeground}
-					colors={[colors.mutedForeground]}
-				/>
-			}
-		>
-			<View>
-				{profile.data?.first_name ? (
-					<Text className="text-sm text-muted">
-						Bonjour {profile.data.first_name}
+		<>
+			{/* Réglages left the tab bar: a rare destination, behind the gear */}
+			<Stack.Screen
+				options={{
+					headerRight: () => (
+						<Pressable
+							onPress={() => router.push("/settings")}
+							accessibilityRole="button"
+							accessibilityLabel="Réglages"
+							hitSlop={8}
+							className="items-center justify-center px-1 active:opacity-70"
+						>
+							<Settings color={colors.foreground} size={22} strokeWidth={2} />
+						</Pressable>
+					),
+				}}
+			/>
+			{/* The native tab bar leaves room for itself at the bottom */}
+			<Screen
+				edges={[]}
+				contentContainerClassName="gap-6"
+				refreshControl={
+					<RefreshControl
+						refreshing={refreshing}
+						onRefresh={onRefresh}
+						tintColor={colors.mutedForeground}
+						colors={[colors.mutedForeground]}
+					/>
+				}
+			>
+				<View>
+					{profile.data?.first_name ? (
+						<Text className="text-sm text-muted">
+							Bonjour {profile.data.first_name}
+						</Text>
+					) : null}
+					<Text className="text-3xl font-bold tracking-tight">
+						{dateTitle(now)}
 					</Text>
-				) : null}
-				<Text className="text-3xl font-bold tracking-tight">
-					{dateTitle(now)}
-				</Text>
-			</View>
-			{content}
-		</Screen>
+				</View>
+				{content}
+			</Screen>
+		</>
 	);
 }

@@ -1,4 +1,4 @@
-// A variant's own dose (ADR-0012): an alternative of a slot can say its number of sets, its range (seconds
+// A variant's own dose (ADR-0013): an alternative of a slot can say its number of sets, its range (seconds
 // for a timed movement), its hold, its load (a band level for an elastic movement) and a label. A value it
 // does not say comes from the slot. Pure, unit-tested with `npm test`.
 

@@ -3,7 +3,6 @@ import { ListGroup, Separator } from "heroui-native";
 import {
 	BarChart3,
 	Bell,
-	ClipboardList,
 	Dumbbell,
 	FileDown,
 	FileJson,
@@ -14,9 +13,7 @@ import {
 	type LucideIcon,
 	MapPin,
 	MessageSquare,
-	Route,
 	SlidersHorizontal,
-	Target,
 	Timer,
 	Trophy,
 	UserRound,
@@ -39,14 +36,8 @@ type Link = {
 	href: Href;
 };
 
+// The plan, its programs and its pathways are opened from the Mon plan tab
 const TRAINING: Link[] = [
-	{
-		label: "Plan et objectifs",
-		description: "Court, moyen et long terme",
-		icon: Target,
-		href: "/plans",
-	},
-	{ label: "Programme", icon: ClipboardList, href: "/program" },
 	{ label: "Mes exercices", icon: Dumbbell, href: "/movements" },
 	{
 		label: "Mon matériel",
@@ -54,7 +45,6 @@ const TRAINING: Link[] = [
 		icon: MapPin,
 		href: "/places",
 	},
-	{ label: "Parcours", icon: Route, href: "/pathways" },
 	{ label: "Statistiques", icon: BarChart3, href: "/stats" },
 	{ label: "Trophées", icon: Trophy, href: "/trophies" },
 	{ label: "Minuteur", icon: Timer, href: "/timer" },
@@ -141,6 +131,8 @@ function LinkRows(props: { links: Link[] }) {
 	));
 }
 
+// « Réglages », pushed from the gear of Aujourd’hui: the rare destinations (exercises, journal setup,
+// data, account)
 export default function Settings() {
 	const { signOut } = useAuth();
 	const colors = useThemeColors();
@@ -163,8 +155,7 @@ export default function Settings() {
 	};
 
 	return (
-		// The native tab bar leaves room for itself at the bottom
-		<Screen edges={[]} contentContainerClassName="gap-6">
+		<Screen contentContainerClassName="gap-6">
 			<Section title="Entraînement">
 				<LinkRows links={TRAINING} />
 			</Section>

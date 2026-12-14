@@ -13,6 +13,7 @@ import type {
 	DayKey,
 	PerformanceMetric,
 	ReferenceMode,
+	ReferenceStat,
 	SessionMeasure,
 } from "./model.ts";
 
@@ -41,6 +42,15 @@ export type CriterionDraft = {
 	perf_reps: number | null;
 	perf_weight: number | null;
 	perf_duration_seconds: number | null;
+	/** A rolling reference: the days before the window; null: the pathway's period */
+	reference_days: number | null;
+	reference_stat: ReferenceStat | null;
+	exclude_indicator_id: string | null;
+	/** Days in a row: the end condition */
+	end_comparator: CriterionComparator | null;
+	end_threshold: number | null;
+	end_count: number | null;
+	perf_within_tolerance: boolean;
 };
 
 export type GroupDraft = { id: string; label: string | null; min_met: number };
@@ -112,6 +122,13 @@ export function criterionDraft(c: Criterion): CriterionDraft {
 		perf_reps: c.perf_reps ?? null,
 		perf_weight: c.perf_weight ?? null,
 		perf_duration_seconds: c.perf_duration_seconds ?? null,
+		reference_days: c.reference_days ?? null,
+		reference_stat: c.reference_stat ?? null,
+		exclude_indicator_id: c.exclude_indicator_id ?? null,
+		end_comparator: c.end_comparator ?? null,
+		end_threshold: c.end_threshold ?? null,
+		end_count: c.end_count ?? null,
+		perf_within_tolerance: c.perf_within_tolerance ?? false,
 	};
 }
 
@@ -216,7 +233,21 @@ const NO_PERFORMANCE = {
 	perf_reps: null,
 	perf_weight: null,
 	perf_duration_seconds: null,
+	perf_within_tolerance: false,
+	...noAdvancedReference(),
 };
+
+/** The rolling reference and the end of days in a row, empty */
+function noAdvancedReference() {
+	return {
+		reference_days: null,
+		reference_stat: null,
+		exclude_indicator_id: null,
+		end_comparator: null,
+		end_threshold: null,
+		end_count: null,
+	};
+}
 
 /** The limits of a performance criterion's target, as the database checks them */
 export const PERFORMANCE_LIMITS = {
@@ -245,7 +276,10 @@ export type CriterionField =
 	| "movement_id"
 	| "perf_sets"
 	| "perf_target"
-	| "perf_condition";
+	| "perf_condition"
+	| "reference_days"
+	/** The end condition of days in a row */
+	| "end";
 
 /**
  * The checks of the database's pathway_criteria_shape, in French, before a criterion is kept: null
@@ -327,17 +361,58 @@ export function criterionIssue(
 				);
 			}
 			if (c.reference === "baseline") {
-				if (c.aggregate !== "average") {
+				if (c.aggregate !== "average" && c.aggregate !== "consecutive_days") {
 					return issue(
 						"aggregate",
-						"La comparaison avec la référence se fait sur la moyenne.",
+						"La comparaison avec la référence se fait sur la moyenne ou jour par jour.",
 					);
 				}
-				if (!options.hasBaseline) {
+				if (c.reference_days !== null) {
+					if (
+						!Number.isInteger(c.reference_days) ||
+						c.reference_days < 2 ||
+						c.reference_days > 180
+					) {
+						return issue(
+							"reference_days",
+							"La référence glissante va de 2 à 180 jours.",
+						);
+					}
+				} else if (!options.hasBaseline) {
 					return issue(
 						"reference",
 						"Ce parcours n’a pas de période de référence.",
 					);
+				}
+			}
+			if (c.aggregate === "consecutive_days") {
+				if (
+					c.count_min === null ||
+					!Number.isInteger(c.count_min) ||
+					c.count_min < 1 ||
+					c.count_min > (window as number)
+				) {
+					return issue(
+						"count_min",
+						"Le nombre de jours de suite va de 1 à la taille de la fenêtre.",
+					);
+				}
+				const ends = [c.end_comparator, c.end_threshold, c.end_count];
+				if (ends.some((value) => value !== null)) {
+					if (c.end_threshold === null || !Number.isFinite(c.end_threshold)) {
+						return issue("end", "Indique la valeur de fin.");
+					}
+					if (
+						c.end_count === null ||
+						!Number.isInteger(c.end_count) ||
+						c.end_count < 1 ||
+						c.end_count > 180
+					) {
+						return issue(
+							"end",
+							"Le nombre de jours de suite de la fin va de 1 à 180.",
+						);
+					}
 				}
 			}
 			if (c.aggregate === "matching_days") {
@@ -507,6 +582,7 @@ export function cleanCriterion(c: CriterionDraft): CriterionDraft {
 				perf_weight: c.perf_weight,
 				perf_duration_seconds:
 					metric === "duration" ? c.perf_duration_seconds : null,
+				perf_within_tolerance: c.perf_within_tolerance,
 			};
 		}
 		case "manual":
@@ -515,6 +591,11 @@ export function cleanCriterion(c: CriterionDraft): CriterionDraft {
 			return { ...cleared, ...none, count_min: c.count_min };
 		case "indicator": {
 			const matching = c.aggregate === "matching_days";
+			const consecutive = c.aggregate === "consecutive_days";
+			const reference =
+				c.aggregate === "average" || consecutive ? c.reference : "value";
+			const baseline = reference === "baseline";
+			const ends = consecutive && c.end_comparator !== null;
 			return {
 				...cleared,
 				...none,
@@ -522,15 +603,18 @@ export function cleanCriterion(c: CriterionDraft): CriterionDraft {
 				aggregate: c.aggregate,
 				comparator: c.comparator,
 				threshold: c.threshold,
-				reference: matching ? "value" : c.reference,
-				reference_mode:
-					!matching && c.reference === "baseline"
-						? c.reference_mode
-						: "absolute",
+				reference,
+				reference_mode: baseline ? c.reference_mode : "absolute",
+				reference_days: baseline ? c.reference_days : null,
+				reference_stat: baseline && c.reference_days ? c.reference_stat : null,
+				exclude_indicator_id: baseline ? c.exclude_indicator_id : null,
 				window_days: c.window_days,
 				min_entries: c.min_entries,
-				count_min: matching ? c.count_min : null,
+				count_min: matching || consecutive ? c.count_min : null,
 				count_max: matching ? c.count_max : null,
+				end_comparator: ends ? c.end_comparator : null,
+				end_threshold: ends ? c.end_threshold : null,
+				end_count: ends ? c.end_count : null,
 			};
 		}
 		case "sessions": {

@@ -1,6 +1,8 @@
 // The « Effort » (0-10) and the « Ressenti » of a logged exercise (logged_exercises.effort and feel). The
 // feel is one tap (RAS, gêne légère, douleur), a pain from 0 to 10 and a note, all optional; other keys
-// may come from an import and are kept. The app records them and never interprets them (principle 7).
+// may come from an import and are kept. With a tolerance on the slot (lib/session/tolerance.ts), two
+// yes / no answers: whether the pain came back down in time (`recovered`) and whether it was stronger
+// the next day (`worse_next_day`, which can be answered later by editing the exercise). The app records them and never interprets them (principle 7).
 // Pure, unit-tested with `npm test`.
 
 export type FeelLevel = "ok" | "discomfort" | "pain";
@@ -10,6 +12,10 @@ export type Feel = {
 	/** 0-10 */
 	pain?: number;
 	note?: string;
+	/** Came back down within the tolerance's minutes */
+	recovered?: boolean;
+	/** Stronger the next day */
+	worse_next_day?: boolean;
 	[key: string]: unknown;
 };
 
@@ -37,6 +43,8 @@ export function readFeel(value: unknown): Feel | null {
 	if (!FEEL_LEVELS.some((l) => l.value === raw.level)) delete feel.level;
 	if (!isScore(raw.pain)) delete feel.pain;
 	if (typeof raw.note !== "string" || raw.note.trim() === "") delete feel.note;
+	if (typeof raw.recovered !== "boolean") delete feel.recovered;
+	if (typeof raw.worse_next_day !== "boolean") delete feel.worse_next_day;
 	return feel;
 }
 
@@ -61,6 +69,10 @@ export function feelText(value: unknown): string | null {
 			`${level ?? "Douleur"} ${String(feel.pain).replace(".", ",")}/10`,
 		);
 	else if (level) parts.push(level);
+	if (feel.recovered === true) parts.push("revenue");
+	if (feel.recovered === false) parts.push("pas revenue");
+	if (feel.worse_next_day === true) parts.push("plus forte le lendemain");
+	if (feel.worse_next_day === false) parts.push("pas plus forte le lendemain");
 	if (feel.note) parts.push(feel.note);
 	return parts.length > 0 ? parts.join(" · ") : null;
 }

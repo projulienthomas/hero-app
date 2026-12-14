@@ -18,7 +18,8 @@ export type IndicatorRow = Tables<"indicators">;
 export type IndicatorEntry = Pick<
 	Tables<"indicator_entries">,
 	"indicator_id" | "entry_date" | "value_number" | "value_text"
->;
+> &
+	Partial<Pick<Tables<"indicator_entries">, "value_choices">>;
 
 export type LoggedSet = Pick<
 	Tables<"logged_sets">,
@@ -95,6 +96,8 @@ export type LoggedExercise = Tables<"logged_exercises"> & {
 
 export type LoggedExerciseWithSession = LoggedExercise & {
 	sessions: Pick<Session, "id" | "date_session"> | null;
+	/** Its slot's effort tolerance (lib/session/tolerance.ts); missing in a copy kept by an older build */
+	slot?: Pick<Tables<"slots">, "tolerance"> | null;
 };
 
 export type SessionWithExercises = Session & {

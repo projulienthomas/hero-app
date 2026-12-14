@@ -6,7 +6,7 @@ import type { VariantDose } from "@/lib/equipment/variant";
 import { queryKeys, unwrap, unwrapMaybe } from "./client";
 import type { PlaceRow } from "./types";
 
-// Places and their equipment (ADR-0012), and the dose of a slot's variants. The app reads them to pick
+// Places and their equipment (ADR-0013), and the dose of a slot's variants. The app reads them to pick
 // each slot's movement at the start of a session (lib/equipment/resolve.ts) and to round its targets.
 
 // Every place of the user in their order

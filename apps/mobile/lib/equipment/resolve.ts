@@ -1,4 +1,4 @@
-// « Où es-tu ? » (ADR-0012): for each slot of a day, the movement the place allows: the slot's own, else
+// « Où es-tu ? » (ADR-0013): for each slot of a day, the movement the place allows: the slot's own, else
 // its first alternative (by position) whose equipment is there. Nothing is chosen for the user beyond
 // what their program lists: a slot without any possible movement is said, never replaced. Pure,
 // unit-tested with `npm test`.

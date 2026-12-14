@@ -147,7 +147,7 @@ function summaryLines(summary: ImportSummary): string[] {
 	return lines;
 }
 
-// The exercises of the file's programs a place cannot do with its equipment (ADR-0012), with the
+// The exercises of the file's programs a place cannot do with its equipment (ADR-0013), with the
 // program's alternatives that place allows, else library movements on the same muscle. Suggestions to
 // look at in the program: nothing is replaced.
 function EquipmentGaps(props: {

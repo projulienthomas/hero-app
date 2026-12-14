@@ -68,7 +68,7 @@ export type SessionDraft = {
 	rest: RestTimer | null;
 	/** Alternative done instead of a slot's movement this session, by slot id (absent in older drafts) */
 	swaps?: Record<string, string>;
-	/** The variants of the session's place were put in swaps once (ADR-0012); absent in older drafts */
+	/** The variants of the session's place were put in swaps once (ADR-0013); absent in older drafts */
 	placeApplied?: boolean;
 };
 

@@ -1,4 +1,4 @@
--- Equipment and places (docs/adr/0012-equipment-places.md)
+-- Equipment and places (docs/adr/0013-equipment-places.md)
 --
 -- * places: where a user trains (« Maison », « Salle », « Bureau ») and the equipment they have there.
 --   equipment holds the keys of movements.equipment (free-exercise-db values: 'dumbbell', 'bands'…),
@@ -31,7 +31,7 @@ create table public.places (
 );
 
 comment on table public.places is
-  'Where a user trains and the equipment they have there (ADR-0012). Read by the app to pick each slot''s variant.';
+  'Where a user trains and the equipment they have there (ADR-0013). Read by the app to pick each slot''s variant.';
 comment on column public.places.equipment is
   'Keys of movements.equipment available at this place.';
 

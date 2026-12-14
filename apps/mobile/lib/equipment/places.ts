@@ -1,4 +1,4 @@
-// Places and their equipment (ADR-0012): where the user trains, what they have there, and the loads
+// Places and their equipment (ADR-0013): where the user trains, what they have there, and the loads
 // that equipment allows. Pure, unit-tested with `npm test`.
 import { EQUIPMENT_LABELS } from "../movement-library.ts";
 

@@ -65,6 +65,19 @@ Its limits are the reason for [ADR-0001](adr/0001-programs-as-data.md): session 
 - The app proposes a **transition** (move on, step back, an alert); the user confirms it with a date and a note, or chooses "Plus tard". The last transition can be undone; a stage can be changed by hand at any time.
 - Pathways need a connection, like the journal. They are in the complete export, and a pathway written by the user (with its indicators, movements, programs and history) can be imported from a JSON file ([IMPORT.md](IMPORT.md)); importing the same file again creates nothing. At the end, the app offers to make a new program active and to start a new pathway; it never does either on its own.
 
+### Plans and navigation
+
+- A **plan** gathers what the user follows at a time: programs, pathways, indicators and **goals** short, medium and long term ([ADR-0011](adr/0011-plans.md)).
+- Four tabs, by intent: Aujourd’hui (what to do now), Mon plan (the plan from above: long-term goal, frieze of the main pathway's stages, tracks, goals, watch rules; and day by day: the program days of the current stage with their cadence, their mode and each exercise's dose and Consignes), Journal, and Progrès (the synthesis and the history of the sessions). Réglages, a rare destination, opens from Aujourd’hui.
+
+### Motivation
+
+- **Regularity** against what the plan expects, not against a session every day: a day is complete when its routines and its journal are done, a week when its sessions done n times a week are; the complete days or weeks in a row, and the active days of the last 30. While a watch rule holds, only the facts are shown ("18 jours actifs sur 30"), never a streak.
+- **Milestones**: each stage passed and each goal achieved is celebrated soberly when it happens (a success haptic and one sentence) and kept on the « Jalons franchis » timeline of the Progression screen.
+- **Personal records** by measure (load, best set, reps without a load, hold, duration, distance), read from the user's own sets without any threshold of the app; « Nouveau record » at the end of a session or a « Routine express », with the trophies won.
+- The strength trophies stay, in a section of the Progression screen shown only once the user did a movement that has some.
+- On the home screen, « Régularité » is always offered; « Jalons franchis » and « Records » show when something happened in the last two weeks.
+
 ### Reminders
 
 - Two reminders, each turned on with its time in Réglages → Rappels, kept on the phone: the sessions due today by the cadence of the program days, and the journal in the evening. Off by default; the permission is asked only when one is turned on.

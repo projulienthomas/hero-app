@@ -10,7 +10,7 @@ import type {
 	SessionWrite,
 } from "../import/records-plan.ts";
 import type { Indicator } from "../journal/indicators.ts";
-import type { Entry } from "../journal/values.ts";
+import { entryRow, type Entry } from "../journal/values.ts";
 import {
 	ENTRY_BATCH,
 	type ExistingMovement,
@@ -26,6 +26,7 @@ import {
 	needsRuleWrite,
 	ruleForSaveSlot,
 	writeProgressionRule,
+	writeTolerance,
 } from "./slot-rule.ts";
 import type {
 	GoalRow,
@@ -106,7 +107,9 @@ export async function readImportContext(
 			(from, to) =>
 				client
 					.from("indicator_entries")
-					.select("indicator_id, entry_date, value_number, value_text")
+					.select(
+						"indicator_id, entry_date, value_number, value_text, value_choices",
+					)
 					.order("entry_date", { ascending: true })
 					.order("indicator_id", { ascending: true })
 					.range(from, to),
@@ -139,7 +142,7 @@ export async function readImportContext(
 				client
 					.from("slots")
 					.select(
-						"id, program_day_id, position, movement_id, superset_group, progression_rule, progression_step, rest_seconds, rest_per_side, tempo, note, cues, effort_cap, is_key_lift, finisher_kind, finisher_count, finisher_load_step, finisher_rest_seconds, finisher_movement_id, set_prescriptions(position, rep_min, rep_max, load_rule, load_value, rest_seconds, label, hold_seconds, distance_m), slot_alternatives(movement_id, position, reason, label, set_count, rep_min, rep_max, hold_seconds, load_kg)",
+						"id, program_day_id, position, movement_id, superset_group, progression_rule, progression_step, rest_seconds, rest_per_side, tempo, note, cues, effort_cap, tolerance, is_key_lift, finisher_kind, finisher_count, finisher_load_step, finisher_rest_seconds, finisher_movement_id, set_prescriptions(position, rep_min, rep_max, load_rule, load_value, rest_seconds, label, hold_seconds, distance_m), slot_alternatives(movement_id, position, reason, label, set_count, rep_min, rep_max, hold_seconds, load_kg)",
 					)
 					.order("program_day_id", { ascending: true })
 					.order("position", { ascending: true })
@@ -169,7 +172,7 @@ export async function readImportContext(
 			pages,
 		),
 		client.from("profiles").select("active_plan_id").maybeSingle(),
-		// Places, matched by name (ADR-0012); also what an imported program is checked against
+		// Places, matched by name (ADR-0013); also what an imported program is checked against
 		fetchAllPages<PlaceRow>(
 			(from, to) =>
 				client
@@ -268,6 +271,7 @@ async function configureSlots(
 		const {
 			progression_rule: rule,
 			progression_step: step,
+			tolerance,
 			...settings
 		} = slot.settings;
 		unwrap(
@@ -284,6 +288,7 @@ async function configureSlots(
 		if (needsRuleWrite(rule, step)) {
 			await writeProgressionRule(client, ids[i], rule, step);
 		}
+		if (tolerance) await writeTolerance(client, ids[i], tolerance);
 		for (const alternative of slot.alternatives) {
 			if (!alternative.reason && !alternative.dose) continue;
 			unwrap(
@@ -304,6 +309,11 @@ async function runStep(client: Client, step: ImportStep) {
 	switch (step.kind) {
 		case "indicator":
 			unwrap(await client.from("indicators").insert(step.row));
+			return;
+		case "indicator_condition":
+			unwrap(
+				await client.from("indicators").update(step.changes).eq("id", step.id),
+			);
 			return;
 		case "movement":
 			unwrap(await client.from("movements").insert(step.row));
@@ -379,9 +389,9 @@ async function runStep(client: Client, step: ImportStep) {
 			return;
 		case "entries":
 			unwrap(
-				await client
-					.from("indicator_entries")
-					.upsert(step.rows, { onConflict: "indicator_id,entry_date" }),
+				await client.from("indicator_entries").upsert(step.rows.map(entryRow), {
+					onConflict: "indicator_id,entry_date",
+				}),
 			);
 			return;
 		case "sessions":
@@ -462,7 +472,7 @@ export async function runJournalImport(
 		unwrap(
 			await client
 				.from("indicator_entries")
-				.upsert(input.writes.slice(from, from + ENTRY_BATCH), {
+				.upsert(input.writes.slice(from, from + ENTRY_BATCH).map(entryRow), {
 					onConflict: "indicator_id,entry_date",
 				}),
 		);

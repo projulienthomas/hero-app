@@ -17,7 +17,7 @@ import { useProgram, usePrograms } from "@/lib/queries/programs";
 import { useStartSession } from "@/lib/session/use-start-session";
 import { useThemeColors } from "@/lib/theme";
 
-// « Où es-tu ? » (ADR-0012): before a program day's session, one tap on the place, the last one used
+// « Où es-tu ? » (ADR-0013): before a program day's session, one tap on the place, the last one used
 // already picked. Each exercise shows the movement that place allows (the slot's own, else its first
 // alternative possible there) and a slot nothing of which is possible is said before starting. The
 // session can still change a movement by hand.

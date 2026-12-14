@@ -3,7 +3,7 @@
 // without anything is never a failure: a streak counts up to yesterday until today is over, and it
 // is always shown with the number of active days over the last 30. Pure, unit-tested with `npm test`.
 import { addDays, dayRange, mondayOf } from "../journal/dates.ts";
-import type { Indicator } from "../journal/indicators.ts";
+import { askedIndicators, type Indicator } from "../journal/indicators.ts";
 import type { Entry } from "../journal/values.ts";
 import type { ActiveDay, DayKey, SessionFact } from "./model.ts";
 
@@ -21,7 +21,11 @@ export function dayStatuses(
 	from: DayKey,
 	to: DayKey,
 	sessions: SessionFact[],
-	indicators: Pick<Indicator, "id" | "cadence" | "archived_at">[],
+	indicators: (Pick<Indicator, "id" | "cadence" | "archived_at"> &
+		Pick<
+			Partial<Indicator>,
+			"ask_after_program_day_id" | "ask_if_indicator_id"
+		>)[],
 	entries: Entry[],
 ): DayStatus[] {
 	const current = indicators.filter(
@@ -49,7 +53,9 @@ export function dayStatuses(
 
 	return dayRange(from, to).map((day) => {
 		const sessionsDone = sessionsByDay.get(day) ?? 0;
-		const journalFilled = current.filter((indicator) =>
+		// An indicator with a condition counts only on the days it is asked
+		const asked = askedIndicators(current, day, { sessions, entries });
+		const journalFilled = asked.filter((indicator) =>
 			entryKeys.has(
 				`${indicator.id}|${indicator.cadence === "weekly" ? mondayOf(day) : day}`,
 			),
@@ -58,7 +64,7 @@ export function dayStatuses(
 			day,
 			sessionsDone,
 			journalFilled,
-			journalTotal: current.length,
+			journalTotal: asked.length,
 			active: sessionsDone > 0 || dailyValueDays.has(day),
 		};
 	});

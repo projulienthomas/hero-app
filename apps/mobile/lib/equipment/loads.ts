@@ -1,4 +1,4 @@
-// The loads a place allows (ADR-0012): a target on dumbbells is the closest dumbbell of the place, a
+// The loads a place allows (ADR-0013): a target on dumbbells is the closest dumbbell of the place, a
 // target on elastic bands is a level that moves one at a time. A variant's own load starts a movement
 // never done. Pure, unit-tested with `npm test`.
 import type { SetTarget } from "../progression/engine.ts";

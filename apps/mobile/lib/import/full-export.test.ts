@@ -248,6 +248,11 @@ function apply(source: Account, steps: ImportStep[]): Account {
 			case "indicator":
 				account.indicators.push({ ...step.row } as Indicator);
 				break;
+			case "indicator_condition":
+				for (const indicator of account.indicators) {
+					if (indicator.id === step.id) Object.assign(indicator, step.changes);
+				}
+				break;
 			case "movement":
 				account.movements.push({ ...step.row, aliases: [] });
 				break;
@@ -415,6 +420,7 @@ function exportOf(account: Account) {
 				note: slot.settings.note || null,
 				cues: slot.settings.cues,
 				effort_cap: slot.settings.effort_cap,
+				tolerance: slot.settings.tolerance ?? null,
 				finisher_kind: slot.settings.finisher_kind,
 				finisher_count: slot.settings.finisher_count,
 				finisher_load_step: slot.settings.finisher_load_step,
@@ -608,6 +614,12 @@ const SEED = {
 							movement: "Mouvement A",
 							cues: { setup: "Position A", stop_rule: "Arrêt A" },
 							effort_cap: 4,
+							tolerance: {
+								pain_max: 3,
+								recovery_minutes: 30,
+								next_day: true,
+								consequence: "Conséquence A",
+							},
 							sets: [
 								{ rep_min: 5, rep_max: 5, hold_seconds: 5 },
 								{ rep_min: 5, rep_max: 5, hold_seconds: 5, distance_m: 20 },
@@ -1375,6 +1387,12 @@ test("a « Routine express », its cues, holds, effort and feel are exported and
 		stop_rule: "Arrêt A",
 	});
 	assert.equal(day.slots[0].effort_cap, 4);
+	assert.deepEqual(day.slots[0].tolerance, {
+		pain_max: 3,
+		recovery_minutes: 30,
+		next_day: true,
+		consequence: "Conséquence A",
+	});
 	assert.deepEqual(day.slots[0].sets[1], {
 		rep_min: 5,
 		rep_max: 5,
@@ -1415,4 +1433,117 @@ test("an existing day run another way gets the file's mode", () => {
 		plan(exportOf(source), apply(changed, again.steps), "x").steps,
 		[],
 	);
+});
+
+test("indicators asked after a day or a « oui », and a multiple choice, are exported and read back", () => {
+	const file = {
+		format: "hero-app.export",
+		version: 2,
+		indicators: [
+			{ name: "Indicateur A", type: "yes_no" },
+			{
+				name: "Indicateur B",
+				type: "scale",
+				ask_after: { program: "Programme A", day: "Jour 1" },
+			},
+			{ name: "Indicateur C", type: "number", ask_if: "Indicateur A" },
+			{
+				name: "Indicateur D",
+				type: "choice",
+				choices: ["Choix 1", "Choix 2", "Choix 3"],
+				multiple: true,
+			},
+		],
+		journal: [
+			{
+				date: "2026-12-01",
+				values: {
+					"Indicateur A": true,
+					"Indicateur C": 3,
+					"Indicateur D": ["Choix 3", "Choix 1"],
+				},
+			},
+		],
+		programs: [{ name: "Programme A", days: [{ name: "Jour 1", slots: [] }] }],
+	};
+	const result = plan(file, emptyAccount(), "cond");
+	const copy = apply(emptyAccount(), result.steps);
+	const day = copy.programs[0].days[0];
+	const byName = (name: string) =>
+		copy.indicators.find((indicator) => indicator.name === name);
+	assert.equal(byName("Indicateur B")?.ask_after_program_day_id, day.id);
+	assert.equal(
+		byName("Indicateur C")?.ask_if_indicator_id,
+		byName("Indicateur A")?.id,
+	);
+	assert.equal(byName("Indicateur D")?.multiple, true);
+	const values = copy.entries.find(
+		(entry) => entry.indicator_id === byName("Indicateur D")?.id,
+	);
+	assert.deepEqual(values?.value_choices, ["Choix 1", "Choix 3"]);
+
+	const data = exportOf(copy);
+	const exported = new Map(
+		data.indicators.map((item: { name: string }) => [item.name, item] as const),
+	);
+	assert.deepEqual(
+		(exported.get("Indicateur B") as { ask_after?: unknown }).ask_after,
+		{ program: "Programme A", day: "Jour 1" },
+	);
+	assert.equal(
+		(exported.get("Indicateur C") as { ask_if?: unknown }).ask_if,
+		"Indicateur A",
+	);
+	assert.deepEqual(data.journal[0].values["Indicateur D"], [
+		"Choix 1",
+		"Choix 3",
+	]);
+	// Read again into the account it came from: nothing to write
+	assert.deepEqual(plan(data, copy, "cond-twice").steps, []);
+	// An older file without these keys reads as before
+	const older = plan(
+		{
+			...file,
+			indicators: [{ name: "Indicateur A", type: "yes_no" }],
+			journal: [],
+			programs: [],
+		},
+		emptyAccount(),
+		"older",
+	);
+	assert.equal(older.steps.length, 1);
+});
+
+test("a condition that points nowhere, or at an indicator that is not yes / no, is an error", () => {
+	const base = { format: "hero-app.export", version: 2 };
+	const unknown = planImport(
+		parsed({
+			...base,
+			indicators: [
+				{ name: "Indicateur B", type: "scale", ask_if: "Indicateur Z" },
+			],
+		}),
+		contextOf(emptyAccount()),
+		options("bad"),
+	);
+	assert.equal(unknown.ok, false);
+	const notYesNo = planImport(
+		parsed({
+			...base,
+			indicators: [
+				{ name: "Indicateur A", type: "scale" },
+				{ name: "Indicateur B", type: "scale", ask_if: "Indicateur A" },
+			],
+		}),
+		contextOf(emptyAccount()),
+		options("bad"),
+	);
+	assert.equal(notYesNo.ok, false);
+	const multipleScale = parseImport(
+		JSON.stringify({
+			...base,
+			indicators: [{ name: "Indicateur A", type: "scale", multiple: true }],
+		}),
+	);
+	assert.equal(multipleScale.ok, false);
 });

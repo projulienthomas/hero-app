@@ -27,7 +27,7 @@ import {
 export const PATHWAY_FORMAT = "hero-app.pathway";
 export const EXPORT_FORMAT = "hero-app.export";
 /**
- * The version the export writes. 4 added places and their equipment (ADR-0012), a variant's own dose
+ * The version the export writes. 4 added places and their equipment (ADR-0013), a variant's own dose
  * (`label`, `sets`, `rep_min`, `rep_max`, `hold_seconds`, `load_kg` of an alternative) and the `place`
  * of a session. 3 added plans and their goals (ADR-0011), and the `plan` of an
  * indicator, a program or a pathway. 2 added what makes the export read back whole: the sessions' exact
@@ -101,12 +101,45 @@ const indicatorObject = z
 		pinned: z.boolean().nullish(),
 		archived: z.boolean().nullish(),
 		plan: planRef,
+		/** A choice: several of its choices can be noted the same day */
+		multiple: z.boolean().nullish(),
+		/** Asked only on the days a session of this program day was done */
+		ask_after: z
+			.object({ program: text(200), day: text(200) })
+			.strict()
+			.nullish(),
+		/** Asked only on the days this yes / no indicator is « oui », by name */
+		ask_if: text(NAME_MAX_LENGTH).nullish(),
 	})
 	.strict();
 
 export type ImportIndicator = z.infer<typeof indicatorObject>;
 
 const indicatorSchema = indicatorObject.superRefine((value, ctx) => {
+	if (value.multiple && value.type !== "choice") {
+		ctx.addIssue({
+			code: z.ZodIssueCode.custom,
+			path: ["multiple"],
+			message: "« multiple » ne sert qu’avec le type choice",
+		});
+		return;
+	}
+	if (value.ask_after && value.ask_if) {
+		ctx.addIssue({
+			code: z.ZodIssueCode.custom,
+			path: ["ask_if"],
+			message: "un indicateur a une seule condition : « ask_after » ou « ask_if »",
+		});
+		return;
+	}
+	if (value.ask_if && nameKey(value.ask_if) === nameKey(value.name)) {
+		ctx.addIssue({
+			code: z.ZodIssueCode.custom,
+			path: ["ask_if"],
+			message: "un indicateur ne peut pas dépendre de lui-même",
+		});
+		return;
+	}
 	if ((value.cadence === "periodic") !== (value.interval_days != null)) {
 		ctx.addIssue({
 			code: z.ZodIssueCode.custom,
@@ -152,6 +185,7 @@ export function indicatorValues(value: ImportIndicator) {
 		lower_is_better:
 			value.type === "choice" ? null : (value.lower_is_better ?? null),
 		pinned: value.pinned ?? false,
+		multiple: value.type === "choice" && value.multiple === true,
 	};
 }
 
@@ -265,6 +299,16 @@ const cuesSchema = z
 	})
 	.strict();
 
+/** The effort tolerance of a slot (lib/session/tolerance.ts), the user's own limits and words */
+const toleranceSchema = z
+	.object({
+		pain_max: z.number().min(0).max(10).nullish(),
+		recovery_minutes: integer(1, 1440).nullish(),
+		next_day: z.boolean().nullish(),
+		consequence: optionalText(500),
+	})
+	.strict();
+
 const slotSchema = z
 	.object({
 		movement: text(200),
@@ -283,6 +327,8 @@ const slotSchema = z
 		cues: cuesSchema.nullish(),
 		/** The effort cap the user wrote, out of 10 */
 		effort_cap: z.number().min(0).max(10).nullish(),
+		/** The effort tolerance; absent in older files: none */
+		tolerance: toleranceSchema.nullish(),
 		finisher: finisherSchema.nullish(),
 		alternatives: z
 			.array(
@@ -298,7 +344,7 @@ const slotSchema = z
 								"connection",
 							])
 							.nullish(),
-						/** A variant's own dose (ADR-0012); a key left out takes the slot's */
+						/** A variant's own dose (ADR-0013); a key left out takes the slot's */
 						label: optionalText(60),
 						sets: integer(1, 20).nullish(),
 						rep_min: integer(1, 86400).nullish(),
@@ -397,12 +443,28 @@ const indicatorCriterion = z
 	.object({
 		kind: z.literal("indicator"),
 		indicator: text(NAME_MAX_LENGTH),
-		aggregate: z.enum(["average", "sum", "min", "max", "matching_days"]),
+		aggregate: z.enum([
+			"average",
+			"sum",
+			"min",
+			"max",
+			"matching_days",
+			"consecutive_days",
+		]),
 		comparator: z.enum(["lte", "gte"]),
 		threshold: z.number(),
 		reference: z.enum(["value", "baseline"]).nullish(),
 		/** With the baseline: the difference in the indicator's unit (absolute) or in % (percent) */
 		reference_mode: z.enum(["absolute", "percent"]).nullish(),
+		/** A rolling reference: the days before the window (missing: the pathway's period) */
+		reference_days: integer(2, 180).nullish(),
+		reference_stat: z.enum(["mean", "median"]).nullish(),
+		/** A yes / no indicator, by name: its « oui » days are left out of the reference */
+		exclude_indicator: text(NAME_MAX_LENGTH).nullish(),
+		/** consecutive_days: the condition that ends a triggered state, held end_count days in a row */
+		end_comparator: z.enum(["lte", "gte"]).nullish(),
+		end_threshold: z.number().nullish(),
+		end_count: integer(1, 180).nullish(),
 		window_days: integer(1, 180),
 		count_min: integer(1, 180).nullish(),
 		count_max: integer(0, 180).nullish(),
@@ -449,6 +511,8 @@ const performanceCriterion = z
 			PERFORMANCE_LIMITS.seconds.min,
 			PERFORMANCE_LIMITS.seconds.max,
 		).nullish(),
+		/** Only a session whose feel stays within the slot's tolerance counts */
+		within_tolerance: z.boolean().nullish(),
 		window_days: integer(1, 180).nullish(),
 		label: labelField,
 	})
@@ -603,7 +667,9 @@ const journalDaySchema = z
 	.object({
 		date: day,
 		/** The indicator's name → its value: a number, true / false, or the text of a choice */
-		values: z.record(z.union([z.number(), z.boolean(), z.string()])),
+		values: z.record(
+			z.union([z.number(), z.boolean(), z.string(), z.array(z.string())]),
+		),
 	})
 	.strict();
 
@@ -669,7 +735,7 @@ const loggedSetSchema = z
 const loggedExerciseSchema = z
 	.object({
 		movement: text(200),
-		/** The slot's movement this one was done as a variant of (ADR-0012): read by people, not imported */
+		/** The slot's movement this one was done as a variant of (ADR-0013): read by people, not imported */
 		variant_of: text(200).nullish(),
 		comment: optionalText(200),
 		effort: z.number().min(0).max(10).nullish(),
@@ -699,7 +765,7 @@ const sessionSchema = z
 		program: text(200).nullish(),
 		program_day: text(200).nullish(),
 		body_weight_kg: z.number().min(0).nullish(),
-		/** The name of the place it was done at (ADR-0012) */
+		/** The name of the place it was done at (ADR-0013) */
 		place: text(40).nullish(),
 		comment: z.string().nullish(),
 		done: z.boolean().nullish(),
@@ -719,7 +785,7 @@ const sessionSchema = z
 
 export type ImportSession = z.infer<typeof sessionSchema>;
 
-// Places (ADR-0012) -----------------------------------------------------------------------------------
+// Places (ADR-0013) -----------------------------------------------------------------------------------
 
 const placeSchema = z
 	.object({
