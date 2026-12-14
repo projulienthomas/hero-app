@@ -142,6 +142,7 @@ export type Database = {
 					indicator_id: string;
 					owner_id: string;
 					updated_at: string;
+					value_choices: string[] | null;
 					value_number: number | null;
 					value_text: string | null;
 				};
@@ -153,6 +154,7 @@ export type Database = {
 					indicator_id: string;
 					owner_id?: string;
 					updated_at?: string;
+					value_choices?: string[] | null;
 					value_number?: number | null;
 					value_text?: string | null;
 				};
@@ -163,6 +165,7 @@ export type Database = {
 					indicator_id?: string;
 					owner_id?: string;
 					updated_at?: string;
+					value_choices?: string[] | null;
 					value_number?: number | null;
 					value_text?: string | null;
 				};
@@ -186,6 +189,8 @@ export type Database = {
 			indicators: {
 				Row: {
 					archived_at: string | null;
+					ask_after_program_day_id: string | null;
+					ask_if_indicator_id: string | null;
 					cadence: Database["public"]["Enums"]["indicator_cadence"];
 					choices: string[];
 					created_at: string;
@@ -196,6 +201,7 @@ export type Database = {
 					lower_is_better: boolean | null;
 					max_value: number | null;
 					min_value: number | null;
+					multiple: boolean;
 					name: string;
 					owner_id: string;
 					pinned: boolean;
@@ -207,6 +213,8 @@ export type Database = {
 				ComputedFields: never;
 				Insert: {
 					archived_at?: string | null;
+					ask_after_program_day_id?: string | null;
+					ask_if_indicator_id?: string | null;
 					cadence?: Database["public"]["Enums"]["indicator_cadence"];
 					choices?: string[];
 					created_at?: string;
@@ -217,6 +225,7 @@ export type Database = {
 					lower_is_better?: boolean | null;
 					max_value?: number | null;
 					min_value?: number | null;
+					multiple?: boolean;
 					name: string;
 					owner_id?: string;
 					pinned?: boolean;
@@ -227,6 +236,8 @@ export type Database = {
 				};
 				Update: {
 					archived_at?: string | null;
+					ask_after_program_day_id?: string | null;
+					ask_if_indicator_id?: string | null;
 					cadence?: Database["public"]["Enums"]["indicator_cadence"];
 					choices?: string[];
 					created_at?: string;
@@ -237,6 +248,7 @@ export type Database = {
 					lower_is_better?: boolean | null;
 					max_value?: number | null;
 					min_value?: number | null;
+					multiple?: boolean;
 					name?: string;
 					owner_id?: string;
 					pinned?: boolean;
@@ -585,6 +597,12 @@ export type Database = {
 					count_max: number | null;
 					count_min: number | null;
 					created_at: string;
+					end_comparator:
+						| Database["public"]["Enums"]["criterion_comparator"]
+						| null;
+					end_count: number | null;
+					end_threshold: number | null;
+					exclude_indicator_id: string | null;
 					group_id: string | null;
 					id: string;
 					indicator_id: string | null;
@@ -599,10 +617,15 @@ export type Database = {
 					perf_reps: number | null;
 					perf_sets: number | null;
 					perf_weight: number | null;
+					perf_within_tolerance: boolean;
 					position: number;
 					program_day_id: string | null;
 					reference: Database["public"]["Enums"]["criterion_reference"];
+					reference_days: number | null;
 					reference_mode: Database["public"]["Enums"]["criterion_reference_mode"];
+					reference_stat:
+						| Database["public"]["Enums"]["reference_statistic"]
+						| null;
 					role: Database["public"]["Enums"]["criterion_role"];
 					session_measure:
 						| Database["public"]["Enums"]["session_measure"]
@@ -623,6 +646,12 @@ export type Database = {
 					count_max?: number | null;
 					count_min?: number | null;
 					created_at?: string;
+					end_comparator?:
+						| Database["public"]["Enums"]["criterion_comparator"]
+						| null;
+					end_count?: number | null;
+					end_threshold?: number | null;
+					exclude_indicator_id?: string | null;
 					group_id?: string | null;
 					id?: string;
 					indicator_id?: string | null;
@@ -639,10 +668,15 @@ export type Database = {
 					perf_reps?: number | null;
 					perf_sets?: number | null;
 					perf_weight?: number | null;
+					perf_within_tolerance?: boolean;
 					position?: number;
 					program_day_id?: string | null;
 					reference?: Database["public"]["Enums"]["criterion_reference"];
+					reference_days?: number | null;
 					reference_mode?: Database["public"]["Enums"]["criterion_reference_mode"];
+					reference_stat?:
+						| Database["public"]["Enums"]["reference_statistic"]
+						| null;
 					role: Database["public"]["Enums"]["criterion_role"];
 					session_measure?:
 						| Database["public"]["Enums"]["session_measure"]
@@ -662,6 +696,12 @@ export type Database = {
 					count_max?: number | null;
 					count_min?: number | null;
 					created_at?: string;
+					end_comparator?:
+						| Database["public"]["Enums"]["criterion_comparator"]
+						| null;
+					end_count?: number | null;
+					end_threshold?: number | null;
+					exclude_indicator_id?: string | null;
 					group_id?: string | null;
 					id?: string;
 					indicator_id?: string | null;
@@ -678,10 +718,15 @@ export type Database = {
 					perf_reps?: number | null;
 					perf_sets?: number | null;
 					perf_weight?: number | null;
+					perf_within_tolerance?: boolean;
 					position?: number;
 					program_day_id?: string | null;
 					reference?: Database["public"]["Enums"]["criterion_reference"];
+					reference_days?: number | null;
 					reference_mode?: Database["public"]["Enums"]["criterion_reference_mode"];
+					reference_stat?:
+						| Database["public"]["Enums"]["reference_statistic"]
+						| null;
 					role?: Database["public"]["Enums"]["criterion_role"];
 					session_measure?:
 						| Database["public"]["Enums"]["session_measure"]
@@ -1399,6 +1444,7 @@ export type Database = {
 					rest_seconds: number | null;
 					superset_group: number | null;
 					tempo: string | null;
+					tolerance: Json | null;
 					updated_at: string;
 				};
 				ComputedFields: never;
@@ -1423,6 +1469,7 @@ export type Database = {
 					rest_seconds?: number | null;
 					superset_group?: number | null;
 					tempo?: string | null;
+					tolerance?: Json | null;
 					updated_at?: string;
 				};
 				Update: {
@@ -1446,6 +1493,7 @@ export type Database = {
 					rest_seconds?: number | null;
 					superset_group?: number | null;
 					tempo?: string | null;
+					tolerance?: Json | null;
 					updated_at?: string;
 				};
 				Relationships: [
@@ -1661,7 +1709,13 @@ export type Database = {
 				| "stagnation"
 				| "connection";
 			body_side: "left" | "right";
-			criterion_aggregate: "average" | "sum" | "min" | "max" | "matching_days";
+			criterion_aggregate:
+				| "average"
+				| "sum"
+				| "min"
+				| "max"
+				| "matching_days"
+				| "consecutive_days";
 			criterion_comparator: "lte" | "gte";
 			criterion_kind:
 				| "indicator"
@@ -1688,6 +1742,7 @@ export type Database = {
 			load_type: "external" | "bodyweight_plus" | "assisted" | "none";
 			movement_measure: "reps" | "duration";
 			performance_metric: "reps" | "duration" | "weight";
+			reference_statistic: "mean" | "median";
 			progression_rule:
 				| "per_set"
 				| "all_sets"
@@ -1851,7 +1906,14 @@ export const Constants = {
 				"connection",
 			],
 			body_side: ["left", "right"],
-			criterion_aggregate: ["average", "sum", "min", "max", "matching_days"],
+			criterion_aggregate: [
+				"average",
+				"sum",
+				"min",
+				"max",
+				"matching_days",
+				"consecutive_days",
+			],
 			criterion_comparator: ["lte", "gte"],
 			criterion_kind: [
 				"indicator",
@@ -1880,6 +1942,7 @@ export const Constants = {
 			load_type: ["external", "bodyweight_plus", "assisted", "none"],
 			movement_measure: ["reps", "duration"],
 			performance_metric: ["reps", "duration", "weight"],
+			reference_statistic: ["mean", "median"],
 			progression_rule: [
 				"per_set",
 				"all_sets",

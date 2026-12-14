@@ -32,6 +32,8 @@ import {
 import {
 	activeIndicators,
 	archiveChanges,
+	askedIndicators,
+	conditionText,
 	draftFromIndicator,
 	emptyDraft,
 	groupIndicators,
@@ -43,8 +45,11 @@ import {
 	type Indicator,
 } from "./indicators.ts";
 import {
+	choicesOf,
 	displayValue,
 	entryDateFor,
+	entryRow,
+	exportValue,
 	formatNumber,
 	journalProgress,
 	latestEntry,
@@ -1042,4 +1047,228 @@ test("export files are named after their day", () => {
 		exportFileName("2026-03-10", "journal"),
 		"hero-app-journal-2026-03-10.csv",
 	);
+});
+
+// Indicators with a condition and multiple choices -------------------------------------------------
+
+const after = indicator({
+	id: "after",
+	name: "Indicateur B",
+	ask_after_program_day_id: "day-1",
+});
+const ifYes = indicator({
+	id: "if-yes",
+	name: "Indicateur C",
+	ask_if_indicator_id: "done",
+});
+const several = indicator({
+	id: "several",
+	name: "Indicateur D",
+	kind: "choice",
+	min_value: null,
+	max_value: null,
+	choices: ["A", "B", "C"],
+	multiple: true,
+});
+const session = (day: string, done: boolean, programDayId = "day-1") => ({
+	programDayId,
+	day,
+	done,
+});
+
+test("an indicator after a program day is asked only once one of its sessions is done that day", () => {
+	const day = "2026-12-07";
+	const ctx = (sessions: ReturnType<typeof session>[]) => ({
+		sessions,
+		entries: [] as Entry[],
+	});
+	assert.deepEqual(askedIndicators([note, after], day, ctx([])), [note]);
+	assert.deepEqual(
+		askedIndicators([note, after], day, ctx([session(day, false)])),
+		[note],
+		"a session not finished does not ask it",
+	);
+	assert.deepEqual(
+		askedIndicators([note, after], day, ctx([session(day, true, "day-2")])),
+		[note],
+		"another program day does not ask it",
+	);
+	assert.deepEqual(
+		askedIndicators([note, after], day, ctx([session("2026-12-06", true)])),
+		[note],
+		"a session the day before does not ask it",
+	);
+	assert.deepEqual(
+		askedIndicators([note, after], day, ctx([session(day, true)])),
+		[note, after],
+	);
+	// A weekly one: a session of its week, up to the day shown
+	const weeklyAfter = { ...after, cadence: "weekly" as const };
+	assert.equal(
+		askedIndicators([weeklyAfter], "2026-12-09", ctx([session(day, true)]))
+			.length,
+		1,
+	);
+	assert.equal(
+		askedIndicators(
+			[weeklyAfter],
+			"2026-12-09",
+			ctx([session("2026-12-10", true)]),
+		).length,
+		0,
+	);
+});
+
+test("an indicator after a yes / no is asked only when it is « oui », never before it is answered", () => {
+	const day = "2026-12-07";
+	const asked = (entries: Entry[]) =>
+		askedIndicators([ifYes], day, { sessions: [], entries }).length === 1;
+	assert.equal(asked([]), false);
+	assert.equal(asked([numberEntry("done", day, 0)]), false);
+	assert.equal(asked([numberEntry("done", "2026-12-06", 1)]), false);
+	assert.equal(asked([numberEntry("done", day, 1)]), true);
+	// A value noted keeps it shown, so it can be read and cleared
+	assert.equal(asked([numberEntry("if-yes", day, 4)]), true);
+});
+
+test("the day's progress leaves out an indicator that is not asked", () => {
+	const day = "2026-12-07";
+	const entries = [numberEntry("note", day, 3)];
+	const asked = askedIndicators([note, after, ifYes], day, {
+		sessions: [],
+		entries,
+	});
+	assert.deepEqual(journalProgress(asked, entries, day), {
+		filled: 1,
+		total: 1,
+	});
+});
+
+test("a condition reads in words, one at most kept by the form", () => {
+	const names = {
+		days: [{ id: "day-1", name: "Jour 1" }],
+		indicators: [done],
+	};
+	assert.equal(conditionText(after, names), "après une séance de « Jour 1 »");
+	assert.equal(conditionText(ifYes, names), "quand « Fait » vaut oui");
+	assert.equal(conditionText(note, names), null);
+	const both = validateDraft({
+		...draftFromIndicator(note),
+		askAfterProgramDayId: "day-1",
+		askIfIndicatorId: "done",
+	});
+	assert.ok(both.ok);
+	if (both.ok) {
+		assert.equal(both.values.ask_after_program_day_id, "day-1");
+		assert.equal(both.values.ask_if_indicator_id, null);
+	}
+	const periodic = validateDraft({
+		...draftFromIndicator(ifYes),
+		cadence: "periodic",
+	});
+	assert.ok(periodic.ok);
+	if (periodic.ok) assert.equal(periodic.values.ask_if_indicator_id, null);
+	const back = validateDraft(draftFromIndicator(several));
+	assert.ok(back.ok && back.values.multiple);
+	const single = validateDraft({ ...draftFromIndicator(note), multiple: true });
+	assert.ok(
+		single.ok && !single.values.multiple,
+		"only a choice takes several",
+	);
+});
+
+test("a multiple choice holds its choices, in the indicator's order, each once", () => {
+	const result = normalizeValue(several, ["C", "A", "C"]);
+	assert.deepEqual(result, {
+		ok: true,
+		value: { value_number: null, value_text: null, value_choices: ["A", "C"] },
+	});
+	assert.deepEqual(normalizeValue(several, "B"), {
+		ok: true,
+		value: { value_number: null, value_text: null, value_choices: ["B"] },
+	});
+	assert.deepEqual(normalizeValue(several, []), { ok: true, value: null });
+	assert.equal(normalizeValue(several, ["Z"]).ok, false);
+	assert.equal(normalizeValue(mood, ["bas"]).ok, false);
+	assert.equal(normalizeValue(several, 3).ok, false);
+});
+
+test("several choices read, export and count each choice", () => {
+	const entry: Entry = {
+		indicator_id: "several",
+		entry_date: "2026-12-07",
+		value_number: null,
+		value_text: null,
+		value_choices: ["A", "C"],
+	};
+	assert.deepEqual(choicesOf(entry), ["A", "C"]);
+	assert.deepEqual(choicesOf(textEntry("mood", "2026-12-07", "bas")), ["bas"]);
+	assert.equal(displayValue(several, entry), "A, C");
+	assert.deepEqual(exportValue(several, entry), ["A", "C"]);
+	assert.equal(
+		exportValue(mood, textEntry("mood", "2026-12-07", "bas")),
+		"bas",
+	);
+	assert.deepEqual(entryRow(textEntry("mood", "2026-12-07", "bas")), {
+		indicator_id: "mood",
+		entry_date: "2026-12-07",
+		value_number: null,
+		value_text: "bas",
+		value_choices: null,
+	});
+	const second: Entry = {
+		...entry,
+		entry_date: "2026-12-08",
+		value_choices: ["A"],
+	};
+	assert.deepEqual(choiceDistribution([entry, second], several, null), [
+		{ choice: "A", count: 2, share: 1 },
+		{ choice: "B", count: 0, share: 0 },
+		{ choice: "C", count: 1, share: 0.5 },
+	]);
+	const csv = buildJournalCsv([several], [entry]);
+	assert.ok(csv.includes('2026-12-07;"A ; C"'), csv);
+	const exported = buildExport({
+		exportedAt: new Date("2026-12-08T10:00:00Z"),
+		indicators: [
+			done,
+			several,
+			{ ...after, ask_after_program_day_id: "day-1" },
+			ifYes,
+		],
+		entries: [entry],
+		programs: [
+			{
+				id: "program-1",
+				name: "Programme A",
+				archived_at: null,
+				program_days: [
+					{
+						id: "day-1",
+						name: "Jour 1",
+						position: 1,
+						cadence: "free",
+						cadence_count: null,
+						min_gap_hours: null,
+						slots: [],
+					},
+				],
+			},
+		],
+		activeProgramId: null,
+		sessions: [],
+		movements: [],
+		pathways: [],
+	});
+	const byName = new Map(
+		exported.indicators.map((item) => [item.name, item] as const),
+	);
+	assert.equal(byName.get("Indicateur D")?.multiple, true);
+	assert.deepEqual(byName.get("Indicateur B")?.ask_after, {
+		program: "Programme A",
+		day: "Jour 1",
+	});
+	assert.equal(byName.get("Indicateur C")?.ask_if, "Fait");
+	assert.equal(byName.get("Fait")?.multiple, undefined);
+	assert.deepEqual(exported.journal[0].values["Indicateur D"], ["A", "C"]);
 });

@@ -4,7 +4,7 @@
 import { dayRange } from "./dates.ts";
 import { exportNames } from "./export.ts";
 import { byPosition, type Indicator } from "./indicators.ts";
-import { indexEntries, type Entry } from "./values.ts";
+import { choicesOf, indexEntries, type Entry } from "./values.ts";
 
 const SEPARATOR = ";";
 const LINE_END = "\r\n";
@@ -16,10 +16,14 @@ export function csvField(value: string): string {
 	return `"${value.replace(/"/g, '""')}"`;
 }
 
-// A value as a spreadsheet reads it: decimal comma, oui / non, or the choice
+/** Between the choices of a multiple choice, in one cell */
+export const CHOICES_SEPARATOR = " ; ";
+
+// A value as a spreadsheet reads it: decimal comma, oui / non, the choice, or the choices joined
 function csvValue(indicator: Indicator, entry: Entry | null): string {
 	if (!entry) return "";
-	if (indicator.kind === "choice") return entry.value_text ?? "";
+	if (indicator.kind === "choice")
+		return choicesOf(entry).join(CHOICES_SEPARATOR);
 	if (entry.value_number === null) return "";
 	if (indicator.kind === "yes_no") {
 		return entry.value_number === 1 ? "oui" : "non";

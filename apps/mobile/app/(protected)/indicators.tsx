@@ -19,6 +19,7 @@ import {
 	byPosition,
 	INDICATOR_TEMPLATES,
 	cadenceText,
+	conditionText,
 	KIND_LABELS,
 	moveInOrder,
 	pinnedIndicators,
@@ -29,17 +30,24 @@ import {
 	useReorderIndicators,
 	useUpdateIndicator,
 } from "@/lib/queries/journal";
+import { usePrograms } from "@/lib/queries/programs";
 import { useThemeColors } from "@/lib/theme";
 
-// "Note de 0 à 10 · chaque semaine · Nuit"
-function summary(indicator: Indicator) {
+// "Note de 0 à 10 · chaque semaine · Nuit", "Choix multiple · après une séance de « Jour 1 »"
+function summary(
+	indicator: Indicator,
+	names: Parameters<typeof conditionText>[1],
+) {
 	return [
 		indicator.kind === "scale"
 			? `Note de ${indicator.min_value} à ${indicator.max_value}`
 			: indicator.kind === "number" && indicator.unit
 				? `Nombre (${indicator.unit})`
-				: KIND_LABELS[indicator.kind],
+				: indicator.kind === "choice" && indicator.multiple
+					? "Choix multiple"
+					: KIND_LABELS[indicator.kind],
 		indicator.cadence === "daily" ? null : cadenceText(indicator),
+		conditionText(indicator, names),
 		indicator.group_name,
 	]
 		.filter(Boolean)
@@ -52,10 +60,16 @@ export default function Indicators() {
 	const router = useRouter();
 	const themeColors = useThemeColors();
 	const indicatorsQuery = useIndicators();
+	const programsQuery = usePrograms();
 	const reorder = useReorderIndicators();
 	const update = useUpdateIndicator();
 
 	const all = indicatorsQuery.data ?? [];
+	// The names a condition reads: the program days, the other indicators
+	const names = {
+		days: (programsQuery.data ?? []).flatMap((program) => program.program_days),
+		indicators: all,
+	};
 	const active = activeIndicators(all);
 	const archived = all
 		.filter((indicator) => indicator.archived_at !== null)
@@ -165,7 +179,9 @@ export default function Indicators() {
 								<Text className="text-base font-semibold">
 									{indicator.name}
 								</Text>
-								<Text className="text-sm text-muted">{summary(indicator)}</Text>
+								<Text className="text-sm text-muted">
+									{summary(indicator, names)}
+								</Text>
 							</Pressable>
 							<TouchableOpacity
 								disabled={index === 0}
@@ -230,7 +246,9 @@ export default function Indicators() {
 								accessibilityLabel={`Modifier ${indicator.name}`}
 							>
 								<Text className="text-base text-muted">{indicator.name}</Text>
-								<Text className="text-sm text-muted">{summary(indicator)}</Text>
+								<Text className="text-sm text-muted">
+									{summary(indicator, names)}
+								</Text>
 							</Pressable>
 							<Button
 								size="sm"

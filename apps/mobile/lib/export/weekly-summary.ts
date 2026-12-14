@@ -9,6 +9,7 @@ import { compareToStart, seriesOf } from "../journal/aggregates.ts";
 import { addDays, dayRange, mondayOf } from "../journal/dates.ts";
 import { byPosition, type Indicator } from "../journal/indicators.ts";
 import {
+	choicesOf,
 	displayValue,
 	formatNumber,
 	indexEntries,
@@ -16,7 +17,12 @@ import {
 } from "../journal/values.ts";
 import { loadLabel } from "../load-format.ts";
 import { isTriggered, type CriterionResult } from "../pathway/criteria.ts";
-import { plural, shortDay, stageSummaryText } from "../pathway/explain.ts";
+import {
+	orText,
+	plural,
+	shortDay,
+	stageSummaryText,
+} from "../pathway/explain.ts";
 import {
 	activeDays,
 	criteriaDays,
@@ -60,6 +66,9 @@ export type SummarySession = {
 	logged_exercises: {
 		created_at: string;
 		comment: string | null;
+		/** The feel noted, and its slot's tolerance, for a performance criterion « sans dépasser » */
+		feel?: unknown;
+		slot?: { tolerance: unknown } | null;
 		movement: {
 			id?: string;
 			name: string;
@@ -148,8 +157,19 @@ function criterionLine(result: CriterionResult, indent = ""): string {
 	const label = STATUS_LABELS[result.status];
 	// A manual criterion's text only repeats its state
 	const text = result.text && result.text !== label ? ` — ${result.text}` : "";
-	return `${indent}- [${label}] ${result.rule}${text}`;
+	return `${indent}- [${label}] ${result.rule}${text}${referenceNote(result)}`;
 }
+
+/** " · référence : 3,2": the value a rolling reference read, so the reader sees what was compared */
+function referenceNote(result: CriterionResult): string {
+	if (!result.criterion.reference_days || result.reference == null) return "";
+	return ` · référence : ${formatNumber(Math.round(result.reference * 10) / 10)}`;
+}
+
+/** A watch rule read day by day or against a rolling reference: its state is worth showing */
+const showsState = (result: CriterionResult) =>
+	result.criterion.aggregate === "consecutive_days" ||
+	Boolean(result.criterion.reference_days);
 
 const TRANSITION_LABELS: Record<TransitionKind, string> = {
 	start: "début, étape",
@@ -181,6 +201,8 @@ function pathwaySections(input: SummaryInput, from: DayKey): string[] {
 									created_at: exercise.created_at,
 									sessions: { date_session: session.date_session },
 									logged_sets: exercise.logged_sets,
+									feel: exercise.feel,
+									slot: exercise.slot ?? null,
 								},
 							]
 						: [],
@@ -244,7 +266,7 @@ function pathwaySections(input: SummaryInput, from: DayKey): string[] {
 			);
 			for (const group of evaluation.groups) {
 				lines.push(
-					`- [${group.status === "met" ? "OK" : "Pas encore"}] ${group.group.label ?? "Groupe"} : ${group.text}`,
+					`- [${group.status === "met" ? "OK" : "Pas encore"}] ${group.group.label ?? (group.group.min_met === 1 && group.results.length > 1 ? orText(group.results.map((result) => result.rule)) : "Groupe")} : ${group.text}`,
 					...group.results.map((result) => criterionLine(result, "  ")),
 				);
 			}
@@ -257,10 +279,19 @@ function pathwaySections(input: SummaryInput, from: DayKey): string[] {
 				lines.push(
 					...triggered.map(
 						(result) =>
-							`- Déclenché : ${result.criterion.label ?? result.rule}${result.text ? ` — ${result.text}` : ""}`,
+							`- Déclenché : ${result.criterion.label ?? result.rule}${result.text ? ` — ${result.text}` : ""}${referenceNote(result)}`,
 					),
 				);
 			}
+			// Days in a row and rolling references not triggered: where they stand
+			lines.push(
+				...evaluation.watch
+					.filter((result) => !isTriggered(result) && showsState(result))
+					.map(
+						(result) =>
+							`- Pas déclenché : ${result.rule}${result.text ? ` — ${result.text}` : ""}${referenceNote(result)}`,
+					),
+			);
 		}
 		blocks.push(lines.join("\n"));
 	});
@@ -355,9 +386,10 @@ function summaryCell(indicator: Indicator, entries: Entry[]): string {
 	}
 	if (indicator.kind === "choice") {
 		const counts = new Map<string, number>();
+		// Each choice ticked counts, several for a multiple choice
 		for (const entry of entries) {
-			if (entry.value_text) {
-				counts.set(entry.value_text, (counts.get(entry.value_text) ?? 0) + 1);
+			for (const choice of choicesOf(entry)) {
+				counts.set(choice, (counts.get(choice) ?? 0) + 1);
 			}
 		}
 		return [...counts]

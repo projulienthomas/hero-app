@@ -26,6 +26,7 @@ import {
 import type { ConflictPolicy } from "../journal/csv-import.ts";
 import { cuesToSave, readCues, type Cues } from "../program/cues.ts";
 import { defaultRange } from "../program/default-prescription.ts";
+import { readTolerance, type Tolerance } from "../session/tolerance.ts";
 import { MAX_PINNED, type Indicator } from "../journal/indicators.ts";
 import type { Entry } from "../journal/values.ts";
 import {
@@ -124,7 +125,7 @@ export type ImportContext = PlansContext & {
 /** A slot of the account as the plan compares it with the file */
 export type ExistingSlot = Omit<
 	SlotSettings,
-	"tempo" | "note" | "cues" | "effort_cap"
+	"tempo" | "note" | "cues" | "effort_cap" | "tolerance"
 > & {
 	id: string;
 	program_day_id: string;
@@ -136,6 +137,8 @@ export type ExistingSlot = Omit<
 	/** Absent in older callers: none */
 	cues?: unknown;
 	effort_cap?: number | null;
+	/** Absent in older callers: none */
+	tolerance?: unknown;
 	set_prescriptions: (SetInput & { position: number })[];
 	slot_alternatives: {
 		movement_id: string;
@@ -203,6 +206,8 @@ export type SlotSettings = {
 	/** The « Consignes », null when there are none */
 	cues: Cues | null;
 	effort_cap: number | null;
+	/** The effort tolerance, null when none (missing: none). Written apart from save_slot */
+	tolerance?: Tolerance | null;
 };
 
 export type SetInput = {
@@ -248,6 +253,16 @@ export type TransitionInsert = {
 
 export type ImportStep =
 	| { kind: "indicator"; label: string; row: IndicatorInsert }
+	/** When a new indicator is asked, set once the program days and indicators it reads exist */
+	| {
+			kind: "indicator_condition";
+			label: string;
+			id: string;
+			changes: {
+				ask_after_program_day_id: string | null;
+				ask_if_indicator_id: string | null;
+			};
+	  }
 	| { kind: "movement"; label: string; row: MovementInsert }
 	| {
 			kind: "program";
@@ -439,7 +454,9 @@ const sameSettings = (slot: ExistingSlot, settings: SlotSettings) =>
 	slot.finisher_rest_seconds === settings.finisher_rest_seconds &&
 	slot.finisher_movement_id === settings.finisher_movement_id &&
 	sameCues(slot.cues, settings.cues) &&
-	(slot.effort_cap ?? null) === settings.effort_cap;
+	(slot.effort_cap ?? null) === settings.effort_cap &&
+	JSON.stringify(readTolerance(slot.tolerance)) ===
+		JSON.stringify(readTolerance(settings.tolerance ?? null));
 
 const orderedSets = (slot: ExistingSlot) =>
 	[...slot.set_prescriptions].sort((a, b) => a.position - b.position);
@@ -549,6 +566,7 @@ export function indicatorDifferences(
 		| "choices"
 		| "cadence"
 		| "interval_days"
+		| "multiple"
 	>,
 	wanted: ReturnType<typeof indicatorValues>,
 ): string[] {
@@ -569,6 +587,12 @@ export function indicatorDifferences(
 		existing.choices.join("\n") !== wanted.choices.join("\n")
 	) {
 		differences.push("choix");
+	}
+	if (
+		existing.kind === "choice" &&
+		(existing.multiple ?? false) !== wanted.multiple
+	) {
+		differences.push("plusieurs réponses");
 	}
 	if (
 		existing.cadence !== wanted.cadence ||
@@ -654,6 +678,7 @@ export function planImport(
 			| "max_value"
 			| "unit"
 			| "choices"
+			| "multiple"
 		>
 	>();
 	// The export says which file it is: a transition to a stage it no longer has was deleted
@@ -848,6 +873,17 @@ export function planImport(
 					finisher_movement_id: finisherMovement,
 					cues: cuesToSave(slot.cues ?? {}),
 					effort_cap: slot.effort_cap ?? null,
+					tolerance: readTolerance(
+						slot.tolerance
+							? {
+									pain_max: slot.tolerance.pain_max ?? undefined,
+									recovery_minutes:
+										slot.tolerance.recovery_minutes ?? undefined,
+									next_day: slot.tolerance.next_day ?? undefined,
+									consequence: slot.tolerance.consequence ?? undefined,
+								}
+							: null,
+					),
 				},
 				sets: slot.sets
 					? slot.sets.map((set, n) => ({
@@ -1019,6 +1055,49 @@ export function planImport(
 			)
 		);
 	};
+
+	// The condition of an indicator the import creates, once the days and indicators it reads exist. An
+	// indicator already in the account keeps its own.
+	(doc.indicators ?? []).forEach((indicator, i) => {
+		const planned = plannedIndicators[i];
+		if (!planned || planned.existingPlanId !== undefined) return;
+		const path = `indicators[${i}]`;
+		if (indicator.ask_after) {
+			const id = dayId(indicator.ask_after, `${path}.ask_after`);
+			if (!id) return;
+			steps.push({
+				kind: "indicator_condition",
+				label: `Condition de « ${indicator.name.trim()} »`,
+				id: planned.id,
+				changes: { ask_after_program_day_id: id, ask_if_indicator_id: null },
+			});
+		} else if (indicator.ask_if) {
+			const condition = indicators.get(key(indicator.ask_if));
+			if (!condition) {
+				fail(
+					`${path}.ask_if`,
+					`indicateur inconnu « ${indicator.ask_if.trim()} » : ni dans ce fichier, ni dans ton journal`,
+				);
+				return;
+			}
+			if (condition.kind !== "yes_no") {
+				fail(
+					`${path}.ask_if`,
+					`« ${condition.name} » n’est pas un indicateur oui / non`,
+				);
+				return;
+			}
+			steps.push({
+				kind: "indicator_condition",
+				label: `Condition de « ${indicator.name.trim()} »`,
+				id: planned.id,
+				changes: {
+					ask_after_program_day_id: null,
+					ask_if_indicator_id: condition.id,
+				},
+			});
+		}
+	});
 
 	// Pathways --------------------------------------------------------------------------------------
 	// Each pathway with its stages, for the goals that point to a stage
@@ -1507,6 +1586,13 @@ function criterionFromFile(
 		perf_reps: null,
 		perf_weight: null,
 		perf_duration_seconds: null,
+		reference_days: null,
+		reference_stat: null,
+		exclude_indicator_id: null,
+		end_comparator: null,
+		end_threshold: null,
+		end_count: null,
+		perf_within_tolerance: false,
 	};
 	switch (item.kind) {
 		case "performance": {
@@ -1550,6 +1636,7 @@ function criterionFromFile(
 				perf_reps: item.reps ?? null,
 				perf_weight: item.weight ?? null,
 				perf_duration_seconds: item.seconds ?? null,
+				perf_within_tolerance: item.within_tolerance ?? false,
 				window_days: item.window_days ?? null,
 			});
 		}
@@ -1563,11 +1650,70 @@ function criterionFromFile(
 			const indicator = resolve.indicator(item.indicator, `${path}.indicator`);
 			if (!indicator) return null;
 			const matching = item.aggregate === "matching_days";
-			if (!matching && (item.count_min != null || item.count_max != null)) {
+			const consecutive = item.aggregate === "consecutive_days";
+			if (consecutive && item.count_max != null) {
+				return resolve.fail(
+					`${path}.count_max`,
+					"des jours de suite se comptent avec « count_min » seulement",
+				);
+			}
+			if (consecutive && item.count_min == null) {
+				return resolve.fail(
+					`${path}.count_min`,
+					"des jours de suite disent combien (« count_min »)",
+				);
+			}
+			if (
+				!matching &&
+				!consecutive &&
+				(item.count_min != null || item.count_max != null)
+			) {
 				return resolve.fail(
 					path,
-					"« count_min » et « count_max » ne servent qu’avec l’agrégat matching_days",
+					"« count_min » et « count_max » ne servent qu’avec les agrégats matching_days et consecutive_days",
 				);
+			}
+			const ends = [item.end_comparator, item.end_threshold, item.end_count];
+			if (ends.some((value) => value != null)) {
+				if (!consecutive) {
+					return resolve.fail(
+						path,
+						"une condition de fin (« end_… ») ne sert qu’avec l’agrégat consecutive_days",
+					);
+				}
+				if (ends.some((value) => value == null)) {
+					return resolve.fail(
+						path,
+						"une condition de fin dit « end_comparator », « end_threshold » et « end_count »",
+					);
+				}
+			}
+			const baseline = item.reference === "baseline";
+			if (
+				!baseline &&
+				(item.reference_days != null ||
+					item.reference_stat != null ||
+					item.exclude_indicator != null)
+			) {
+				return resolve.fail(
+					path,
+					"« reference_days », « reference_stat » et « exclude_indicator » ne servent qu’avec « reference »: baseline",
+				);
+			}
+			let exclude: string | null = null;
+			if (item.exclude_indicator) {
+				const excluded = resolve.indicator(
+					item.exclude_indicator,
+					`${path}.exclude_indicator`,
+				);
+				if (!excluded) return null;
+				if (excluded.kind !== "yes_no") {
+					return resolve.fail(
+						`${path}.exclude_indicator`,
+						"les jours à laisser hors de la référence se lisent sur un indicateur oui / non",
+					);
+				}
+				exclude = excluded.id;
 			}
 			return cleanCriterion({
 				...base,
@@ -1577,6 +1723,12 @@ function criterionFromFile(
 				threshold: item.threshold,
 				reference: item.reference ?? "value",
 				reference_mode: item.reference_mode ?? "absolute",
+				reference_days: item.reference_days ?? null,
+				reference_stat: item.reference_stat ?? null,
+				exclude_indicator_id: exclude,
+				end_comparator: item.end_comparator ?? null,
+				end_threshold: item.end_threshold ?? null,
+				end_count: item.end_count ?? null,
 				window_days: item.window_days,
 				count_min: item.count_min ?? null,
 				count_max: item.count_max ?? null,

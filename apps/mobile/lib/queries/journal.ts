@@ -7,12 +7,13 @@ import {
 
 import { supabase } from "@/config/supabase";
 import type { IndicatorValues } from "@/lib/journal/indicators";
-import type { EntryValue } from "@/lib/journal/values";
+import { entryRow, type EntryValue } from "@/lib/journal/values";
 
 import { fetchAllPages, queryClient, queryKeys, unwrap } from "./client";
 import type { IndicatorEntry, IndicatorRow } from "./types";
 
-const ENTRY_COLUMNS = "indicator_id, entry_date, value_number, value_text";
+const ENTRY_COLUMNS =
+	"indicator_id, entry_date, value_number, value_text, value_choices";
 const SAVE_ENTRY_KEY = [...queryKeys.indicatorEntries, "save"];
 
 // Every indicator of the user in their order, archived ones included (their history stays visible)
@@ -113,7 +114,11 @@ function readCachedEntry(input: EntryInput): EntryValue | null {
 	for (const [, entries] of cached) {
 		const entry = entries?.find((row) => isEntryOf(row, input));
 		if (entry) {
-			return { value_number: entry.value_number, value_text: entry.value_text };
+			return {
+				value_number: entry.value_number,
+				value_text: entry.value_text,
+				value_choices: entry.value_choices ?? null,
+			};
 		}
 	}
 	return null;
@@ -137,11 +142,11 @@ export function useSaveEntry() {
 			}
 			unwrap(
 				await supabase.from("indicator_entries").upsert(
-					{
+					entryRow({
 						indicator_id: input.indicatorId,
 						entry_date: input.date,
 						...input.value,
-					},
+					}),
 					{ onConflict: "indicator_id,entry_date" },
 				),
 			);

@@ -3,6 +3,7 @@
 // pathway (ADR-0004) as the engine reads them. A program day linked to stages is only expected while
 // one of them is current. Pure, unit-tested with `npm test`.
 import { dayKeyOf } from "../journal/dates.ts";
+import { isWithinTolerance } from "../session/tolerance.ts";
 import type { PathwayState } from "./position.ts";
 
 /** A local calendar day, 'yyyy-MM-dd' (see lib/journal/dates.ts) */
@@ -57,6 +58,11 @@ export type PerformanceFact = {
 	/** The local day of its session, or of when it was recorded without one */
 	day: DayKey;
 	sets: PerformanceSet[];
+	/**
+	 * Whether the feel noted for it stays within its slot's tolerance (lib/session/tolerance.ts): true
+	 * without a tolerance, false when the feel goes past it or was not noted. Missing: true.
+	 */
+	withinTolerance?: boolean;
 };
 
 /** The columns of a logged exercise these modules read (a database row with its sets fits) */
@@ -74,18 +80,24 @@ export type PerformanceRow = {
 		weight: number;
 		duration_seconds: number | null;
 	}[];
+	/** The feel noted for the exercise (missing: not read) */
+	feel?: unknown;
+	/** Its slot's tolerance (missing or null: none) */
+	slot?: { tolerance: unknown } | null;
 };
 
 /**
  * Each logged exercise as a performance on its local day (through dayKeyOf, as sessions are): its
  * working sets in order, the exercises of one movement in one session as one. A unilateral set counts once, by its left side, unless only the right side
- * was done (as setsToArrays does for the targets).
+ * was done (as setsToArrays does for the targets). It stays within the tolerance only when every
+ * exercise of it does (lib/session/tolerance.ts).
  */
 export function performanceFacts(rows: PerformanceRow[]): PerformanceFact[] {
 	type Group = {
 		movementId: string;
 		day: DayKey;
 		sets: PerformanceRow["logged_sets"];
+		withinTolerance: boolean;
 	};
 	const bySession = new Map<string, Group>();
 	const groups: Group[] = [];
@@ -93,14 +105,17 @@ export function performanceFacts(rows: PerformanceRow[]): PerformanceFact[] {
 		const working = row.logged_sets.filter((set) => set.kind === "working");
 		const key = row.session_id ? `${row.session_id}:${row.movement_id}` : null;
 		const same = key ? bySession.get(key) : undefined;
+		const within = isWithinTolerance(row.slot?.tolerance ?? null, row.feel);
 		if (same) {
 			same.sets.push(...working);
+			same.withinTolerance &&= within;
 			continue;
 		}
 		const group = {
 			movementId: row.movement_id,
 			day: dayKeyOf(new Date(row.sessions?.date_session ?? row.created_at)),
 			sets: [...working],
+			withinTolerance: within,
 		};
 		if (key) bySession.set(key, group);
 		groups.push(group);
@@ -120,6 +135,7 @@ export function performanceFacts(rows: PerformanceRow[]): PerformanceFact[] {
 				seconds: set.duration_seconds,
 				weight: set.weight,
 			})),
+			withinTolerance: group.withinTolerance,
 		};
 	});
 }
@@ -290,7 +306,11 @@ export type CriterionAggregate =
 	| "sum"
 	| "min"
 	| "max"
-	| "matching_days";
+	| "matching_days"
+	/** The condition holds count_min days in a row */
+	| "consecutive_days";
+/** How a rolling reference sums up its days */
+export type ReferenceStat = "mean" | "median";
 export type CriterionComparator = "lte" | "gte";
 export type SessionMeasure = "sessions" | "active_days" | "adherence";
 
@@ -335,6 +355,18 @@ export type Criterion = {
 	perf_duration_seconds?: number | null;
 	/** The movement's name, when read with the criterion */
 	movement?: { name: string } | null;
+	/** A rolling reference: the days read before the window (null or missing: the pathway's period) */
+	reference_days?: number | null;
+	/** The mean (null or missing) or the median of the reference's values */
+	reference_stat?: ReferenceStat | null;
+	/** A yes / no indicator: the days it is « oui » are left out of the reference */
+	exclude_indicator_id?: string | null;
+	/** Days in a row: the condition that ends a triggered state, held end_count days in a row */
+	end_comparator?: CriterionComparator | null;
+	end_threshold?: number | null;
+	end_count?: number | null;
+	/** A performance: only a session whose feel stays within the slot's tolerance counts */
+	perf_within_tolerance?: boolean;
 };
 
 /** "At least min_met of these criteria" (a pathway_criterion_groups row fits) */

@@ -40,6 +40,7 @@ import { useProgram } from "@/lib/queries/programs";
 import { useSession } from "@/lib/queries/sessions";
 import { hasNoLoad, type Slot, type Trophy } from "@/lib/queries/types";
 import { feelToSave } from "@/lib/session/feel";
+import { sharedTolerance } from "@/lib/session/tolerance";
 import {
 	chronoSeconds,
 	entrySets,
@@ -325,7 +326,11 @@ export default function QuickSession() {
 							"gap-3 rounded-2xl border border-border bg-background p-4",
 						)}
 					>
-						<FeelPicker value={feel} onChange={setFeel} />
+						<FeelPicker
+							value={feel}
+							onChange={setFeel}
+							tolerance={sharedTolerance(slots.map((slot) => slot.tolerance))}
+						/>
 						<Button
 							onPress={handleFinish}
 							// Exercises already logged are enough: a routine whose last step failed can still end

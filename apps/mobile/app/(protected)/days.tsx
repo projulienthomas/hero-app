@@ -20,6 +20,7 @@ import {
 } from "@/lib/journal/dates";
 import {
 	activeIndicators,
+	askedIndicators,
 	pinnedIndicators,
 	routineIndicators,
 } from "@/lib/journal/indicators";
@@ -94,8 +95,12 @@ export default function Days() {
 	);
 	const daySessions = sessions.filter((session) => dayIds.has(session.id));
 	// A periodic indicator is noted when its day comes: never counted as missing here
+	// An indicator with a condition counts only on the days it is asked
 	const progress = journalProgress(
-		routineIndicators(indicators),
+		askedIndicators(routineIndicators(indicators), selected, {
+			sessions: facts,
+			entries,
+		}),
 		entries,
 		selected,
 	);

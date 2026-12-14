@@ -12,6 +12,7 @@ import {
 } from "react-native";
 
 import { Chip } from "@/components/chip";
+import { FeelPicker, type FeelValue } from "@/components/feel-picker";
 import { useUnsavedChangesGuard } from "@/components/form-guard";
 import { CloseHeader, EditHeader, FormHeader } from "@/components/form-header";
 import { FormError } from "@/components/form-error";
@@ -44,6 +45,12 @@ import {
 	type Movement,
 	type SetKind,
 } from "@/lib/queries/types";
+import { feelText, feelToSave, readFeel } from "@/lib/session/feel";
+import {
+	exceededText,
+	readTolerance,
+	toleranceStatus,
+} from "@/lib/session/tolerance";
 import { useThemeColors } from "@/lib/theme";
 
 type FormSet = { count: string; weight: string };
@@ -83,7 +90,8 @@ function MovementNotes(props: { notes: string }) {
 }
 
 // The edit form of a logged exercise (`logged-exercise/[id]?edit=1`, a modal): its movement, its working
-// sets and its note. Warm-ups, finishers, sides and targets are kept as they were.
+// sets, its effort and feel (the answer about the next day comes here) and its note. Warm-ups,
+// finishers, sides and targets are kept as they were.
 function ExerciseForm(props: {
 	exercise: LoggedExerciseWithSession;
 	movements: Movement[];
@@ -93,6 +101,11 @@ function ExerciseForm(props: {
 	const saveExercise = useSaveExercise();
 	const initial = formFromExercise(props.exercise);
 	const [formState, setFormState] = useState<FormState>(initial);
+	const initialFeel: FeelValue = {
+		effort: props.exercise.effort,
+		feel: readFeel(props.exercise.feel),
+	};
+	const [feelValue, setFeelValue] = useState<FeelValue>(initialFeel);
 	// The value refused on save, shown under its row until that row is edited
 	const [problem, setProblem] = useState<TypedSetsProblem | null>(null);
 	const scroll = useFormScroll();
@@ -100,7 +113,8 @@ function ExerciseForm(props: {
 	const hasScrolledToChip = useRef(false);
 
 	const isSaving = saveExercise.isPending;
-	const isDirty = !isSameForm(formState, initial);
+	const isDirty =
+		!isSameForm(formState, initial) || !isSameForm(feelValue, initialFeel);
 	const guard = useUnsavedChangesGuard(isDirty);
 	const movement =
 		props.movements.find((m) => m.id === formState.movementId) ??
@@ -182,6 +196,9 @@ function ExerciseForm(props: {
 				id: props.exercise.id,
 				movementId: movement.id,
 				comment: formState.comment,
+				// Left out (null), the stored effort and feel are kept
+				effort: feelValue.effort,
+				feel: feelToSave(feelValue.feel),
 				sets,
 			},
 			{
@@ -324,6 +341,16 @@ function ExerciseForm(props: {
 			</View>
 
 			<View className="gap-2">
+				<Text className="text-xl font-bold">Ressenti</Text>
+				<FeelPicker
+					value={feelValue}
+					onChange={setFeelValue}
+					showEffort
+					tolerance={readTolerance(props.exercise.slot?.tolerance)}
+				/>
+			</View>
+
+			<View className="gap-2">
 				<Text className="text-xl font-bold">Notes</Text>
 				<TextArea
 					value={formState.comment}
@@ -417,6 +444,9 @@ export default function LoggedExerciseDetail() {
 	const { reps, weights } = setsToArrays(exercise.logged_sets);
 	const movement = exercise.movement;
 	const date = sessionDate(exercise);
+	const feel = feelText(exercise.feel);
+	const tolerance = readTolerance(exercise.slot?.tolerance);
+	const exceeded = toleranceStatus(tolerance, exercise.feel) === "exceeded";
 
 	return (
 		<Screen
@@ -466,6 +496,22 @@ export default function LoggedExerciseDetail() {
 					})}
 				</View>
 			</View>
+
+			{(feel || exceeded) && (
+				<View className="gap-2">
+					<Text className="text-xl font-bold">Ressenti</Text>
+					{feel && (
+						<View className="rounded-lg bg-surface p-4">
+							<Text className="text-sm">{feel}</Text>
+						</View>
+					)}
+					{exceeded && (
+						<View className="rounded-lg border border-danger bg-danger/10 p-3">
+							<Text className="text-sm">{exceededText(tolerance)}</Text>
+						</View>
+					)}
+				</View>
+			)}
 
 			<View className="gap-4">
 				<Text className="text-xl font-bold">Notes</Text>

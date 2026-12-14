@@ -1460,7 +1460,9 @@ test("every sentence, singular and plural, decimal commas", () => {
 		"12 sur 14 prévues · 86 % (80,5 % requis)",
 	);
 	assert.equal(minDaysText(9, 14), "Jour 9 sur 14");
-	assert.equal(groupText(1, 2, 1), "1 sur 2 rempli, 1 requis");
+	assert.equal(groupText(1, 2, 1), "Un au choix : rempli");
+	assert.equal(groupText(0, 2, 1), "Un au choix : à remplir");
+	assert.equal(groupText(1, 1, 1), "1 sur 1 rempli, 1 requis");
 	assert.equal(groupText(3, 6, 3), "3 sur 6 remplis, 3 requis");
 	assert.equal(stageSummaryText(1, 1), "1 critère sur 1 rempli");
 	assert.equal(stageSummaryText(3, 5), "3 critères sur 5 remplis");

@@ -1,5 +1,5 @@
 // The checks of a slot's settings form before save_slot: the rest, each set's range, rest, load step,
-// hold and distance, the finisher and the effort cap. Each problem is tied to the field it concerns so the form can show it there.
+// hold and distance, the finisher, the effort cap and the effort tolerance. Each problem is tied to the field it concerns so the form can show it there.
 // Pure, unit-tested with `npm test`.
 import { parseOptional, type FieldIssue } from "../form.ts";
 import { formatNumber } from "../journal/values.ts";
@@ -8,6 +8,7 @@ import { formatNumber } from "../journal/values.ts";
 export type SlotFormField =
 	| "rest"
 	| "effort-cap"
+	| "tolerance"
 	| `set:${number}`
 	| "finisher"
 	| "finisher-movement"
@@ -40,6 +41,9 @@ export type SlotFormInput = {
 	finisherMovementId: string | null;
 	/** Absent in older callers: no cap */
 	effortCap?: string;
+	/** The effort tolerance as typed; absent in older callers: none */
+	tolerancePainMax?: string;
+	toleranceRecoveryMinutes?: string;
 	sets: {
 		repMin: string;
 		repMax: string;
@@ -183,6 +187,26 @@ export function slotFormIssues(form: SlotFormInput): SlotFormIssue[] {
 		issues.push({
 			field: "effort-cap",
 			message: "Le plafond d’effort est un nombre de 0 à 10.",
+		});
+	}
+	const painMax = parseOptional(form.tolerancePainMax ?? "");
+	const recovery = parseOptional(form.toleranceRecoveryMinutes ?? "");
+	if (
+		painMax !== null &&
+		!(Number.isFinite(painMax) && painMax >= 0 && painMax <= 10)
+	) {
+		issues.push({
+			field: "tolerance",
+			message: "La douleur tolérée est un nombre de 0 à 10.",
+		});
+	} else if (
+		recovery !== null &&
+		!(Number.isInteger(recovery) && recovery >= 1 && recovery <= 1440)
+	) {
+		issues.push({
+			field: "tolerance",
+			message:
+				"Le temps pour revenir est un nombre entier de minutes, de 1 à 1440.",
 		});
 	}
 	if (form.finisherKind === "switch" && !form.finisherMovementId) {

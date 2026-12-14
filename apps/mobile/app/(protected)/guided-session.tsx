@@ -48,6 +48,7 @@ import { hasCues } from "@/lib/program/cues";
 import { durationText, slotDoseLine } from "@/lib/program/dose-text";
 import { hasNoLoad, type ProgressionRule } from "@/lib/queries/types";
 import { feelToSave } from "@/lib/session/feel";
+import { readTolerance } from "@/lib/session/tolerance";
 import type { SetTarget } from "@/lib/progression/engine";
 import {
 	increaseSentence,
@@ -672,7 +673,14 @@ export default function GuidedSession() {
 						{guided.day.slots.find((s) => s.id === feelSlotId)?.movement.name} :
 						effort et ressenti (facultatif)
 					</Text>
-					<FeelPicker value={feelValue} onChange={setFeelValue} showEffort />
+					<FeelPicker
+						value={feelValue}
+						onChange={setFeelValue}
+						showEffort
+						tolerance={readTolerance(
+							guided.day.slots.find((s) => s.id === feelSlotId)?.tolerance,
+						)}
+					/>
 					<View className="flex-row gap-2">
 						<Button
 							size="sm"

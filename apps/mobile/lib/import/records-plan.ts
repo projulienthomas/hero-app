@@ -29,7 +29,14 @@ const count = (n: number, singular: string, plural = `${singular}s`) =>
 /** What a value is checked against: the account's indicator, or the one the import creates */
 export type JournalIndicator = Pick<
 	Indicator,
-	"id" | "name" | "kind" | "min_value" | "max_value" | "choices" | "cadence"
+	| "id"
+	| "name"
+	| "kind"
+	| "min_value"
+	| "max_value"
+	| "choices"
+	| "cadence"
+	| "multiple"
 >;
 
 /** A value of the file not written, with why (the wording of the CSV import) */
@@ -75,7 +82,7 @@ export function planJournal(input: {
 				rejected.push({
 					date: day.date,
 					indicator: indicator.name,
-					value: String(raw),
+					value: Array.isArray(raw) ? raw.join(", ") : String(raw),
 					reason,
 				});
 			if (day.date > input.today) {
@@ -99,7 +106,9 @@ export function planJournal(input: {
 			if (earlier) {
 				if (
 					earlier.value_number !== entry.value_number ||
-					earlier.value_text !== entry.value_text
+					earlier.value_text !== entry.value_text ||
+					(earlier.value_choices ?? []).join("\n") !==
+						(entry.value_choices ?? []).join("\n")
 				) {
 					reject(
 						indicator.cadence === "weekly"

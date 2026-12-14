@@ -11,6 +11,7 @@ import {
 	mondayOf,
 } from "../journal/dates.ts";
 import {
+	askedIndicators,
 	routineIndicators,
 	type Indicator,
 } from "../journal/indicators.ts";
@@ -59,8 +60,12 @@ export type PlannedReminder = {
 export type ReminderState = {
 	days: ActiveDay[];
 	sessions: SessionFact[];
-	/** The indicators still entered (weekly ones count on their week's Monday) */
-	indicators: Pick<Indicator, "id" | "cadence">[];
+	/** The indicators still entered (weekly ones count on their week's Monday), with their condition */
+	indicators: (Pick<Indicator, "id" | "cadence"> &
+		Pick<
+			Partial<Indicator>,
+			"ask_after_program_day_id" | "ask_if_indicator_id"
+		>)[];
 	entries: Entry[];
 };
 
@@ -230,7 +235,12 @@ export function planReminders(
 		const routine = routineIndicators(state.indicators);
 		if (settings.journal.enabled && routine.length > 0) {
 			const at = momentOf(day, settings.journal);
-			const progress = journalProgress(routine, state.entries, day);
+			// An indicator with a condition is expected only once it is asked that day
+			const progress = journalProgress(
+				askedIndicators(routine, day, state),
+				state.entries,
+				day,
+			);
 			if (at >= earliest && progress.filled < progress.total) {
 				planned.push({
 					id: `${REMINDER_ID_PREFIX}journal:${day}`,

@@ -6,6 +6,7 @@ import { Chip } from "@/components/chip";
 import { Text } from "@/components/ui/text";
 import type { Indicator } from "@/lib/journal/indicators";
 import {
+	choicesOf,
 	displayValue,
 	formatNumber,
 	scaleSteps,
@@ -19,8 +20,8 @@ type InputProps = {
 	indicator: Indicator;
 	/** The value stored for the day shown, null when there is none */
 	value: EntryValue | null;
-	/** A tapped or typed value; null clears it */
-	onChange: (raw: number | string | boolean | null) => void;
+	/** A tapped or typed value, the choices ticked of a multiple choice; null clears it */
+	onChange: (raw: number | string | boolean | string[] | null) => void;
 };
 
 // The field of a number: typed freely, saved when the keyboard is dismissed. Mounted again (by its
@@ -166,7 +167,42 @@ export function IndicatorInput(props: InputProps & { error?: string }) {
 				</View>
 			)}
 
-			{indicator.kind === "choice" && (
+			{indicator.kind === "choice" && indicator.multiple && (
+				<View className="flex-row flex-wrap gap-2">
+					{/* Several boxes: a tap ticks or unticks one; a choice removed since stays, to untick */}
+					{[
+						...indicator.choices,
+						...(current ? choicesOf(current) : []).filter(
+							(choice) => !indicator.choices.includes(choice),
+						),
+					].map((choice) => {
+						const ticked = current ? choicesOf(current) : [];
+						const selected = ticked.includes(choice);
+						return (
+							<Chip
+								key={choice}
+								tone="accent"
+								label={choice}
+								accessibilityLabel={`${indicator.name} : ${choice}`}
+								isSelected={selected}
+								onPress={() => {
+									const next = selected
+										? ticked.filter((item) => item !== choice)
+										: [...ticked, choice];
+									props.onChange(
+										next.filter((item) => indicator.choices.includes(item))
+											.length > 0
+											? next.filter((item) => indicator.choices.includes(item))
+											: null,
+									);
+								}}
+							/>
+						);
+					})}
+				</View>
+			)}
+
+			{indicator.kind === "choice" && !indicator.multiple && (
 				<View className="flex-row flex-wrap gap-2">
 					{indicator.choices.map((choice) => {
 						const selected = current?.value_text === choice;

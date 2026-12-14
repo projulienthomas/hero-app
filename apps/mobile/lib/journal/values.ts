@@ -3,10 +3,15 @@
 import { mondayOf } from "./dates.ts";
 import type { Indicator } from "./indicators.ts";
 
-/** The value columns of an entry: a number (scale, number, yes / no as 0 or 1) or a text (choice) */
+/**
+ * The value columns of an entry: a number (scale, number, yes / no as 0 or 1), a text (choice), or
+ * several choices (a multiple choice, value_text null)
+ */
 export type EntryValue = {
 	value_number: number | null;
 	value_text: string | null;
+	/** Missing or null except for a multiple choice indicator */
+	value_choices?: string[] | null;
 };
 
 /** The columns of an entry the journal reads (a database row fits) */
@@ -15,9 +20,20 @@ export type Entry = EntryValue & {
 	entry_date: string;
 };
 
+/** The row written for an entry: every value column, value_choices null unless several choices */
+export function entryRow(entry: Entry) {
+	return {
+		indicator_id: entry.indicator_id,
+		entry_date: entry.entry_date,
+		value_number: entry.value_number,
+		value_text: entry.value_text,
+		value_choices: entry.value_choices ?? null,
+	};
+}
+
 type ValueShape = Pick<
 	Indicator,
-	"kind" | "min_value" | "max_value" | "choices"
+	"kind" | "min_value" | "max_value" | "choices" | "multiple"
 >;
 
 export type ValueResult =
@@ -44,7 +60,7 @@ export function formatNumber(value: number): string {
  */
 export function normalizeValue(
 	indicator: ValueShape,
-	raw: number | string | boolean | null,
+	raw: number | string | boolean | string[] | null,
 ): ValueResult {
 	const fail = (message: string): ValueResult => ({ ok: false, message });
 	const numberValue = (value: number): ValueResult => ({
@@ -52,6 +68,27 @@ export function normalizeValue(
 		value: { value_number: value, value_text: null },
 	});
 	if (raw === null || raw === "") return { ok: true, value: null };
+
+	if (indicator.kind === "choice" && indicator.multiple) {
+		// One choice alone reads as a list of one; nothing ticked clears the value
+		const list = Array.isArray(raw)
+			? raw
+			: typeof raw === "string"
+				? [raw]
+				: null;
+		if (!list) return fail("Coche un ou plusieurs choix.");
+		if (list.some((choice) => !indicator.choices.includes(choice))) {
+			return fail("Ce choix n’existe plus pour cet indicateur.");
+		}
+		// In the order of the indicator's choices, each once
+		const picked = indicator.choices.filter((choice) => list.includes(choice));
+		if (picked.length === 0) return { ok: true, value: null };
+		return {
+			ok: true,
+			value: { value_number: null, value_text: null, value_choices: picked },
+		};
+	}
+	if (Array.isArray(raw)) return fail("Cet indicateur prend une seule valeur.");
 
 	if (indicator.kind === "choice") {
 		if (typeof raw !== "string" || !indicator.choices.includes(raw)) {
@@ -147,12 +184,20 @@ export function journalProgress(
 	return { filled, total: indicators.length };
 }
 
-/** A stored value as the user reads it: "7", "7,5 h", "Oui", or the choice */
+/** The choices of a stored value: several for a multiple choice, one, or none */
+export function choicesOf(value: EntryValue): string[] {
+	if (value.value_choices && value.value_choices.length > 0) {
+		return value.value_choices;
+	}
+	return value.value_text !== null ? [value.value_text] : [];
+}
+
+/** A stored value as the user reads it: "7", "7,5 h", "Oui", the choice, or "A, B" */
 export function displayValue(
 	indicator: Pick<Indicator, "kind" | "unit">,
 	value: EntryValue,
 ): string {
-	if (indicator.kind === "choice") return value.value_text ?? "";
+	if (indicator.kind === "choice") return choicesOf(value).join(", ");
 	if (value.value_number === null) return "";
 	if (indicator.kind === "yes_no") {
 		return value.value_number === 1 ? "Oui" : "Non";
@@ -161,11 +206,14 @@ export function displayValue(
 	return indicator.unit ? `${text} ${indicator.unit}` : text;
 }
 
-/** A stored value for the JSON export: a number, true / false, or the choice */
+/** A stored value for the JSON export: a number, true / false, the choice, or a list of choices */
 export function exportValue(
-	indicator: Pick<Indicator, "kind">,
+	indicator: Pick<Indicator, "kind" | "multiple">,
 	value: EntryValue,
-): number | boolean | string | null {
+): number | boolean | string | string[] | null {
+	if (indicator.kind === "choice" && indicator.multiple) {
+		return choicesOf(value);
+	}
 	if (indicator.kind === "choice") return value.value_text;
 	if (value.value_number === null) return null;
 	if (indicator.kind === "yes_no") return value.value_number === 1;
