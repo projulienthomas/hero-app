@@ -23,6 +23,10 @@ import {
 import { Sheet } from "@/components/sheet";
 import { TimerCompact } from "@/components/timer-compact";
 import { Text } from "@/components/ui/text";
+import { availableAt } from "@/lib/equipment/places";
+import { resolveDay, swapsOf, variantBadge } from "@/lib/equipment/resolve";
+import { prescriptionTemplate } from "@/lib/equipment/template";
+import { alternativeDone, slotAsVariant } from "@/lib/equipment/variant";
 import { errorMessage } from "@/lib/errors";
 import {
 	COUNT_MAX_LENGTH,
@@ -36,6 +40,7 @@ import { hasCues } from "@/lib/program/cues";
 import { slotDoseLine } from "@/lib/program/dose-text";
 import { useSaveExercise } from "@/lib/queries/exercises";
 import { useMovementSettings } from "@/lib/queries/movements";
+import { usePlaces } from "@/lib/queries/places";
 import { useProgram } from "@/lib/queries/programs";
 import { useSession } from "@/lib/queries/sessions";
 import { hasNoLoad, type Slot, type Trophy } from "@/lib/queries/types";
@@ -103,6 +108,7 @@ export default function QuickSession() {
 		sessionQuery.data?.program_day?.program_id ?? null,
 	);
 	const settingsQuery = useMovementSettings();
+	const placesQuery = usePlaces();
 	const saveExercise = useSaveExercise();
 	const finishing = useFinishSession();
 
@@ -116,6 +122,9 @@ export default function QuickSession() {
 	const [formProblem, setFormProblem] = useState<string | null>(null);
 	const [feel, setFeel] = useState<FeelValue>({ effort: null, feel: null });
 	const [isFinishing, setIsFinishing] = useState(false);
+	// The movement picked by hand for a slot, over the place's choice
+	const [picks, setPicks] = useState<Record<string, string>>({});
+	const [variantFor, setVariantFor] = useState<string | null>(null);
 	// The slots the server confirmed: a retry after a failure sends nothing twice
 	const [savedSlots, setSavedSlots] = useState<string[]>([]);
 	// Logged exercise ids chosen once per slot: a retry rewrites the same rows
@@ -129,9 +138,27 @@ export default function QuickSession() {
 		programQuery.data?.program_days.find(
 			(d) => d.id === session?.program_day_id,
 		) ?? null;
-	const slots = (day?.slots ?? []).map((slot) =>
+	const baseSlots = (day?.slots ?? []).map((slot) =>
 		slotWithMovementSettings(slot, settings),
 	);
+	// Where the routine is done (ADR-0012): each slot's movement is the one its equipment allows, and a
+	// variant brings its own dose. A movement picked by hand wins.
+	const place =
+		(placesQuery.data ?? []).find((item) => item.id === session?.place_id) ??
+		null;
+	const placeSwaps = swapsOf(resolveDay(baseSlots, place));
+	const movementIdOf = (slot: Slot) =>
+		picks[slot.id] ?? placeSwaps[slot.id] ?? slot.movement_id;
+	const slots = baseSlots.map((slot) => {
+		const movementId = movementIdOf(slot);
+		const movement =
+			alternativeDone(slot.alternatives, movementId)?.movement ?? slot.movement;
+		return slotAsVariant(
+			slot,
+			movementId,
+			prescriptionTemplate(slot, movement),
+		);
+	});
 	// Slots this session already logged (from the session screen, or a routine saved halfway)
 	const loggedSlots = new Set(
 		(session?.logged_exercises ?? [])
@@ -139,8 +166,24 @@ export default function QuickSession() {
 			.filter((id): id is string => id !== null && !savedSlots.includes(id)),
 	);
 
-	const entryOf = (slot: Slot) =>
-		entries[slot.id] ?? prefilledEntry(quickSlot(slot));
+	// A variant's own load fills the load of a movement done with one
+	const entryOf = (slot: Slot) => {
+		if (entries[slot.id]) return entries[slot.id];
+		const prefilled = prefilledEntry(quickSlot(slot));
+		const load = alternativeDone(slot.alternatives, slot.movement_id)?.load_kg;
+		return load != null && !hasNoLoad(slot.movement)
+			? { ...prefilled, weight: load }
+			: prefilled;
+	};
+	// Another movement for the slot: what was noted for the one before is dropped
+	const pickMovement = (slotId: string, movementId: string) => {
+		setPicks((current) => ({ ...current, [slotId]: movementId }));
+		setEntries((current) => {
+			const { [slotId]: _, ...rest } = current;
+			return rest;
+		});
+		setVariantFor(null);
+	};
 	const toggle = (slotId: string) =>
 		setChecked((current) =>
 			current.includes(slotId)
@@ -305,6 +348,8 @@ export default function QuickSession() {
 	}
 
 	const cuesSlot = slots.find((slot) => slot.id === cuesFor) ?? null;
+	// The slot as the program writes it: its own movement and its alternatives, to pick one
+	const variantSlot = baseSlots.find((slot) => slot.id === variantFor) ?? null;
 	// A slot counts once ticked, logged before or saved by this screen, even if unticked while it saved
 	const doneCount = slots.filter(
 		(slot) =>
@@ -362,6 +407,13 @@ export default function QuickSession() {
 				const measure = slot.movement.measure;
 				const chrono = chronoSeconds(entry, measure);
 				const edited = entries[slot.id] !== undefined;
+				const base = baseSlots.find((item) => item.id === slot.id) ?? slot;
+				const isPlaceVariant =
+					placeSwaps[slot.id] !== undefined &&
+					slot.movement_id === placeSwaps[slot.id];
+				const variantLabel =
+					alternativeDone(base.alternatives, slot.movement_id)?.label ?? null;
+				const canChange = !isLogged && base.alternatives.length > 0;
 				return (
 					<View
 						key={slot.id}
@@ -418,6 +470,32 @@ export default function QuickSession() {
 										<PencilIcon size={12} color={themeColors.mutedForeground} />
 									)}
 								</Pressable>
+								{(isPlaceVariant || canChange) && (
+									<View className="mt-1 flex-row flex-wrap items-center gap-2">
+										{isPlaceVariant && place && (
+											<View className="rounded-full bg-accent-soft px-2 py-0.5">
+												<Text className="text-xs font-medium text-accent-soft-foreground">
+													{variantBadge(place.name)}
+												</Text>
+											</View>
+										)}
+										{variantLabel && (
+											<Text className="text-xs text-muted">{variantLabel}</Text>
+										)}
+										{canChange && (
+											<Pressable
+												onPress={() => setVariantFor(slot.id)}
+												accessibilityRole="button"
+												accessibilityLabel={`Changer d’exercice pour ${slot.movement.name}`}
+												hitSlop={6}
+											>
+												<Text className="text-xs font-medium text-accent">
+													Changer
+												</Text>
+											</Pressable>
+										)}
+									</View>
+								)}
 							</View>
 						</View>
 						{!isLogged &&
@@ -467,6 +545,43 @@ export default function QuickSession() {
 					</View>
 				);
 			})}
+
+			<Sheet
+				isOpen={variantSlot !== null}
+				onClose={() => setVariantFor(null)}
+				title="Exercice fait aujourd’hui"
+			>
+				{variantSlot && (
+					<View className="gap-2">
+						{[
+							variantSlot.movement,
+							...variantSlot.alternatives.map((a) => a.movement),
+						].map((option) => {
+							const possible = !place || availableAt(option.equipment, place);
+							const isCurrent = option.id === movementIdOf(variantSlot);
+							return (
+								<Pressable
+									key={option.id}
+									onPress={() => pickMovement(variantSlot.id, option.id)}
+									accessibilityRole="button"
+									accessibilityState={{ selected: isCurrent }}
+									className={cn(
+										"rounded-xl border p-3",
+										isCurrent ? "border-accent bg-accent-soft" : "border-border",
+									)}
+								>
+									<Text className="font-medium">{option.name}</Text>
+									{!possible && place && (
+										<Text className="text-xs text-muted">
+											Pas le matériel à {place.name}
+										</Text>
+									)}
+								</Pressable>
+							);
+						})}
+					</View>
+				)}
+			</Sheet>
 
 			<CuesSheet
 				title={cuesSlot?.movement.name ?? ""}

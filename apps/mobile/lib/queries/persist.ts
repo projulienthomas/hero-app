@@ -18,6 +18,8 @@ const OFFLINE_QUERY_KEYS = [
 	queryKeys.programs,
 	[...queryKeys.exercises, "last"],
 	queryKeys.movementSettings,
+	// The places: the guided session rounds its targets to the place's equipment (ADR-0012)
+	queryKeys.places,
 ];
 
 function isOfflineQuery(query: Query) {

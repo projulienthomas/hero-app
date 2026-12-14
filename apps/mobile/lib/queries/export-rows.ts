@@ -13,6 +13,7 @@ import { fetchPathways } from "./pathway-rows.ts";
 import { fetchAllPages, unwrapMaybe, type Client } from "./results.ts";
 import type {
 	GoalRow,
+	PlaceRow,
 	IndicatorEntry,
 	IndicatorRow,
 	PathwayDetail,
@@ -22,10 +23,10 @@ import type {
 // Names instead of ids: the export is read by a person or a language model. Day ids only link the
 // pathways to their days; they are not written.
 const PROGRAMS_SELECT =
-	"id, name, archived_at, plan_id, program_days(id, name, position, cadence, cadence_count, min_gap_hours, execution_mode, slots(position, is_key_lift, superset_group, progression_rule, progression_step, rest_seconds, rest_per_side, tempo, note, cues, effort_cap, finisher_kind, finisher_count, finisher_load_step, finisher_rest_seconds, movement:movements!slots_movement_id_fkey(name), finisher_movement:movements!slots_finisher_movement_id_fkey(name), alternatives:slot_alternatives(position, reason, movement:movements(name)), set_prescriptions(position, rep_min, rep_max, load_rule, load_value, rest_seconds, label, hold_seconds, distance_m)))";
+	"id, name, archived_at, plan_id, program_days(id, name, position, cadence, cadence_count, min_gap_hours, execution_mode, slots(position, is_key_lift, superset_group, progression_rule, progression_step, rest_seconds, rest_per_side, tempo, note, cues, effort_cap, finisher_kind, finisher_count, finisher_load_step, finisher_rest_seconds, movement:movements!slots_movement_id_fkey(name), finisher_movement:movements!slots_finisher_movement_id_fkey(name), alternatives:slot_alternatives(position, reason, label, set_count, rep_min, rep_max, hold_seconds, load_kg, movement:movements(name)), set_prescriptions(position, rep_min, rep_max, load_rule, load_value, rest_seconds, label, hold_seconds, distance_m)))";
 
 const SESSIONS_SELECT =
-	"id, program_day_id, date_session, started_at, ended_at, label, body_weight, comment, is_done, program_day:program_days(name, program:programs(name)), logged_exercises(created_at, comment, effort, feel, movement:movements(id, name, measure, load_type), logged_sets(set_order, kind, side, weight, reps, duration_seconds, hold_seconds, distance_m, effort, completed_at, target_weight, target_rep_min, target_rep_max, target_reason))";
+	"id, program_day_id, date_session, started_at, ended_at, label, body_weight, comment, is_done, program_day:program_days(name, program:programs(name)), place:places(name), logged_exercises(created_at, comment, effort, feel, movement:movements(id, name, measure, load_type), slot:slots(movement_id, movement:movements!slots_movement_id_fkey(id, name)), logged_sets(set_order, kind, side, weight, reps, duration_seconds, hold_seconds, distance_m, effort, completed_at, target_weight, target_rep_min, target_rep_max, target_reason))";
 
 // Sessions carry their exercises and sets: smaller pages keep each answer light
 const SESSIONS_PAGE_SIZE = 100;
@@ -43,6 +44,8 @@ export type ExportRows = {
 	plans: PlanRow[];
 	goals: GoalRow[];
 	activePlanId: string | null;
+	/** Places and their equipment (ADR-0012) */
+	places: PlaceRow[];
 };
 
 export type ExportScope = "all" | "journal";
@@ -94,6 +97,7 @@ export async function fetchExportRows(
 			plans: [],
 			goals: [],
 			activePlanId: null,
+			places: [],
 		};
 	}
 	const [
@@ -106,6 +110,7 @@ export async function fetchExportRows(
 		profile,
 		plans,
 		goals,
+		places,
 	] = await Promise.all([
 		journal,
 		fetchAllPages<ExportProgram>(
@@ -177,6 +182,16 @@ export async function fetchExportRows(
 					.range(from, to),
 			exportPage,
 		),
+		fetchAllPages<PlaceRow>(
+			(from, to) =>
+				client
+					.from("places")
+					.select("*")
+					.order("position", { ascending: true })
+					.order("id", { ascending: true })
+					.range(from, to),
+			exportPage,
+		),
 	]);
 	return {
 		...rows,
@@ -189,5 +204,6 @@ export async function fetchExportRows(
 		plans,
 		goals,
 		activePlanId: unwrapMaybe(profile)?.active_plan_id ?? null,
+		places,
 	};
 }

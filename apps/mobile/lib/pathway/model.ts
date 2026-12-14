@@ -54,6 +54,11 @@ export type PerformanceSet = {
 /** A movement done once: its working sets and the local day it was done */
 export type PerformanceFact = {
 	movementId: string;
+	/**
+	 * The movement of the slot it was done for, when it was done as one of that slot's variants
+	 * (ADR-0012): a criterion on the slot's movement counts it. Absent otherwise.
+	 */
+	slotMovementId?: string | null;
 	/** The local day of its session, or of when it was recorded without one */
 	day: DayKey;
 	sets: PerformanceSet[];
@@ -66,6 +71,8 @@ export type PerformanceRow = {
 	session_id: string | null;
 	created_at: string;
 	sessions: { date_session: string } | null;
+	/** The slot it was logged for, with that slot's movement; absent in older callers */
+	slot?: { movement_id: string } | null;
 	logged_sets: {
 		set_order: number;
 		kind: string;
@@ -84,6 +91,7 @@ export type PerformanceRow = {
 export function performanceFacts(rows: PerformanceRow[]): PerformanceFact[] {
 	type Group = {
 		movementId: string;
+		slotMovementId: string | null;
 		day: DayKey;
 		sets: PerformanceRow["logged_sets"];
 	};
@@ -97,8 +105,10 @@ export function performanceFacts(rows: PerformanceRow[]): PerformanceFact[] {
 			same.sets.push(...working);
 			continue;
 		}
+		const slotMovement = row.slot?.movement_id ?? null;
 		const group = {
 			movementId: row.movement_id,
+			slotMovementId: slotMovement !== row.movement_id ? slotMovement : null,
 			day: dayKeyOf(new Date(row.sessions?.date_session ?? row.created_at)),
 			sets: [...working],
 		};
@@ -114,6 +124,7 @@ export function performanceFacts(rows: PerformanceRow[]): PerformanceFact[] {
 		const side = !left.some(done) && right.some(done) ? right : left;
 		return {
 			movementId: group.movementId,
+			...(group.slotMovementId ? { slotMovementId: group.slotMovementId } : {}),
 			day: group.day,
 			sets: side.map((set) => ({
 				reps: set.reps,

@@ -677,3 +677,38 @@ test("a performance criterion reads the best session of its movement, with its v
 		/« Exercice B » : 3 séries d’au moins 20 répétitions[^\n]*Actuel : 3×18 sur 3×20/,
 	);
 });
+
+test("a session says its place, and an exercise the variant it was of", () => {
+	const text = weeklySummary({
+		today: TODAY,
+		window: 7,
+		indicators: [],
+		entries: [],
+		programs: [],
+		pathways: [],
+		sessions: [
+			session(TODAY, {
+				place: { name: "Lieu A" },
+				logged_exercises: [
+					{
+						created_at: noon(TODAY),
+						comment: null,
+						slot: { movement_id: "m-a", movement: { id: "m-a", name: "Exercice A" } },
+						movement: { id: "m-b", name: "Exercice B", measure: "reps", load_type: "external" },
+						logged_sets: sets([{ weight: 4, reps: 12 }]),
+					},
+					{
+						created_at: noon(TODAY),
+						comment: null,
+						slot: { movement_id: "m-c", movement: { id: "m-c", name: "Exercice C" } },
+						movement: { id: "m-c", name: "Exercice C", measure: "reps", load_type: "external" },
+						logged_sets: sets([{ weight: 10, reps: 8 }]),
+					},
+				],
+			}),
+		],
+	});
+	assert.match(text, /Lieu : Lieu A\n/);
+	assert.match(text, /- Exercice B \(variante de Exercice A\) : 4 kg × 12\n/);
+	assert.match(text, /- Exercice C : 10 kg × 8/);
+});

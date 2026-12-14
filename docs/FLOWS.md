@@ -105,6 +105,23 @@ flowchart TD
 - Deleting the current stage is refused: change stage first.
 - On a stage, each day of « À faire pendant cette étape » opens on its exercises with their dose ("2 × 5 tenues de 5 s · effort ≤ 4/10"); an exercise opens its movement, its « i » its Consignes. The stage's note is laid out lightly: a line « Titre : » becomes a section title, lines starting with « - » a list.
 
+### Train in several places
+
+```mermaid
+flowchart TD
+  settings["Settings: Mon matériel"] --> places["places<br/>Maison · Salle · Bureau, each with its equipment"]
+  places --> placeEdit["place-edit/[id]<br/>name · equipment · lightest dumbbell and step · band levels"]
+  start["Home or new session sheet: Démarrer a program day"] --> where{"Places?"}
+  where -- none --> run["Guided session or Routine express, as before"]
+  where -- yes --> sheet["session-place: Où es-tu ?<br/>last place picked · each exercise's variant · warning when none is possible"]
+  sheet --> run2["Session with the place: badge « variante Maison », the variant's dose, loads of the place"]
+```
+
+- The variant of a slot is its own movement, else its first alternative by position, that the place's equipment allows ([ADR-0012](adr/0012-equipment-places.md)). A slot with nothing possible is said before starting and runs its own movement; the user can skip it.
+- The guided session can still swap a movement by hand before the slot's first set; the Routine express offers « Changer » on each exercise with alternatives.
+- A target on dumbbells is the closest dumbbell of the place; on elastic bands, a level that moves one at a time. A variant's own dose and load (slot settings, « Variantes ») replace the slot's.
+- Importing a program lists, for each place, the exercises it cannot do with the program's alternatives possible there, else library movements on the same muscle, as suggestions. Nothing is replaced.
+
 ### Follow a plan and its goals
 
 ```mermaid

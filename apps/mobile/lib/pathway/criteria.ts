@@ -353,7 +353,10 @@ function evaluatePerformance(
 	const start = windowStart(c.window_days, ctx);
 	const facts = (ctx.performances ?? []).filter(
 		(fact) =>
-			fact.movementId === c.movement_id &&
+			// A variant done for a slot of this movement counts (ADR-0012); a criterion on a movement
+			// that is itself a variant counts that movement only
+			(fact.movementId === c.movement_id ||
+				fact.slotMovementId === c.movement_id) &&
 			fact.day >= start &&
 			fact.day <= ctx.today,
 	);

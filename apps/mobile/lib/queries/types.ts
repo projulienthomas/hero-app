@@ -42,7 +42,14 @@ export type SlotAlternative = {
 	position: number;
 	reason: Enums<"alternative_reason"> | null;
 	movement: Movement;
-};
+} & Partial<
+	Pick<
+		Tables<"slot_alternatives">,
+		"label" | "set_count" | "rep_min" | "rep_max" | "hold_seconds" | "load_kg"
+	>
+>;
+
+export type PlaceRow = Tables<"places">;
 
 export type Slot = Tables<"slots"> & {
 	movement: Movement;

@@ -37,6 +37,7 @@ test("the preview comes from a paged list, with defaults for what it lacks", () 
 	assert.deepEqual(preview, {
 		id: "b",
 		date_session: "2026-03-02T18:30:00.000Z",
+		place_id: null,
 		label: "Séance A",
 		is_done: true,
 		program_day_id: null,

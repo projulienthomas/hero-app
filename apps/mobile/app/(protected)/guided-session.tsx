@@ -390,6 +390,9 @@ export default function GuidedSession() {
 	const supersetMembers = slot?.superset_group
 		? guided.day.slots.filter((s) => s.superset_group === slot.superset_group)
 		: [];
+	// The variant the place chose for this slot, and a band's load read as a level (ADR-0012)
+	const variant = step ? guided.variantOf(step) : null;
+	const isLevel = step ? guided.isLevel(step) : false;
 	const rest = draft?.rest ?? null;
 	const showRest = rest && restPhase(rest, guided.now) !== "done";
 	const doneCount = guided.queue.filter(
@@ -441,6 +444,20 @@ export default function GuidedSession() {
 						</Pressable>
 						<View className="flex-1">
 							<Text className="text-xl font-bold">{movement.name}</Text>
+							{variant && (variant.badge || variant.label) && (
+								<View className="flex-row flex-wrap items-center gap-2">
+									{variant.badge && (
+										<View className="rounded-full bg-accent-soft px-2 py-0.5">
+											<Text className="text-xs font-medium text-accent-soft-foreground">
+												{variant.badge}
+											</Text>
+										</View>
+									)}
+									{variant.label && (
+										<Text className="text-sm text-muted">{variant.label}</Text>
+									)}
+								</View>
+							)}
 							<Text className="text-sm text-muted">
 								{step.kind === "working"
 									? `Série ${step.setIndex + 1}/${setCount}`
@@ -595,7 +612,9 @@ export default function GuidedSession() {
 					<View className="flex-row gap-3">
 						{!noLoad && (
 							<View className="flex-1">
-								<Text className="text-sm text-muted mb-1">Charge (kg)</Text>
+								<Text className="text-sm text-muted mb-1">
+									{isLevel ? "Niveau d’élastique" : "Charge (kg)"}
+								</Text>
 								<Input
 									variant="secondary"
 									value={weight}
@@ -607,7 +626,9 @@ export default function GuidedSession() {
 									maxLength={LOAD_MAX_LENGTH}
 									keyboardType="decimal-pad"
 									placeholder="0"
-									accessibilityLabel="Charge en kilos"
+									accessibilityLabel={
+										isLevel ? "Niveau d’élastique" : "Charge en kilos"
+									}
 								/>
 							</View>
 						)}

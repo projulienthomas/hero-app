@@ -219,6 +219,8 @@ export type SessionInsert = {
 	body_weight: number;
 	is_done: boolean;
 	comment: string | null;
+	/** Only when the file names a place the account has or the import creates (ADR-0012) */
+	place_id?: string;
 };
 
 // A feel as the file has it, without the keys it leaves empty
@@ -298,6 +300,8 @@ export function planSessions(input: {
 	newId: () => string;
 	movementId: (name: string, path: string) => string | null;
 	programDay: (program: string, day: string) => string | null;
+	/** The place of that name (ADR-0012); missing: sessions keep no place */
+	place?: (name: string) => string | null;
 }): SessionsPlan {
 	const plan: SessionsPlan = {
 		writes: [],
@@ -413,6 +417,7 @@ export function planSessions(input: {
 		}
 
 		const id = input.newId();
+		const placeId = session.place ? (input.place?.(session.place) ?? null) : null;
 		plan.writes.push({
 			row: {
 				id,
@@ -427,6 +432,7 @@ export function planSessions(input: {
 				body_weight: session.body_weight_kg ?? 0,
 				is_done: session.done ?? false,
 				comment: blankToNull(session.comment),
+				...(placeId ? { place_id: placeId } : {}),
 			},
 			exercises: toWrite(0, id),
 		});

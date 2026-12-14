@@ -1025,6 +1025,54 @@ export type Database = {
 					},
 				];
 			};
+			places: {
+				Row: {
+					band_levels: number | null;
+					created_at: string;
+					dumbbell_min_kg: number | null;
+					dumbbell_step_kg: number | null;
+					equipment: string[];
+					id: string;
+					name: string;
+					owner_id: string;
+					position: number;
+					updated_at: string;
+				};
+				ComputedFields: never;
+				Insert: {
+					band_levels?: number | null;
+					created_at?: string;
+					dumbbell_min_kg?: number | null;
+					dumbbell_step_kg?: number | null;
+					equipment?: string[];
+					id?: string;
+					name: string;
+					owner_id?: string;
+					position?: number;
+					updated_at?: string;
+				};
+				Update: {
+					band_levels?: number | null;
+					created_at?: string;
+					dumbbell_min_kg?: number | null;
+					dumbbell_step_kg?: number | null;
+					equipment?: string[];
+					id?: string;
+					name?: string;
+					owner_id?: string;
+					position?: number;
+					updated_at?: string;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "places_owner_id_fkey";
+						columns: ["owner_id"];
+						isOneToOne: false;
+						referencedRelation: "profiles";
+						referencedColumns: ["id"];
+					},
+				];
+			};
 			plans: {
 				Row: {
 					archived_at: string | null;
@@ -1239,6 +1287,7 @@ export type Database = {
 					is_done: boolean;
 					label: string | null;
 					owner_id: string;
+					place_id: string | null;
 					program_day_id: string | null;
 					started_at: string | null;
 					updated_at: string;
@@ -1254,6 +1303,7 @@ export type Database = {
 					is_done?: boolean;
 					label?: string | null;
 					owner_id: string;
+					place_id?: string | null;
 					program_day_id?: string | null;
 					started_at?: string | null;
 					updated_at?: string;
@@ -1268,6 +1318,7 @@ export type Database = {
 					is_done?: boolean;
 					label?: string | null;
 					owner_id?: string;
+					place_id?: string | null;
 					program_day_id?: string | null;
 					started_at?: string | null;
 					updated_at?: string;
@@ -1278,6 +1329,13 @@ export type Database = {
 						columns: ["owner_id"];
 						isOneToOne: false;
 						referencedRelation: "profiles";
+						referencedColumns: ["id"];
+					},
+					{
+						foreignKeyName: "sessions_place_id_fkey";
+						columns: ["place_id"];
+						isOneToOne: false;
+						referencedRelation: "places";
 						referencedColumns: ["id"];
 					},
 					{
@@ -1342,22 +1400,40 @@ export type Database = {
 			};
 			slot_alternatives: {
 				Row: {
+					hold_seconds: number | null;
+					label: string | null;
+					load_kg: number | null;
 					movement_id: string;
 					position: number;
 					reason: Database["public"]["Enums"]["alternative_reason"] | null;
+					rep_max: number | null;
+					rep_min: number | null;
+					set_count: number | null;
 					slot_id: string;
 				};
 				ComputedFields: never;
 				Insert: {
+					hold_seconds?: number | null;
+					label?: string | null;
+					load_kg?: number | null;
 					movement_id: string;
 					position: number;
 					reason?: Database["public"]["Enums"]["alternative_reason"] | null;
+					rep_max?: number | null;
+					rep_min?: number | null;
+					set_count?: number | null;
 					slot_id: string;
 				};
 				Update: {
+					hold_seconds?: number | null;
+					label?: string | null;
+					load_kg?: number | null;
 					movement_id?: string;
 					position?: number;
 					reason?: Database["public"]["Enums"]["alternative_reason"] | null;
+					rep_max?: number | null;
+					rep_min?: number | null;
+					set_count?: number | null;
 					slot_id?: string;
 				};
 				Relationships: [

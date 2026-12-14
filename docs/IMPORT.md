@@ -16,8 +16,9 @@ Code: the shape is checked by `apps/mobile/lib/pathway/import.ts` (zod), names a
 ```json
 {
   "format": "hero-app.pathway",
-  "version": 3,
+  "version": 4,
   "description": "free text, ignored",
+  "places": [],
   "plans": [],
   "indicators": [],
   "movements": [],
@@ -29,10 +30,11 @@ Code: the shape is checked by `apps/mobile/lib/pathway/import.ts` (zod), names a
 | Key                                               | Required | Values                                                                                                  |
 | ------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------- |
 | `format`                                          | yes      | `"hero-app.pathway"` (a file written for the import) or `"hero-app.export"` (the app's complete export) |
-| `version`                                         | yes      | `1`, `2` or `3` (see [Versions](#versions))                                                             |
+| `version`                                         | yes      | `1`, `2`, `3` or `4` (see [Versions](#versions))                                                        |
 | `description`, `exported_at`                      | no       | ignored                                                                                                 |
 | `indicators`, `movements`, `programs`, `pathways` | no       | lists, described below; each one may be missing                                                         |
 | `plans`                                           | no       | plans and their goals, [below](#plans)                                                                  |
+| `places`                                          | no       | where the user trains and the equipment there, [below](#places)                                         |
 | `journal`, `movement_settings`, `sessions`        | no       | what the complete export adds, [below](#what-the-export-adds); a file written by hand may use them too  |
 
 General rules:
@@ -111,7 +113,7 @@ A **slot**:
 | `cues`             | no       | the « Consignes »: `setup`, `execution`, `feel`, `errors`, `stop_rule`, `progression_note`, each a text up to 4000 characters, all optional                                            |
 | `effort_cap`       | no       | the effort cap the user wrote, 0 to 10, only displayed                                                                                                                                 |
 | `finisher`         | no       | `type` `drop_sets`, `cheat_reps`, `switch` or `mini_sets`; `count` 1 to 10; `load_step_kg` (drop sets, kg removed per drop); `rest_seconds`; `movement` (switch only, required for it) |
-| `alternatives`     | no       | `[{ "movement": "…", "reason": "preference" \| "equipment" \| "pain" \| "stagnation" \| "connection" \| null }]`                                                                       |
+| `alternatives`     | no       | `[{ "movement": "…", "reason": "preference" \| "equipment" \| "pain" \| "stagnation" \| "connection" \| null }]`, each with its own dose if it has one (below)                       |
 | `sets`             | no       | 1 to 20 sets; missing: 3 sets of 8 to 12                                                                                                                                               |
 
 A **set**: `rep_min`, `rep_max` (whole numbers ≥ 0, `rep_max` ≥ `rep_min`; seconds for a duration movement), `load_rule` (`same` by default, `percent`, `step`; the first set never has one), `load_value` (the percent or kg for `percent` / `step`, negative to go down), `rest_seconds` (overrides the slot's rest after this set), `label` (free text shown instead of a range), `hold_seconds` (the **tenue** of each rep, 1 to 3600 seconds: `{ "rep_min": 5, "rep_max": 5, "hold_seconds": 5 }` reads « 5 tenues de 5 s »), `distance_m` (a distance in meters, > 0, shown instead of the reps).
@@ -237,6 +239,22 @@ A **target** has a `kind`:
 | `stage`       | `pathway`, `stage` (names)                                                                                                                                                            | reached once the pathway is at that stage or a later one, or finished                               |
 | `performance` | reserved                                                                                                                                                                              | kept as written, not followed by the app yet                                                        |
 
+### `places`
+
+Where the user trains and what they have there ([ADR-0012](adr/0012-equipment-places.md)). At the start of a session, the app picks for each slot its movement, else its first alternative, that the place's equipment allows.
+
+| Key                | Required | Values                                                                                                  |
+| ------------------ | -------- | ------------------------------------------------------------------------------------------------------- |
+| `name`             | yes      | 1 to 40 characters, unique among the user's places                                                      |
+| `equipment`        | no       | keys of the library's equipment (`barbell`, `dumbbell`, `bands`, `cable`, `machine`, `kettlebells`…); missing: the body only |
+| `band_levels`      | no       | 1 to 20: how many levels of elastic bands                                                               |
+| `dumbbell_min_kg`  | no       | > 0, up to 200: the lightest dumbbell                                                                   |
+| `dumbbell_step_kg` | no       | > 0, up to 50: the step between two dumbbells                                                           |
+
+**A variant's own dose.** An alternative of a slot may add `label` (60 characters), `sets` (1 to 20), `rep_min` and `rep_max` (seconds for a timed movement; `rep_max` not under `rep_min`), `hold_seconds` (1 to 3600) and `load_kg` (0 to 1000; the band level for an elastic movement). A key left out takes the slot's value when the alternative is done.
+
+**Before importing a program**, the screen compares each slot's equipment with the account's places and the file's: for each place, the exercises it cannot do, with the program's alternatives that place allows, else up to three library movements on the same muscle. They are suggestions to look at in the program: nothing is replaced.
+
 ## Idempotence: importing a file again
 
 Importing the same file twice creates nothing the second time ("Rien à importer : tout est déjà dans ton compte"). By name:
@@ -245,6 +263,8 @@ Importing the same file twice creates nothing the second time ("Rien à importer
 - **Movement** that exists (own or library): reused, left as it is.
 - **Program** that exists: reused, archived or not; the import never archives, unarchives or makes it active. Its **days** that exist are left as they are, except their **cadence** and their **mode**, set to the file's when the file gives them. A day of the file missing from the program is created with its slots. A day that exists but has no exercise (an import cut short) gets the file's slots. A day with as many exercises as the file is compared with it: configured as the file says, nothing is said; holding the file's movements still as `save_program_day` left them (3 default sets, no setting, superset or reason: an import cut before `save_slot`), its slots get the file's settings, supersets, sets and reasons; otherwise, as for a day with another number of exercises, it keeps them and a warning says so.
 - **Pathway** that exists: same id and position. Its name, note and baseline become the file's. **Stages are matched by name**: a matched stage keeps its id and takes the file's length, note, days, groups and criteria. **Criteria are replaced** by the file's; a criterion identical to a saved one keeps its id, so a confirmed manual criterion stays confirmed as long as its words do not change. Stages saved but missing from the file are **kept**, after the file's (a warning lists them): the import never deletes a stage. **Transitions are never changed.** Its archive and its confirmed manual criteria are the account's: when the file archives it or confirms a criterion it already has and the account does not (the user's change, or an import cut right after `save_pathway`), they are kept and a warning says so; a manual criterion the import adds to it gets the file's confirmation.
+- **Place** that exists, by name: left as it is (its equipment is the account's). A session of the file goes to the place of its `place` name.
+- **Alternative** that a day already has: its dose is compared with the file's as its reason is; a day configured as the file says is left as it is.
 - **Plan** that exists, by name: reused as it is (note, archive). A **goal** that its plan has, by title: left as it is. An indicator, a program or a pathway already in another plan stays there (a warning says so); one in no plan, or created by the import, goes to the file's plan. `active` only makes a plan followed in an account that follows none.
 - **Journal values**, by indicator and day, with the rule of the CSV import: a value already noted the same way is skipped; one noted differently is kept ("Garder ce qui est déjà noté", the default) or replaced ("Remplacer"), the choice being offered only when there is such a value. Never a deletion.
 - **Settings of a library movement** that the account already has: kept (a warning names them when they differ).
@@ -298,9 +318,10 @@ Oldest first.
 | `label`                  | no       | the session's name                                                                                                                                              |
 | `program`, `program_day` | no       | together: the program day. Linked to the account's day of the same names; without one, the session keeps its label and is linked to none                        |
 | `body_weight_kg`         | no       | ≥ 0; missing: 0                                                                                                                                                 |
+| `place`                  | no       | the name of the place it was done at, a place of the file or of the account; unknown: the session keeps no place                                               |
 | `comment`                | no       | free text                                                                                                                                                       |
 | `done`                   | no       | `true`: a session finished                                                                                                                                      |
-| `exercises`              | no       | in the order they were logged: `movement` (a name, resolved as for a slot; unknown is an error), `comment` (200 characters), `effort` (0 to 10), `feel`, `sets` |
+| `exercises`              | no       | in the order they were logged: `movement` (a name, resolved as for a slot; unknown is an error), `comment` (200 characters), `effort` (0 to 10), `feel`, `sets`; the export adds `variant_of`, the slot's movement it was done as a variant of, for whoever reads the file (not imported) |
 
 A **set**: `type` (`warmup`, `working` by default, `drop`, `cheat`, `switch`, `mini`), `side` (`left` / `right`), `load_kg` (required, ≥ 0), `reps` (missing: 0, for a timed set), `duration_seconds`, `completed_at`, `hold_seconds` (the tenue of each rep), `distance_m`, `effort` (0 to 10), and `target` (`load_kg`, `rep_min`, `rep_max`, `reason`: `increase`, `repeat`, `derived` or `calibration`): what the app proposed, with `rep_max` not under `rep_min`. An exercise's `feel` is its ressenti: `level` (`ok`, `discomfort` or `pain`), `pain` (0 to 10), `note` (500 characters); other keys are kept as they are. An exercise without a set is left out (a warning counts them).
 
@@ -308,7 +329,7 @@ Exercises are written with `save_exercise`, as when they are logged, with an id 
 
 ## The export reads back
 
-The complete JSON export (Réglages → Exporter mes données) writes `format: "hero-app.export"`, `version: 3`: `plans` with their goals, `indicators`, `journal`, `movements` (the user's own), `movement_settings`, `programs`, `pathways` (with their `history`) and `sessions` with the keys above. Imported into an empty account, it gives the same plans (the active one followed) and goals, indicators, journal, movements and their settings, programs, pathways, history and sessions with their sets, and the trophies follow; imported again, or into the account it came from, it plans nothing.
+The complete JSON export (Réglages → Exporter mes données) writes `format: "hero-app.export"`, `version: 4`: `places`, `plans` with their goals, `indicators`, `journal`, `movements` (the user's own), `movement_settings`, `programs`, `pathways` (with their `history`) and `sessions` with the keys above. Imported into an empty account, it gives the same plans (the active one followed) and goals, indicators, journal, movements and their settings, programs, pathways, history and sessions with their sets, and the trophies follow; imported again, or into the account it came from, it plans nothing.
 
 What it does not bring back, on purpose:
 
@@ -320,7 +341,8 @@ What it does not bring back, on purpose:
 
 ## Versions
 
-- **3** (current export): adds `plans` with their `goals`, and `plan` on an indicator, a program and a pathway ([ADR-0011](adr/0011-plans.md)).
+- **4** (current export): adds `places`, a variant's own dose on an alternative and the `place` of a session ([ADR-0012](adr/0012-equipment-places.md)).
+- **3**: adds `plans` with their `goals`, and `plan` on an indicator, a program and a pathway ([ADR-0011](adr/0011-plans.md)).
 - **2**: adds `date_time`, `started_at`, `ended_at` to a session, `completed_at` to a set, `movement_settings`, and `stage_deleted` to a transition. Read by this app only; an app that reads version 1 only refuses the file rather than leave parts out silently.
 - **1**: the first export, and files written by hand. Still read: its sessions are matched by their day, label and program day, its transitions to a stage the pathway no longer has are left out, and what it lacks is not restored.
 

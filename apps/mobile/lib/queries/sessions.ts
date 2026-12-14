@@ -175,6 +175,8 @@ export function useCreateSession() {
 			dayId: string | null;
 			label: string;
 			bodyWeight: number;
+			/** Where it is done (ADR-0012); null: not said */
+			placeId?: string | null;
 		}): Promise<Session> =>
 			unwrap(
 				await supabase
@@ -185,6 +187,7 @@ export function useCreateSession() {
 						program_day_id: input.dayId,
 						label: input.label,
 						body_weight: input.bodyWeight,
+						place_id: input.placeId ?? null,
 					})
 					.select()
 					.single(),

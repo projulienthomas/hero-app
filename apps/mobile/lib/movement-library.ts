@@ -83,7 +83,7 @@ export function inMuscleGroup(movement: Movement, groupKey: string) {
 }
 
 // French labels of the library's equipment (free-exercise-db values)
-const EQUIPMENT_LABELS: Record<string, string> = {
+export const EQUIPMENT_LABELS: Record<string, string> = {
 	barbell: "Barre",
 	dumbbell: "Haltères",
 	cable: "Poulie",

@@ -911,7 +911,7 @@ test("the export describes itself and carries no internal id", () => {
 
 	assert.equal(Object.keys(data)[0], "description");
 	assert.equal(data.format, "hero-app.export");
-	assert.equal(data.version, 3);
+	assert.equal(data.version, 4);
 	assert.deepEqual(data.movement_settings, [
 		{ movement: "Mouvement 2", unilateral: true },
 	]);

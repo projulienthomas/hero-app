@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { buildExport } from "../journal/export.ts";
 import type { Indicator } from "../journal/indicators.ts";
 import type { CriterionDraft, PathwayDocument } from "./document.ts";
 import {
@@ -264,7 +265,7 @@ test("an empty text says the file is empty", () => {
 
 test("shape errors carry their path, in French", () => {
 	const doc = JSON.parse(EXAMPLE);
-	doc.version = 4;
+	doc.version = 5;
 	doc.pathways[0].stages[0].criteria[0].window_days = 0;
 	doc.pathways[0].stages[1].criteria[0].min_met = 4;
 	doc.pathways[0].stages[2].criteria[0].kind = "autre";
@@ -292,7 +293,7 @@ test("shape errors carry their path, in French", () => {
 		"pathways[1].history[1].effective_on : les passages sont dans l’ordre où ils ont eu lieu : ce jour précède le passage d’avant",
 		"pathways[1].stages[1].name : L’étape « étape 1 » apparaît deux fois",
 		"programs[0].days[0].cadence.count : « count » va de 1 à 12 séances par jour",
-		"version : doit valoir 1, 2 ou 3",
+		"version : doit valoir 1, 2, 3 ou 4",
 	]);
 });
 
@@ -1605,4 +1606,207 @@ test("the keys of a periodic indicator, a performance criterion and a progressio
 			lines.join("\n"),
 		);
 	}
+});
+
+// Places, a variant's own dose and the place of a session (ADR-0012)
+const PLACES_FILE = {
+	format: "hero-app.export",
+	version: 4,
+	places: [
+		{ name: "Lieu A", equipment: ["dumbbell", "bands"], band_levels: 5, dumbbell_min_kg: 2, dumbbell_step_kg: 2 },
+		{ name: "Lieu B" },
+	],
+	programs: [
+		{
+			name: "Programme A",
+			days: [
+				{
+					name: "Jour 1",
+					slots: [
+						{
+							movement: "Autre mouvement",
+							alternatives: [
+								{ movement: "Alias 1", reason: "equipment", label: "Version A", sets: 2, rep_min: 15, rep_max: 20, load_kg: 3 },
+							],
+						},
+					],
+				},
+			],
+		},
+	],
+	sessions: [
+		{
+			date: "2026-12-01",
+			place: "Lieu A",
+			program: "Programme A",
+			program_day: "Jour 1",
+			exercises: [{ movement: "Alias 1", variant_of: "Autre mouvement", sets: [{ load_kg: 3, reps: 15 }] }],
+		},
+	],
+};
+
+test("places, a variant's dose and a session's place are imported; a place already there is kept", () => {
+	const plan = planned(
+		planImport(parsed(JSON.stringify(PLACES_FILE)), emptyContext(), {
+			today: TODAY,
+			now: NOW,
+			newId: ids(),
+		}),
+	);
+	const places = plan.steps.flatMap((step) => (step.kind === "places" ? step.rows : []));
+	assert.deepEqual(
+		places.map((place) => [place.name, place.equipment, place.band_levels, place.dumbbell_min_kg, place.position]),
+		[
+			["Lieu A", ["dumbbell", "bands"], 5, 2, 0],
+			["Lieu B", [], null, null, 1],
+		],
+	);
+	const slots = plan.steps.flatMap((step) => (step.kind === "slots" ? step.slots : []));
+	assert.deepEqual(slots[0].alternatives, [
+		{
+			movement_id: "lib-1",
+			reason: "equipment",
+			dose: { label: "Version A", set_count: 2, rep_min: 15, rep_max: 20, hold_seconds: null, load_kg: 3 },
+		},
+	]);
+	const sessions = plan.steps.flatMap((step) => (step.kind === "sessions" ? step.sessions : []));
+	assert.equal(sessions[0].row?.place_id, places[0].id);
+
+	// The account already has « lieu a »: kept as it is, the session goes there
+	const again = planned(
+		planImport(
+			parsed(JSON.stringify(PLACES_FILE)),
+			{
+				...emptyContext(),
+				places: [
+					{ id: "place-1", name: "lieu a", equipment: [], band_levels: null, dumbbell_min_kg: null, dumbbell_step_kg: null },
+				],
+			},
+			{ today: TODAY, now: NOW, newId: ids() },
+		),
+	);
+	assert.deepEqual(
+		again.steps.flatMap((step) => (step.kind === "places" ? step.rows.map((row) => row.name) : [])),
+		["Lieu B"],
+	);
+	assert.deepEqual(again.summary.places, { created: ["Lieu B"], existing: ["Lieu A"] });
+	const placed = again.steps.flatMap((step) => (step.kind === "sessions" ? step.sessions : []));
+	assert.equal(placed[0].row?.place_id, "place-1");
+});
+
+test("a variant's range is checked; an alternative without a dose plans none", () => {
+	const wrong = structuredClone(PLACES_FILE);
+	wrong.programs[0].days[0].slots[0].alternatives[0].rep_max = 10;
+	const result = parseImport(JSON.stringify(wrong));
+	assert.equal(result.ok, false);
+	if (!result.ok)
+		assert.deepEqual(result.errors.map(errorText), [
+			"programs[0].days[0].slots[0].alternatives[0].rep_max : doit valoir au moins « rep_min »",
+		]);
+	const bare = structuredClone(PLACES_FILE);
+	bare.programs[0].days[0].slots[0].alternatives = [{ movement: "Alias 1" } as never];
+	const plan = planned(planImport(parsed(JSON.stringify(bare)), emptyContext(), { today: TODAY, now: NOW, newId: ids() }));
+	const slots = plan.steps.flatMap((step) => (step.kind === "slots" ? step.slots : []));
+	assert.deepEqual(slots[0].alternatives, [{ movement_id: "lib-1", reason: null }]);
+	assert.equal(plan.summary.places?.created.length, 2);
+});
+
+test("the export writes places, variants' doses and where each session was done, and reads them back", () => {
+	const data = buildExport({
+		exportedAt: new Date(NOW),
+		indicators: [],
+		entries: [],
+		movements: [],
+		pathways: [],
+		activeProgramId: null,
+		places: [
+			{ name: "Lieu B", position: 1, equipment: [], band_levels: null, dumbbell_min_kg: null, dumbbell_step_kg: null },
+			{ name: "Lieu A", position: 0, equipment: ["bands"], band_levels: 4, dumbbell_min_kg: null, dumbbell_step_kg: null },
+		],
+		programs: [
+			{
+				id: "p1",
+				name: "Programme A",
+				archived_at: null,
+				program_days: [
+					{
+						id: "d1",
+						name: "Jour 1",
+						position: 0,
+						cadence: "free",
+						cadence_count: null,
+						min_gap_hours: null,
+						slots: [
+							{
+								position: 1,
+								is_key_lift: false,
+								superset_group: null,
+								progression_rule: "all_sets",
+								rest_seconds: null,
+								rest_per_side: false,
+								tempo: null,
+								note: null,
+								finisher_kind: null,
+								finisher_count: null,
+								finisher_load_step: null,
+								finisher_rest_seconds: null,
+								movement: { name: "Autre mouvement" },
+								finisher_movement: null,
+								alternatives: [
+									{ position: 1, reason: null, movement: { name: "Alias 1" }, set_count: 2, hold_seconds: 5, label: null },
+								],
+								set_prescriptions: [],
+							},
+						],
+					},
+				],
+			},
+		],
+		sessions: [
+			{
+				date_session: "2026-12-01T11:00:00.000Z",
+				started_at: null,
+				ended_at: null,
+				label: "Jour 1",
+				body_weight: 0,
+				comment: null,
+				is_done: true,
+				program_day: { name: "Jour 1", program: { name: "Programme A" } },
+				place: { name: "Lieu A" },
+				logged_exercises: [
+					{
+						created_at: "2026-12-01T11:10:00.000Z",
+						comment: null,
+						slot: { movement: { name: "Autre mouvement" } },
+						movement: { name: "Alias 1" },
+						logged_sets: [],
+					},
+				],
+			},
+		],
+	});
+	assert.equal(data.version, 4);
+	assert.deepEqual(data.places, [
+		{ name: "Lieu A", equipment: ["bands"], band_levels: 4 },
+		{ name: "Lieu B" },
+	]);
+	assert.deepEqual(data.programs[0].days?.[0].slots?.[0].alternatives, [
+		{ movement: "Alias 1", sets: 2, hold_seconds: 5 },
+	]);
+	assert.equal(data.sessions[0].place, "Lieu A");
+	assert.equal(data.sessions[0].exercises?.[0].variant_of, "Autre mouvement");
+
+	const plan = planned(
+		planImport(parsed(JSON.stringify(data)), emptyContext(), { today: TODAY, now: NOW, newId: ids() }),
+	);
+	assert.deepEqual(plan.summary.places, { created: ["Lieu A", "Lieu B"], existing: [] });
+	const slots = plan.steps.flatMap((step) => (step.kind === "slots" ? step.slots : []));
+	assert.deepEqual(slots[0].alternatives[0].dose, {
+		label: null,
+		set_count: 2,
+		rep_min: null,
+		rep_max: null,
+		hold_seconds: 5,
+		load_kg: null,
+	});
 });

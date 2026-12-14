@@ -57,9 +57,16 @@ export type SummarySession = {
 	comment: string | null;
 	is_done: boolean;
 	program_day: { name: string; program: { name: string } | null } | null;
+	/** Where it was done (ADR-0012); missing in older callers */
+	place?: { name: string } | null;
 	logged_exercises: {
 		created_at: string;
 		comment: string | null;
+		/** The slot it was done for, with that slot's movement (ADR-0012); missing in older callers */
+		slot?: {
+			movement_id?: string;
+			movement: { id?: string; name: string } | null;
+		} | null;
 		movement: {
 			id?: string;
 			name: string;
@@ -180,6 +187,10 @@ function pathwaySections(input: SummaryInput, from: DayKey): string[] {
 									session_id: session.id,
 									created_at: exercise.created_at,
 									sessions: { date_session: session.date_session },
+									// A variant counts for its slot's movement (ADR-0012)
+									slot: exercise.slot?.movement_id
+										? { movement_id: exercise.slot.movement_id }
+										: null,
 									logged_sets: exercise.logged_sets,
 								},
 							]
@@ -532,7 +543,13 @@ function exerciseLine(
 	);
 	const working = sets.filter((set) => set.kind !== "warmup");
 	const warmups = sets.length - working.length;
-	const name = exercise.movement?.name ?? "Exercice supprimé";
+	// Done as a variant of the slot's movement (ADR-0012): which one, said once
+	const slotMovement = exercise.slot?.movement?.name;
+	const variant =
+		slotMovement && exercise.movement && slotMovement !== exercise.movement.name
+			? ` (variante de ${slotMovement})`
+			: "";
+	const name = `${exercise.movement?.name ?? "Exercice supprimé"}${variant}`;
 	const parts: string[] = [];
 	const texts = (side: "left" | "right" | null) =>
 		working
@@ -595,6 +612,7 @@ function sessionsSection(input: SummaryInput, from: DayKey): string | null {
 		const lines = [
 			`### ${weekdayDay(day)} — ${name}${program ? ` (${program})` : ""}`,
 		];
+		if (session.place?.name) lines.push(`Lieu : ${session.place.name}`);
 		if (session.body_weight) {
 			lines.push(`Poids du corps : ${formatNumber(session.body_weight)} kg`);
 		}
