@@ -15,7 +15,7 @@ import { useProfile } from "./profile";
 import { usePrograms } from "./programs";
 import type { GoalRow, PlanRow } from "./types";
 
-// Plans and their goals (ADR-0010). A plan gathers programs, pathways, indicators and goals; the
+// Plans and their goals (ADR-0011). A plan gathers programs, pathways, indicators and goals; the
 // active one is profiles.active_plan_id. The screens read it assembled by usePlanView.
 
 // Every plan of the user in their order, archived ones included

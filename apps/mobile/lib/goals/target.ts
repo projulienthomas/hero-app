@@ -1,4 +1,4 @@
-// The target of a goal (ADR-0010): how the app follows it, stored in goals.target_config. The keys
+// The target of a goal (ADR-0011): how the app follows it, stored in goals.target_config. The keys
 // are those of a pathway criterion, so the same engine evaluates both (lib/pathway/criteria.ts).
 // manual: only the user says the goal is reached. indicator: a rule on an indicator of the journal.
 // sessions: a count of sessions, of active days, or an adherence. stage: a stage of a pathway reached.

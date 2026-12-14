@@ -10,7 +10,7 @@ export type PathwayForExport = SavedPathway & {
 	id: string;
 	position: number;
 	archived_at: string | null;
-	/** Its plan (ADR-0010); missing: in no plan */
+	/** Its plan (ADR-0011); missing: in no plan */
 	plan_id?: string | null;
 	transitions: {
 		to_stage_id: string | null;
@@ -39,7 +39,7 @@ export type ExportNames = {
 	indicators: Map<string, string>;
 	/** Program day id → its program and day names */
 	days: Map<string, DayRef>;
-	/** Plan id → its name (ADR-0010); missing: no plan written */
+	/** Plan id → its name (ADR-0011); missing: no plan written */
 	plan?: (planId: string | null | undefined) => string | null;
 };
 

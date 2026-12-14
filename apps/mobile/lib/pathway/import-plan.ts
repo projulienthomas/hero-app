@@ -73,7 +73,7 @@ export type ExistingProgram = {
 	id: string;
 	name: string;
 	created_at: string;
-	/** Its plan (ADR-0010); missing: in no plan */
+	/** Its plan (ADR-0011); missing: in no plan */
 	plan_id?: string | null;
 	program_days: {
 		id: string;
@@ -92,13 +92,13 @@ export type ExistingPathway = SavedPathway & {
 	transitions: unknown[];
 	/** Read to say when the file archives a pathway the account has not archived */
 	archived_at?: string | null;
-	/** Its plan (ADR-0010); missing: in no plan */
+	/** Its plan (ADR-0011); missing: in no plan */
 	plan_id?: string | null;
 };
 
 export type ImportContext = PlansContext & {
 	userId: string;
-	/** With their plan (ADR-0010); missing: in no plan */
+	/** With their plan (ADR-0011); missing: in no plan */
 	indicators: (Indicator & { plan_id?: string | null })[];
 	/** The user's movements and the library */
 	movements: ExistingMovement[];
@@ -268,7 +268,7 @@ export type ImportStep =
 	| { kind: "entries"; label: string; rows: Entry[] }
 	/** Sessions with their exercises (save_exercise), a few at a time */
 	| { kind: "sessions"; label: string; sessions: SessionWrite[] }
-	/** Plans, the items put in them, their goals, the plan followed (ADR-0010) */
+	/** Plans, the items put in them, their goals, the plan followed (ADR-0011) */
 	| PlanStep;
 
 export type ImportSummary = {
@@ -580,7 +580,7 @@ export function planImport(
 		plans: { created: [], existing: [] },
 		goals: 0,
 	};
-	// The items of the file once planned, by index, with their plan in the account (ADR-0010)
+	// The items of the file once planned, by index, with their plan in the account (ADR-0011)
 	type Planned = { id: string; existingPlanId: string | null | undefined };
 	const plannedIndicators: (Planned | null)[] = [];
 	const plannedPrograms: (Planned | null)[] = [];

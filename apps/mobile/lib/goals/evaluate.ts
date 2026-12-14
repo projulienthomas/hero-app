@@ -1,4 +1,4 @@
-// Where each goal of a plan stands (ADR-0010): its progress from 0 to 1 and its state, with one
+// Where each goal of a plan stands (ADR-0011): its progress from 0 to 1 and its state, with one
 // sentence. An indicator or sessions target is a pathway criterion evaluated by the same engine
 // (lib/pathway/criteria.ts) on a window ending today; a stage target reads where its pathway stands.
 // A goal is reached only once the user says so (achieved_at): the app shows that a rule holds, it

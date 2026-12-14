@@ -1,4 +1,4 @@
-// The active plan as the screens read it (ADR-0010): the plan, its programs, its main pathway and its
+// The active plan as the screens read it (ADR-0011): the plan, its programs, its main pathway and its
 // tracks, its indicators and its goals. An item belongs to a plan through plan_id; one without a plan
 // (plan_id null: created before plans, or kept apart on purpose) is shown with any plan. The active
 // plan is profiles.active_plan_id when it is one of the user's plans not archived, else their first

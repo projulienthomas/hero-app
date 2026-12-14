@@ -20,7 +20,7 @@ import { LABEL_MAX, NAME_MAX, NOTE_MAX } from "./document.ts";
 export const PATHWAY_FORMAT = "hero-app.pathway";
 export const EXPORT_FORMAT = "hero-app.export";
 /**
- * The version the export writes. 3 added plans and their goals (ADR-0010), and the `plan` of an
+ * The version the export writes. 3 added plans and their goals (ADR-0011), and the `plan` of an
  * indicator, a program or a pathway. 2 added what makes the export read back whole: the sessions' exact
  * time, a set's `completed_at`, `movement_settings` and `stage_deleted` in a history. A file of
  * version 1 (an older export, or a file written by hand) still reads: what it lacks is not restored,
@@ -41,7 +41,7 @@ const day = z
 	.refine(isDayKey, { message: "jour attendu au format AAAA-MM-JJ" });
 
 const nameKey = (name: string) => name.trim().toLowerCase();
-/** The plan an item belongs to, by its name (ADR-0010); missing: in no plan */
+/** The plan an item belongs to, by its name (ADR-0011); missing: in no plan */
 const planRef = text(60).nullish();
 
 // Names unique in a list (case and outer spaces ignored), each duplicate reported at its place
@@ -597,7 +597,7 @@ const sessionSchema = z
 
 export type ImportSession = z.infer<typeof sessionSchema>;
 
-// Plans and goals (ADR-0010) ------------------------------------------------------------------------
+// Plans and goals (ADR-0011) ------------------------------------------------------------------------
 
 const goalTarget = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("manual") }).strict(),

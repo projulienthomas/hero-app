@@ -34,7 +34,7 @@ export type ExportProgram = {
 	id: string;
 	name: string;
 	archived_at: string | null;
-	/** Its plan (ADR-0010); missing: in no plan */
+	/** Its plan (ADR-0011); missing: in no plan */
 	plan_id?: string | null;
 	program_days: {
 		id: string;
@@ -108,7 +108,7 @@ export type ExportSession = {
 export type ExportInput = {
 	/** When the export is made */
 	exportedAt: Date;
-	/** With their plan (ADR-0010) */
+	/** With their plan (ADR-0011) */
 	indicators: (Indicator & { plan_id?: string | null })[];
 	entries: Entry[];
 	programs: ExportProgram[];
@@ -119,7 +119,7 @@ export type ExportInput = {
 	/** The user's settings of library movements */
 	movementSettings?: MovementSettingForExport[];
 	pathways: PathwayForExport[];
-	/** Plans and goals (ADR-0010); missing: none */
+	/** Plans and goals (ADR-0011); missing: none */
 	plans?: PlanForExport[];
 	goals?: GoalForExport[];
 	activePlanId?: string | null;

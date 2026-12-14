@@ -1,4 +1,4 @@
-// The plans of an import file (docs/IMPORT.md, ADR-0010): the plans to create, the items to put in a
+// The plans of an import file (docs/IMPORT.md, ADR-0011): the plans to create, the items to put in a
 // plan, the goals to add, and the plan to follow. Called by planImport once the indicators, programs
 // and pathways of the file are planned, with what resolves their names. Idempotent by name: a plan the
 // account has is reused as it is, a goal the plan has (by title) is left as it is, an item already in

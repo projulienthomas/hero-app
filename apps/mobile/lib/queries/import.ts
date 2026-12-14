@@ -32,7 +32,7 @@ function invalidateImported(queryClient: ReturnType<typeof useQueryClient>) {
 		queryKeys.sessions,
 		queryKeys.exercises,
 		queryKeys.trophies,
-		// Plans, their goals and the plan followed (ADR-0010)
+		// Plans, their goals and the plan followed (ADR-0011)
 		queryKeys.plans,
 		queryKeys.goals,
 		queryKeys.profile,

@@ -1,4 +1,4 @@
--- Plans and goals (docs/adr/0010-plans.md)
+-- Plans and goals (docs/adr/0011-plans.md)
 --
 -- * plans: what a user follows at a time, gathering programs, pathways, indicators and goals. A user
 --   can own several; profiles.active_plan_id is the one the app shows. dashboard_config is read by
@@ -37,7 +37,7 @@ create table public.plans (
 );
 
 comment on table public.plans is
-  'What a user follows at a time (ADR-0010): programs, pathways, indicators and goals. The active one is profiles.active_plan_id.';
+  'What a user follows at a time (ADR-0011): programs, pathways, indicators and goals. The active one is profiles.active_plan_id.';
 comment on column public.plans.dashboard_config is
   'The home screen''s layout for this plan, read by the app only.';
 
@@ -101,7 +101,7 @@ create table public.goals (
 );
 
 comment on table public.goals is
-  'A short, medium or long term goal of a plan (ADR-0010). Evaluated in the app; achieved_at is set by the user.';
+  'A short, medium or long term goal of a plan (ADR-0011). Evaluated in the app; achieved_at is set by the user.';
 
 create index goals_owner_idx on public.goals (owner_id);
 create index goals_plan_idx on public.goals (plan_id);

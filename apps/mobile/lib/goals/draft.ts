@@ -1,4 +1,4 @@
-// The form of a goal (ADR-0010): what the user types, checked field by field, and the row it saves.
+// The form of a goal (ADR-0011): what the user types, checked field by field, and the row it saves.
 // Numbers are typed as text ("12,5" is read as 12.5). Pure, unit-tested with `npm test`.
 import { parseOptional } from "../form.ts";
 import type {

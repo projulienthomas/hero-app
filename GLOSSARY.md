@@ -2,6 +2,16 @@
 
 A strength training logbook that runs a user's program: it proposes each set's target, records what was lifted, and computes the next target. Beside it, a journal follows what the user chooses to note day after day, and pathways follow the stages of a plan the user writes over weeks. Terms in English are canonical; the French words lifters use are listed under _Avoid_ when they name the same thing.
 
+## Plans
+
+**Plan**:
+What a user follows at a time, gathering programs, pathways, indicators and **goals** ([ADR-0011](docs/adr/0011-plans.md)). A user can have several; the app shows one, the plan followed. A program, a pathway or an indicator in no plan shows with every plan. An archived plan is no longer followed and keeps its goals. UI: "Plan", "Mon plan", "Plan suivi".
+_Avoid_: program (training days), pathway (stages), protocol, space, project
+
+**Goal**:
+What a user aims at in a plan, short, medium or long term, with a title, an optional target day (displayed, never read to decide) and how the app follows it: a value of an **indicator** over a window, a number of sessions or an **adherence**, a **stage** of a pathway reached, or nothing (the user confirms it). The app shows where it stands and that its rule holds ("règle remplie"); only the user marks it reached. UI: "Objectif", "Court terme", "Moyen terme", "Long terme", "C’est atteint".
+_Avoid_: criterion (a stage's rule), target (a set's proposed load), milestone, challenge
+
 ## Movements
 
 **Movement**:
@@ -255,7 +265,7 @@ _Avoid_: report, weekly export, bilan médical
 
 **Pathway**:
 An ordered series of **stages** a user follows over weeks or months, written or imported by them, with the rules to move from one stage to the next. A user can follow several: the first one is the main pathway, the others are parallel tracks. Its history is a list of **transitions**. UI: "Parcours", "Parcours principal", "Piste".
-_Avoid_: protocol, plan, program (a program is training days), phase
+_Avoid_: protocol, plan (a plan gathers pathways), program (a program is training days), phase
 
 **Stage**:
 One step of a pathway, with an indicative length, a note, the **program days** to do while it is current and its **criteria**. The current stage is the one the last transition went to. A program day linked to stages is only expected while one of them is current. UI: "Étape", "Étape en cours", "Jour 15 sur environ 21".
@@ -263,7 +273,7 @@ _Avoid_: phase, level, palier, week
 
 **Criterion**:
 A rule of a stage the app evaluates exactly as the user wrote it: a value of an **indicator** over a window of days, a number of sessions or the **adherence** of program days, a minimum number of days in the stage, or a sentence the user confirms themselves (manual: never checked by the app). Its result is met, not met, insufficient data (too few values to conclude), to confirm or confirmed, with a sentence such as "11 jours sur 14 à 6 ou plus". Windows never reach back before the day the stage was entered. UI: "Critère", "Pour passer à la suite".
-_Avoid_: condition, goal, requirement, objective
+_Avoid_: condition, goal (a plan's aim), requirement, objective
 
 **Criterion group**:
 Criteria of a stage of which at least k must be met ("k of n"). A stage can be passed when every criterion outside a group and every group are met. UI: "Au moins 2 sur 3", "2 sur 3 remplis, 2 requis".

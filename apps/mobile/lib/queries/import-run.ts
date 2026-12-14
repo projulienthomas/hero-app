@@ -140,7 +140,7 @@ export async function readImportContext(
 					.range(from, to),
 			pages,
 		),
-		// Plans and goals, matched by name and title (ADR-0010)
+		// Plans and goals, matched by name and title (ADR-0011)
 		fetchAllPages<PlanRow>(
 			(from, to) =>
 				client

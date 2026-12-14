@@ -1,4 +1,4 @@
-// Plans and their goals as the complete export writes them (ADR-0010), with the keys the import reads
+// Plans and their goals as the complete export writes them (ADR-0011), with the keys the import reads
 // (docs/IMPORT.md): names instead of ids, a goal's target with the names of what it reads, and only
 // the keys that hold something. Pure, unit-tested with `npm test`.
 import {
