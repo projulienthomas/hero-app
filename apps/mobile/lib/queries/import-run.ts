@@ -366,6 +366,8 @@ async function runStep(client: Client, step: ImportStep) {
 						...row,
 						target_config: row.target_config as Json,
 					})),
+					// A goal without `created_at` takes the database's default, not null
+					{ defaultToNull: false },
 				),
 			);
 			return;

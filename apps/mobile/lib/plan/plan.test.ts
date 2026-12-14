@@ -470,6 +470,18 @@ test("validateGoalDraft checks the title and turns each kind into its target", (
 		sessionMeasure: "adherence",
 		countMin: "75,5",
 	});
+	assert.equal(
+		(
+			validateGoalDraft({
+				...emptyGoalDraft(),
+				title: "A",
+				kind: "sessions",
+				sessionMeasure: "adherence",
+				countMin: "0,5",
+			}) as { field: string }
+		).field,
+		"countMin",
+	);
 	assert.deepEqual(adherence.ok && adherence.values.target_config, {
 		session_measure: "adherence",
 		threshold: 75.5,

@@ -177,8 +177,8 @@ function percent(
 	if (value === null) {
 		return { ok: false, field, message: "Renseigne ce nombre." };
 	}
-	if (Number.isNaN(value) || value <= 0 || value > 100) {
-		return { ok: false, field, message: "Un pourcentage de 0 à 100." };
+	if (Number.isNaN(value) || value < 1 || value > 100) {
+		return { ok: false, field, message: "Un pourcentage de 1 à 100." };
 	}
 	return { ok: true, value };
 }
