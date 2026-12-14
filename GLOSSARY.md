@@ -84,11 +84,27 @@ _Avoid_: substitute, swap
 A slot whose progression is the priority of its program day, usually a heavy compound movement done first.
 _Avoid_: main lift, exo clé
 
+**Consignes**:
+A slot's instructions as the user wrote them, part by part, every part optional: starting position, execution, what to feel, errors to avoid, stop rule, progression. The slot's note stays and is shown after them. Opened from the guided session, the **Routine express**, the program and a stage's days; never written by the app. UI: "Consignes", "Position de départ", "Exécution", "À sentir", "Erreurs à éviter", "Critère d'arrêt", "Progression". In code: `slots.cues`.
+_Avoid_: tips, coaching, instructions (in the UI)
+
+**Effort cap**:
+The highest effort out of 10 the user wrote for a slot, shown with its dose ("effort ≤ 4/10"). The app displays it and never acts on it. UI: "Plafond d'effort". In code: `slots.effort_cap`.
+_Avoid_: RPE cap, intensity limit
+
+**Dose**:
+What a slot asks for in one line: its sets and their range, the **hold** of each rep, a duration or a distance, then its effort cap and rest ("2 × 5 tenues de 5 s · effort ≤ 4/10", "3 × 8–12 · repos 1 min 30 s", "3–5 min", "2 × 20 m").
+_Avoid_: volume, prescription (in the UI)
+
 ## Sets
 
 **Set prescription**:
-What one set of a slot asks for: a rep range, a load relative to the previous set, and the rest after it.
+What one set of a slot asks for: a rep range, a load relative to the previous set, the rest after it, and if wanted the **tenue** of each rep or a distance.
 _Avoid_: set target (a target is computed, a prescription is written)
+
+**Tenue**:
+How long each rep of a set is held, in seconds, written in its **set prescription** ("5 tenues de 5 s"). The guided session and the **Routine express** offer a countdown of that length (the one countdown, ADR-0007), and the logged set keeps it. A set may also prescribe a distance in meters instead of reps. In code: `set_prescriptions.hold_seconds`, `distance_m`.
+_Avoid_: hold time, isométrie, maintien
 
 **Rep range**:
 The number of repetitions a set aims for, such as 6-8.
@@ -192,8 +208,24 @@ One training occurrence on a date, for one program day, with the lifter's body w
 _Avoid_: workout, séance, training
 
 **Guided session**:
-A session run set by set from its program day: the app shows the next set and its target, starts the rest when a set is done, and keeps the session on the phone until each logged exercise is saved.
+A session run set by set from its program day: the app shows the next set and its target, starts the rest when a set is done, and keeps the session on the phone until each logged exercise is saved. The default **execution mode** of a program day.
 _Avoid_: live workout, active workout, mode guidé
+
+**Routine express**:
+The other **execution mode** of a program day, for short routines done often: a checklist of the day's slots with no body weight, no warm-up and no target. Each exercise is ticked with its **dose** as prescribed (the low end of a range), editable in one tap, with a « Chrono » for its **hold** or duration and its **Consignes**; « Terminer la routine » saves an ordinary session, so its cadence, adherence and criteria count it. In code: `program_days.execution_mode = 'quick'`, screen `quick-session`.
+_Avoid_: quick mode, micro-routine, checklist mode
+
+**Execution mode**:
+How a program day's session runs: **guided session** (the default) or **Routine express**. UI: "Déroulé".
+_Avoid_: session type, mode
+
+**Effort**:
+How hard an exercise (or a set) felt, from 0 to 10, noted by the user if they wish at the end of an exercise in the guided session. In code: `logged_exercises.effort`, `logged_sets.effort`.
+_Avoid_: RPE, intensity
+
+**Ressenti**:
+How an exercise felt, in one tap — « RAS », « Gêne légère » or « Douleur » — then, if wanted, a pain from 0 to 10 and a note; always optional, recorded as written and never interpreted. In code: `logged_exercises.feel` (`level`, `pain`, `note`, other keys kept).
+_Avoid_: sensation, feedback, symptom
 
 **Logged exercise**:
 A movement performed in a session, with its logged sets and comment.

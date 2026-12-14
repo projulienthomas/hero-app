@@ -44,6 +44,23 @@ flowchart TD
 - Body weight is copied from the previous session and editable on the session screen (20 to 400 kg).
 - A set takes 1 to 200 reps (1 to 7 200 seconds when timed) and a load of 0 to 1 000 kg with two decimals at most; a value outside is refused under its field, in the set forms and the guided session alike. Only a value typed or changed is checked: a stored value outside these limits (an imported or older set, a body weight) left as it was never blocks a save or the end of a session, and the import stays permissive so an export always reads back.
 - « Terminer » never strands a set: what a guided session of this session left on the phone is sent first; when it cannot be, the session stays open, with « Réessayer » or « Terminer sans ces séries » ([ADR-0002](adr/0002-session-in-progress-on-device.md)).
+- The guided session shows the slot's **Consignes** behind a « Consignes » button (or its note, when it has none), its effort cap, and a « Tenue » countdown when the set prescribes a hold per rep (the one countdown, [ADR-0007](adr/0007-single-countdown-engine.md)). When the last set of an exercise is done, « effort et ressenti (facultatif) » offers an effort from 0 to 10 and a ressenti in one tap (RAS, Gêne légère, Douleur with a pain from 0 to 10 and a note); « Noter » sends the exercise again with them, « Passer » leaves them empty.
+
+### Run a « Routine express »
+
+```mermaid
+flowchart TD
+  start["Home or new session sheet: Démarrer a day whose mode is Routine express"] --> quick["quick-session<br/>no body weight, no warm-up"]
+  quick --> item["Each exercise: dose · Chrono · Consignes"]
+  item --> tick["Tick: the prescription as done"]
+  item --> edit["Tap the dose: séries · reps or seconds · tenue · distance · charge"] --> tick
+  tick --> finish["Ressenti in one tap (optional) · Terminer la routine"]
+  finish --> save["save_exercise for each ticked exercise, then the session done"] --> home[Back]
+```
+
+- A program day's « Déroulé » is « Séance guidée » (the default) or « Routine express » (Programme, under the cadence). Starting a day whose mode is Routine express from the home screen or the new session sheet opens the checklist directly (`lib/session/use-start-session.ts`); the session screen of such a day offers « Routine express » instead of « Séance guidée ».
+- A tick records the prescription at the low end of each range; the « Chrono » counts the hold of a rep, else a timed set's duration. Nothing is typed unless the user changes the dose.
+- « Terminer la routine » needs one exercise ticked; it saves an ordinary session, so the cadence, adherence and criteria count it. The optional ressenti goes with each exercise saved. A failure keeps the ticks on the screen and « Terminer la routine » retries without writing anything twice. The routine needs the network: it keeps no draft on the phone.
 
 ### Around the sessions
 
@@ -86,6 +103,7 @@ flowchart TD
 - The home screen's "Mon parcours" shows the main pathway's current stage with its criteria met and those left, its tracks, and the proposal of each pathway under it; a watch rule that holds stands on top of the home screen, under « Points de vigilance ». Program days linked to a stage leave "Aujourd'hui" and "Cette semaine" when the stage is left.
 - The day-by-day view gives the stage of each pathway on the chosen day and marks the days a stage changed.
 - Deleting the current stage is refused: change stage first.
+- On a stage, each day of « À faire pendant cette étape » opens on its exercises with their dose ("2 × 5 tenues de 5 s · effort ≤ 4/10"); an exercise opens its movement, its « i » its Consignes. The stage's note is laid out lightly: a line « Titre : » becomes a section title, lines starting with « - » a list.
 
 ### Follow a plan and its goals
 
