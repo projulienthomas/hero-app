@@ -143,6 +143,14 @@ test("a hold, a distance and an effort cap are checked", () => {
 	);
 	assert.deepEqual(fields({ ...form, effortCap: "4" }), []);
 	assert.deepEqual(fields({ ...form, effortCap: "11" }), ["effort-cap"]);
+	assert.deepEqual(
+		fields({ ...form, tolerancePainMax: "3", toleranceRecoveryMinutes: "30" }),
+		[],
+	);
+	assert.deepEqual(fields({ ...form, tolerancePainMax: "12" }), ["tolerance"]);
+	assert.deepEqual(fields({ ...form, toleranceRecoveryMinutes: "2,5" }), [
+		"tolerance",
+	]);
 	assert.deepEqual(parsedSet({ ...set, holdSeconds: "5", distanceM: "" }, 0), {
 		repMin: 8,
 		repMax: 12,

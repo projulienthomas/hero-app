@@ -184,7 +184,7 @@ export function usePerformances(pathways: PathwayDetail[]) {
 					supabase
 						.from("logged_exercises")
 						.select(
-							"movement_id, session_id, created_at, sessions(date_session), logged_sets(set_order, kind, side, reps, weight, duration_seconds)",
+							"movement_id, session_id, created_at, feel, sessions(date_session), slot:slots(tolerance), logged_sets(set_order, kind, side, reps, weight, duration_seconds)",
 						)
 						.in("movement_id", movementIds)
 						.order("created_at", { ascending: false })

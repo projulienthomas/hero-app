@@ -95,6 +95,14 @@ function exportCriterion(c: Criterion, names: ExportNames) {
 					c.reference === "baseline" && c.reference_mode === "percent"
 						? c.reference_mode
 						: null,
+				reference_days: c.reference_days ?? null,
+				reference_stat: c.reference_days ? (c.reference_stat ?? null) : null,
+				exclude_indicator: c.exclude_indicator_id
+					? names.indicators.get(c.exclude_indicator_id)
+					: null,
+				end_comparator: c.end_comparator ?? null,
+				end_threshold: c.end_threshold ?? null,
+				end_count: c.end_count ?? null,
 				window_days: c.window_days,
 				count_min: c.count_min,
 				count_max: c.count_max,
@@ -124,6 +132,7 @@ function exportCriterion(c: Criterion, names: ExportNames) {
 				reps: c.perf_reps,
 				weight: c.perf_weight,
 				seconds: c.perf_duration_seconds,
+				within_tolerance: c.perf_within_tolerance ? true : null,
 				window_days: c.window_days,
 				...common,
 			});

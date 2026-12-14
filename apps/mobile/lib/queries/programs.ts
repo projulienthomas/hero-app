@@ -2,10 +2,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { supabase } from "@/config/supabase";
 import type { Cues } from "@/lib/program/cues";
+import type { Tolerance } from "@/lib/session/tolerance";
 
 import { queryKeys, unwrap, unwrapMaybe } from "./client";
 import { useProfile } from "./profile";
-import { ruleForSaveSlot, writeProgressionRule } from "./slot-rule";
+import {
+	ruleForSaveSlot,
+	writeProgressionRule,
+	writeTolerance,
+} from "./slot-rule";
 import type {
 	DayCadence,
 	ExecutionMode,
@@ -313,6 +318,8 @@ export type SlotSettings = {
 	cues: Cues | null;
 	/** The effort cap the user wrote, 0-10, only displayed */
 	effortCap: number | null;
+	/** The effort tolerance (lib/session/tolerance.ts); left out, the slot keeps its own */
+	tolerance?: Tolerance | null;
 	/** Another slot of the same day to do as a superset with, or null */
 	supersetWith: string | null;
 	isKeyLift: boolean;
@@ -388,6 +395,9 @@ export function useSaveSlot() {
 				input.settings.progressionRule,
 				input.settings.progressionStep,
 			);
+			if (input.settings.tolerance !== undefined) {
+				await writeTolerance(supabase, input.slotId, input.settings.tolerance);
+			}
 		},
 		onSuccess: () =>
 			queryClient.invalidateQueries({ queryKey: queryKeys.programs }),

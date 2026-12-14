@@ -37,6 +37,7 @@ import {
 	useIndicators,
 	useUpdateIndicator,
 } from "@/lib/queries/journal";
+import { usePrograms } from "@/lib/queries/programs";
 import type { IndicatorRow } from "@/lib/queries/types";
 import { useThemeColors } from "@/lib/theme";
 
@@ -64,6 +65,22 @@ const CADENCES: { value: IndicatorCadence; label: string; help: string }[] = [
 	},
 ];
 
+type AskMode = "always" | "day" | "indicator";
+
+const ASK_MODES: { value: AskMode; label: string; help: string }[] = [
+	{ value: "always", label: "Toujours", help: "Demandé à chaque fois." },
+	{
+		value: "day",
+		label: "Après une séance",
+		help: "Demandé seulement les jours où une séance de ce jour de programme est faite. Ailleurs, il n’apparaît pas et ne manque pas.",
+	},
+	{
+		value: "indicator",
+		label: "Selon un oui / non",
+		help: "Demandé seulement les jours où cet indicateur vaut « oui ». Ailleurs, il n’apparaît pas et ne manque pas.",
+	},
+];
+
 const DIRECTIONS: { value: boolean | null; label: string }[] = [
 	{ value: null, label: "Neutre" },
 	{ value: true, label: "Plus bas = mieux" },
@@ -85,6 +102,10 @@ function IndicatorForm(props: {
 	groups: string[];
 	/** Other indicators shown on the home screen (still entered) */
 	pinnedOthers: number;
+	/** The program days an indicator can be asked after, « Programme · Jour » */
+	days: { id: string; label: string }[];
+	/** The other yes / no indicators an indicator can be asked after */
+	yesNo: { id: string; name: string }[];
 }) {
 	const router = useRouter();
 	const themeColors = useThemeColors();
@@ -96,6 +117,8 @@ function IndicatorForm(props: {
 	const [submitted, setSubmitted] = useState(false);
 	// Set when « Épingler » is refused: two indicators are pinned already
 	const [pinRefused, setPinRefused] = useState(false);
+	// A mode chosen without its day or indicator yet stays shown until one is picked
+	const [pickedMode, setPickedMode] = useState<AskMode | null>(null);
 	const scroll = useFormScroll();
 
 	const existing = props.indicator;
@@ -107,6 +130,12 @@ function IndicatorForm(props: {
 	const isSaving = createIndicator.isPending || updateIndicator.isPending;
 	const kind = KINDS.find((option) => option.value === draft.kind);
 	const cadence = CADENCES.find((option) => option.value === draft.cadence);
+	const askMode: AskMode = draft.askAfterProgramDayId
+		? "day"
+		: draft.askIfIndicatorId
+			? "indicator"
+			: (pickedMode ?? "always");
+	const askHelp = ASK_MODES.find((option) => option.value === askMode);
 
 	const showError = (fallback: string) => (error: unknown) =>
 		Alert.alert(
@@ -331,6 +360,20 @@ function IndicatorForm(props: {
 						</View>
 					))}
 					<FormError message={errorFor("choices")} />
+					<View className="flex-row items-center justify-between gap-4">
+						<View className="flex-1">
+							<Text className="font-medium">Plusieurs réponses possibles</Text>
+							<Text className="text-sm text-muted">
+								Plusieurs choix peuvent être cochés le même jour.
+							</Text>
+						</View>
+						<Host matchContents>
+							<Switch
+								value={draft.multiple}
+								onValueChange={(multiple) => setDraft({ ...draft, multiple })}
+							/>
+						</Host>
+					</View>
 					{draft.choices.length < MAX_CHOICES && (
 						<Button
 							variant="secondary"
@@ -391,6 +434,78 @@ function IndicatorForm(props: {
 					</Text>
 				)}
 			</View>
+
+			{draft.cadence !== "periodic" && (
+				<View className="gap-2">
+					<Text className="text-lg font-semibold">Demander</Text>
+					<View className="flex-row flex-wrap gap-2">
+						{ASK_MODES.map((option) => (
+							<Chip
+								key={option.value}
+								label={option.label}
+								isSelected={askMode === option.value}
+								onPress={() => {
+									setPickedMode(option.value);
+									setDraft({
+										...draft,
+										askAfterProgramDayId: null,
+										askIfIndicatorId: null,
+									});
+								}}
+							/>
+						))}
+					</View>
+					{askHelp && (
+						<Text className="text-sm text-muted">{askHelp.help}</Text>
+					)}
+					{askMode === "day" &&
+						(props.days.length === 0 ? (
+							<Text className="text-sm text-muted">
+								Aucun jour de programme pour l’instant.
+							</Text>
+						) : (
+							<View className="flex-row flex-wrap gap-2">
+								{props.days.map((day) => (
+									<Chip
+										key={day.id}
+										label={day.label}
+										isSelected={draft.askAfterProgramDayId === day.id}
+										onPress={() =>
+											setDraft({
+												...draft,
+												askAfterProgramDayId: day.id,
+												askIfIndicatorId: null,
+											})
+										}
+									/>
+								))}
+							</View>
+						))}
+					{askMode === "indicator" &&
+						(props.yesNo.length === 0 ? (
+							<Text className="text-sm text-muted">
+								Aucun autre indicateur oui / non pour l’instant.
+							</Text>
+						) : (
+							<View className="flex-row flex-wrap gap-2">
+								{props.yesNo.map((item) => (
+									<Chip
+										key={item.id}
+										label={item.name}
+										isSelected={draft.askIfIndicatorId === item.id}
+										onPress={() =>
+											setDraft({
+												...draft,
+												askAfterProgramDayId: null,
+												askIfIndicatorId: item.id,
+											})
+										}
+									/>
+								))}
+							</View>
+						))}
+				</View>
+			)}
 
 			{(draft.kind === "scale" || draft.kind === "number") && (
 				<View className="gap-2">
@@ -509,6 +624,7 @@ export default function IndicatorScreen() {
 	}>();
 	const router = useRouter();
 	const indicatorsQuery = useIndicators();
+	const programsQuery = usePrograms();
 	const themeColors = useThemeColors();
 
 	if (indicatorsQuery.isLoading) {
@@ -568,6 +684,29 @@ export default function IndicatorScreen() {
 			pinnedOthers={
 				pinnedIndicators(all).filter((row) => row.id !== indicator?.id).length
 			}
+			days={(programsQuery.data ?? []).flatMap((program) =>
+				// An archived program's day is listed only when it is the one chosen
+				[...program.program_days]
+					.sort((a, b) => a.position - b.position)
+					.filter(
+						(day) =>
+							!program.archived_at ||
+							day.id === indicator?.ask_after_program_day_id,
+					)
+					.map((day) => ({
+						id: day.id,
+						label: `${program.name} · ${day.name}`,
+					})),
+			)}
+			yesNo={all
+				.filter(
+					(row) =>
+						row.kind === "yes_no" &&
+						row.id !== indicator?.id &&
+						(row.archived_at === null ||
+							row.id === indicator?.ask_if_indicator_id),
+				)
+				.map((row) => ({ id: row.id, name: row.name }))}
 		/>
 	);
 }

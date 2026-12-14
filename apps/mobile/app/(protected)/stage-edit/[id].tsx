@@ -384,7 +384,7 @@ function StageForm(props: {
 			<View className="gap-3">
 				<SectionTitle
 					title="Groupes « au moins k sur n »"
-					help="Les critères d’un groupe comptent ensemble : le groupe est rempli quand au moins le nombre choisi l’est."
+					help="Les critères d’un groupe comptent ensemble : le groupe est rempli quand au moins le nombre choisi l’est. Avec « au moins 1 », c’est « A ou B » : un seul suffit."
 				/>
 				{stage.groups.map((group, index) => {
 					const count = stage.criteria.filter(
@@ -423,7 +423,9 @@ function StageForm(props: {
 									<Minus size={16} color={colors.foreground} />
 								</Pressable>
 								<Text className="flex-1 text-center text-base">
-									Au moins {group.min_met} sur {count}
+									{group.min_met === 1 && count > 1
+										? `Un au choix sur ${count} (A ou B)`
+										: `Au moins ${group.min_met} sur ${count}`}
 								</Text>
 								<Pressable
 									onPress={() => setGroup({ min_met: group.min_met + 1 })}

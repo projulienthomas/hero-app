@@ -32,6 +32,7 @@ import {
 } from "@/lib/journal/dates";
 import {
 	activeIndicators,
+	askedIndicators,
 	cadenceText,
 	groupIndicators,
 	INDICATOR_TEMPLATES,
@@ -44,12 +45,14 @@ import {
 	normalizeValue,
 } from "@/lib/journal/values";
 import { periodicStates } from "@/lib/journal/periodic";
+import { sessionFacts } from "@/lib/pathway/model";
 import {
 	useIndicatorEntries,
 	useIndicators,
 	usePeriodicDays,
 	useSaveEntry,
 } from "@/lib/queries/journal";
+import { useSessionsRange } from "@/lib/queries/sessions";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
@@ -77,7 +80,8 @@ function dayTitle(day: string, today: string) {
 // day-by-day view opens it on a day with a `day` parameter ('yyyy-MM-dd'). A periodic indicator is
 // offered once its day has come, and otherwise says when the next one comes: never as late. No safe
 // area edge: the
-// native tab bar leaves room for itself at the bottom.
+// native tab bar leaves room for itself at the bottom. An indicator with a condition shows only on the
+// days it is asked (after a session of its program day, or when a yes / no indicator is « oui »).
 export default function Journal() {
 	const router = useRouter();
 	const params = useLocalSearchParams<{ day?: string }>();
@@ -99,6 +103,7 @@ export default function Journal() {
 
 	const indicatorsQuery = useIndicators();
 	const entriesQuery = useIndicatorEntries(week.from, week.to);
+	const sessionsQuery = useSessionsRange(week.from, week.to);
 	const saveEntry = useSaveEntry();
 	// Values that could not be saved, by indicator and day
 	const [errors, setErrors] = useState<Record<string, string>>({});
@@ -106,10 +111,14 @@ export default function Journal() {
 	const [refreshing, setRefreshing] = useState(false);
 
 	const indicators = activeIndicators(indicatorsQuery.data ?? []);
-	const daily = indicators.filter((indicator) => indicator.cadence === "daily");
-	const weekly = indicators.filter(
-		(indicator) => indicator.cadence === "weekly",
-	);
+	const entries = entriesQuery.data ?? [];
+	// Only the indicators asked on the day shown: a condition not met hides one without it missing
+	const asked = askedIndicators(indicators, day, {
+		sessions: sessionFacts(sessionsQuery.data ?? []),
+		entries,
+	});
+	const daily = asked.filter((indicator) => indicator.cadence === "daily");
+	const weekly = asked.filter((indicator) => indicator.cadence === "weekly");
 	const periodicIds = indicators
 		.filter((indicator) => indicator.cadence === "periodic")
 		.map((indicator) => indicator.id);
@@ -120,7 +129,6 @@ export default function Journal() {
 		: [];
 	const periodicOpen = periodic.filter((item) => item.state.open);
 	const periodicLater = periodic.filter((item) => !item.state.open);
-	const entries = entriesQuery.data ?? [];
 	const index = indexEntries(entries);
 	// A check is never expected: it stays out of the day's progress
 	const progress = journalProgress([...daily, ...weekly], entries, day);
@@ -130,6 +138,7 @@ export default function Journal() {
 		await Promise.all([
 			indicatorsQuery.refetch(),
 			entriesQuery.refetch(),
+			sessionsQuery.refetch(),
 			periodicIds.length > 0 ? periodicQuery.refetch() : null,
 		]);
 		setRefreshing(false);
@@ -142,7 +151,7 @@ export default function Journal() {
 
 	const save = (
 		indicator: Indicator,
-		raw: number | string | boolean | null,
+		raw: number | string | boolean | string[] | null,
 	) => {
 		const date = entryDateFor(indicator, day);
 		const key = `${indicator.id}|${date}`;

@@ -466,3 +466,40 @@ test("settings read back from the device fall back to the defaults", () => {
 		},
 	);
 });
+
+test("an indicator with a condition is reminded only on the days it is asked", () => {
+	const indicators = [
+		{ id: "indicator-a", cadence: "daily" as const },
+		{
+			id: "indicator-b",
+			cadence: "daily" as const,
+			ask_after_program_day_id: "day-a",
+		},
+	];
+	const entries = [
+		{
+			indicator_id: "indicator-a",
+			entry_date: "2026-12-07",
+			value_number: 1,
+			value_text: null,
+		},
+	];
+	// No session today: only « indicator-a » is expected, and it is noted
+	const without = planReminders(
+		settings(false, true),
+		state({ indicators, entries }),
+		MONDAY_7AM(),
+	);
+	assert.equal(without[0].day, "2026-12-08");
+	// A session of its day done today: it is expected, and missing
+	const withSession = planReminders(
+		settings(false, true),
+		state({
+			indicators,
+			entries,
+			sessions: [session(new Date(2026, 11, 7, 6, 0))],
+		}),
+		MONDAY_7AM(),
+	);
+	assert.equal(withSession[0].day, "2026-12-07");
+});

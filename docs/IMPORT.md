@@ -60,6 +60,11 @@ What the user notes in the journal ([ADR-0003](adr/0003-journal-indicators.md)).
 | `pinned`          | no                                       | `true`: pinned, shown first in Progrès → Synthèse. Two at most: a third one is not pinned (a warning says so) |
 | `archived`        | no                                       | `true`: created archived (export), and then never pinned                                                          |
 | `plan`            | no                                       | the name of its [plan](#plans); missing: in no plan, shown with every plan                                        |
+| `multiple`        | no                                       | choice only: `true`, several choices can be noted the same day (a list in the `journal`)                          |
+| `ask_after`       | no                                       | `{ "program": "…", "day": "…" }`: asked only on the days a session of that program day was done                    |
+| `ask_if`          | no                                       | the name of a yes / no indicator: asked only on the days it is « oui ». Never with `ask_after`, never itself      |
+
+A conditional indicator (`ask_after` or `ask_if`) is neither shown nor missing on the other days. Its condition is only set on an indicator the import creates; an existing indicator keeps its own.
 
 ### `movements`
 
@@ -110,6 +115,7 @@ A **slot**:
 | `note`             | no       | the slot's note, free text                                                                                                                                                             |
 | `cues`             | no       | the « Consignes »: `setup`, `execution`, `feel`, `errors`, `stop_rule`, `progression_note`, each a text up to 4000 characters, all optional                                            |
 | `effort_cap`       | no       | the effort cap the user wrote, 0 to 10, only displayed                                                                                                                                 |
+| `tolerance`        | no       | the effort **tolerance**: `pain_max` (0 to 10), `recovery_minutes` (1 to 1440), `next_day` (`true`: not stronger the next day), `consequence` (the user's words, up to 500 characters, shown as written when it is exceeded); other keys are refused |
 | `finisher`         | no       | `type` `drop_sets`, `cheat_reps`, `switch` or `mini_sets`; `count` 1 to 10; `load_step_kg` (drop sets, kg removed per drop); `rest_seconds`; `movement` (switch only, required for it) |
 | `alternatives`     | no       | `[{ "movement": "…", "reason": "preference" \| "equipment" \| "pain" \| "stagnation" \| "connection" \| null }]`                                                                       |
 | `sets`             | no       | 1 to 20 sets; missing: 3 sets of 8 to 12                                                                                                                                               |
@@ -154,17 +160,19 @@ Each criterion has a `kind`, and only the keys of its kind. `label` (up to 200 c
 | `min_days`    | `count_min` (1 to 730)                                                                                                                                                   | at least that many days in the stage (the day of entry counts as 1). Not allowed as a watch rule |
 | `performance` | `movement`, `measure`, `sets`, `reps`, `weight`, `seconds`, `window_days`, as below                                                                                      | one session holds `sets` sets of `movement` that reach the target. Not allowed as a watch rule   |
 | `manual`      | `label` (required), `confirmed_on`                                                                                                                                       | a sentence the user confirms themselves; never checked by the app                                |
-| `group`       | `min_met` (1 to 50), `label`, `criteria` (at least `min_met` criteria, no group inside)                                                                                  | at least `min_met` of these criteria must be met. Only in a stage's `criteria`                   |
+| `group`       | `min_met` (1 to 50), `label`, `criteria` (at least `min_met` criteria, no group inside)                                                                                  | at least `min_met` of these criteria must be met (`1`: « A ou B »). Only in a stage's `criteria` |
 
 `indicator` details:
 
-- `aggregate`: `average`, `sum`, `min`, `max`, or `matching_days` (the days whose value satisfies the threshold, counted against `count_min` (1 to 180) and / or `count_max` (0 to 180), at least one of them, both within the window).
+- `aggregate`: `average`, `sum`, `min`, `max`, `matching_days` (the days whose value satisfies the threshold, counted against `count_min` (1 to 180) and / or `count_max` (0 to 180), at least one of them, both within the window), or `consecutive_days` (the threshold must hold `count_min` days in a row, within the window; a day without a value breaks the run).
 - `comparator`: `lte` (≤) or `gte` (≥). For a yes / no indicator, yes is 1 and no is 0.
 - `min_entries`: 1 to `window_days`, the number of values needed before anything is concluded; fewer values give "not enough data", never a result.
-- `reference`: `value` (default) or `baseline`: (average of the window) − (average of the baseline period) is compared to `threshold`. Needs `aggregate: "average"` and a `baseline` on the pathway.
+- `reference`: `value` (default) or `baseline`: (average of the window) − (the reference) is compared to `threshold`; with `consecutive_days`, each day's value − the reference of that day. Needs `aggregate` `average` or `consecutive_days`, and a `baseline` on the pathway unless `reference_days` is given.
+- `reference_days` (2 to 180): a **rolling reference**, the values of the `reference_days` days before the window (before each day with `consecutive_days`) instead of the pathway's period. `reference_stat`: `mean` (default) or `median`. `exclude_indicator`: the name of a yes / no indicator; the days it is « oui » are left out of the reference. These three only with `reference: "baseline"`.
+- `end_comparator`, `end_threshold`, `end_count` (1 to 180), all three or none, only with `consecutive_days`: the state started by the days in a row lasts until this end condition held `end_count` days in a row. Without them, it ends the first day the threshold no longer holds.
 - `reference_mode`: with `reference: "baseline"` only, `absolute` (default: the difference in the indicator's unit) or `percent` (the difference divided by the baseline average, in %: `-30` with `lte` reads "30 % lower or more"). A baseline average of 0 gives "not enough data".
 - A weekly indicator is read over whole weeks: `window_days` must be a multiple of 7.
-- `count_min` / `count_max` are only allowed with `matching_days`.
+- `count_min` / `count_max` are only allowed with `matching_days`; `consecutive_days` takes `count_min` only.
 
 `sessions` details:
 
@@ -178,6 +186,7 @@ Each criterion has a `kind`, and only the keys of its kind. `label` (up to 200 c
 - `measure`: `reps` with `reps` (1 to 1000), `duration` with `seconds` (1 to 86400, no `reps`), or `weight` with `weight` (kg). `weight` (0 to 1000) is also optional with `reps` or `duration`: only sets at that load or more count.
 - `sets`: 1 to 20 (1 when missing), the sets of one session that must reach the target.
 - `window_days` (1 to 180) is optional: missing, every session since the stage began counts.
+- `within_tolerance`: `true`, only a session whose ressenti stays within its slot's tolerance counts (every limit answered, none exceeded).
 - The app shows the best session as the current value ("Actuel : 3×18 sur 3×20"), without judging it.
 
 `confirmed_on` (a day, `manual` criteria only) is written by the export. It is applied only to a criterion the import creates; the app never confirms a criterion on its own.
@@ -280,7 +289,7 @@ programs[0].days[1].slots[0].movement : mouvement inconnu « Mouvement X » : ni
 
 ### `journal`
 
-One item per day with at least a value, oldest first: `{ "date": day, "values": { "Indicateur A": 7, "Indicateur C": true, "Indicateur D": "Choix 1" } }`. A value is a number (note, number), `true` / `false` (yes / no) or the text of a choice. Each name must be an indicator of the file or of the account (an error otherwise). Each value is checked as one typed in the app (bounds, a whole note, a known choice, a day not to come); a value that does not fit is **refused**, listed with its day and reason under the plan, and the rest is imported. A weekly indicator's value goes on the Monday of its week.
+One item per day with at least a value, oldest first: `{ "date": day, "values": { "Indicateur A": 7, "Indicateur C": true, "Indicateur D": "Choix 1" } }`. A value is a number (note, number), `true` / `false` (yes / no), the text of a choice, or a list of texts for a multiple choice (`["Choix 1", "Choix 3"]`). Each name must be an indicator of the file or of the account (an error otherwise). Each value is checked as one typed in the app (bounds, a whole note, a known choice, a day not to come); a value that does not fit is **refused**, listed with its day and reason under the plan, and the rest is imported. A weekly indicator's value goes on the Monday of its week.
 
 ### `movement_settings`
 
@@ -302,7 +311,7 @@ Oldest first.
 | `done`                   | no       | `true`: a session finished                                                                                                                                      |
 | `exercises`              | no       | in the order they were logged: `movement` (a name, resolved as for a slot; unknown is an error), `comment` (200 characters), `effort` (0 to 10), `feel`, `sets` |
 
-A **set**: `type` (`warmup`, `working` by default, `drop`, `cheat`, `switch`, `mini`), `side` (`left` / `right`), `load_kg` (required, ≥ 0), `reps` (missing: 0, for a timed set), `duration_seconds`, `completed_at`, `hold_seconds` (the tenue of each rep), `distance_m`, `effort` (0 to 10), and `target` (`load_kg`, `rep_min`, `rep_max`, `reason`: `increase`, `repeat`, `derived` or `calibration`): what the app proposed, with `rep_max` not under `rep_min`. An exercise's `feel` is its ressenti: `level` (`ok`, `discomfort` or `pain`), `pain` (0 to 10), `note` (500 characters); other keys are kept as they are. An exercise without a set is left out (a warning counts them).
+A **set**: `type` (`warmup`, `working` by default, `drop`, `cheat`, `switch`, `mini`), `side` (`left` / `right`), `load_kg` (required, ≥ 0), `reps` (missing: 0, for a timed set), `duration_seconds`, `completed_at`, `hold_seconds` (the tenue of each rep), `distance_m`, `effort` (0 to 10), and `target` (`load_kg`, `rep_min`, `rep_max`, `reason`: `increase`, `repeat`, `derived` or `calibration`): what the app proposed, with `rep_max` not under `rep_min`. An exercise's `feel` is its ressenti: `level` (`ok`, `discomfort` or `pain`), `pain` (0 to 10), `note` (500 characters), `recovered` and `worse_next_day` (`true` / `false`, the answers a slot's tolerance asks); other keys are kept as they are. An exercise without a set is left out (a warning counts them).
 
 Exercises are written with `save_exercise`, as when they are logged, with an id chosen by the app. **Trophies** are never in the file: the database computes them from the sets written, so an imported history earns the same trophies (on the day of the import).
 
@@ -331,7 +340,7 @@ What it does not bring back, on purpose:
 - One header line, then one line per day. Empty lines are skipped.
 - Separator: `;`, `,` or a tab, found on the header line. A UTF-8 byte order mark is accepted. Quotes as in RFC 4180 (`"a; b"`, `""` for a quote), CRLF or LF.
 - The **date column** is the one named `date` (any case), or else the first column whose every value is a day. Days are `AAAA-MM-JJ` or `JJ/MM/AAAA`.
-- Values: decimal comma or point (`7,5`), spaces inside numbers ignored; yes / no as `oui` / `non` (also `yes` / `no`, `true` / `false`, `vrai` / `faux`, and `1` / `0` for an indicator already yes / no); a choice by its text, any case.
+- Values: decimal comma or point (`7,5`), spaces inside numbers ignored; yes / no as `oui` / `non` (also `yes` / `no`, `true` / `false`, `vrai` / `faux`, and `1` / `0` for an indicator already yes / no); a choice by its text, any case; the choices of a multiple choice in one cell, separated by ` ; ` (as the app's CSV export writes them).
 
 For each other column the screen proposes, and the user can change:
 

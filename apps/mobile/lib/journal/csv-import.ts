@@ -307,6 +307,19 @@ export function csvCellValue(indicator: Indicator, text: string): ValueResult {
 			? { ok: false, message: "Réponds par oui ou par non." }
 			: normalizeValue(indicator, parsed);
 	}
+	if (indicator.kind === "choice" && indicator.multiple) {
+		// Several choices in one cell, separated by semicolons (as the export writes them)
+		const parts = value
+			.split(";")
+			.map((part) => part.trim())
+			.filter(Boolean);
+		const picked = parts.map((part) =>
+			indicator.choices.find((c) => sameName(c, part)),
+		);
+		return picked.every((choice) => choice !== undefined)
+			? normalizeValue(indicator, picked as string[])
+			: { ok: false, message: "Ce n’est pas un des choix de cet indicateur." };
+	}
 	if (indicator.kind === "choice") {
 		// The choice as written in the indicator, whatever the case in the file
 		const choice = indicator.choices.find((c) => sameName(c, value));
@@ -344,7 +357,9 @@ export type CsvImportPlan = {
 };
 
 const sameValue = (a: Entry, b: Entry) =>
-	a.value_number === b.value_number && a.value_text === b.value_text;
+	a.value_number === b.value_number &&
+	a.value_text === b.value_text &&
+	(a.value_choices ?? []).join("\n") === (b.value_choices ?? []).join("\n");
 
 /**
  * Every value of the file, checked and placed: a weekly indicator on its Monday, days in the future

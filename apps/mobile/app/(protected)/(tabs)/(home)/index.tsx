@@ -28,6 +28,7 @@ import { errorMessage } from "@/lib/errors";
 import { addDays, dateOfDayKey, dayKeyOf } from "@/lib/journal/dates";
 import {
 	activeIndicators,
+	askedIndicators,
 	pinnedIndicators,
 	routineIndicators,
 } from "@/lib/journal/indicators";
@@ -167,7 +168,14 @@ export default function Home() {
 		// A periodic indicator is noted when its day comes: never counted as missing here
 		journal:
 			routineIndicators(indicators).length > 0
-				? journalProgress(routineIndicators(indicators), entries, today)
+				? journalProgress(
+						askedIndicators(routineIndicators(indicators), today, {
+							sessions: facts,
+							entries,
+						}),
+						entries,
+						today,
+					)
 				: null,
 	});
 

@@ -27,6 +27,11 @@ import {
 import { defaultRange } from "@/lib/program/default-prescription";
 import { loadText, parsedSet, slotFormIssues } from "@/lib/program/slot-form";
 import { useProgram, useSaveSlot } from "@/lib/queries/programs";
+import {
+	readTolerance,
+	TOLERANCE_LIMITS,
+	toleranceToSave,
+} from "@/lib/session/tolerance";
 import type {
 	FinisherKind,
 	LoadRule,
@@ -105,6 +110,11 @@ type FormState = {
 	/** The « Consignes », one text per part */
 	cues: Record<CueKey, string>;
 	effortCap: string;
+	/** The effort tolerance (lib/session/tolerance.ts), as typed */
+	tolerancePainMax: string;
+	toleranceRecoveryMinutes: string;
+	toleranceNextDay: boolean;
+	toleranceConsequence: string;
 	sets: SetForm[];
 };
 
@@ -143,6 +153,8 @@ function formFromSlot(slot: Slot, daySlots: Slot[]): FormState {
 		(a, b) => a.position - b.position,
 	);
 	const cues = readCues(slot.cues);
+	// undefined: a program read back from an older build's device copy has no tolerance
+	const tolerance = readTolerance(slot.tolerance);
 	return {
 		progressionRule: slot.progression_rule,
 		progressionStep: slot.progression_step?.toString() ?? DEFAULT_STEP,
@@ -163,6 +175,13 @@ function formFromSlot(slot: Slot, daySlots: Slot[]): FormState {
 		effortCap:
 			// == null: a program read back from an older build's device copy has no such field
 			slot.effort_cap == null ? "" : String(slot.effort_cap).replace(".", ","),
+		tolerancePainMax:
+			tolerance?.pain_max === undefined
+				? ""
+				: String(tolerance.pain_max).replace(".", ","),
+		toleranceRecoveryMinutes: tolerance?.recovery_minutes?.toString() ?? "",
+		toleranceNextDay: tolerance?.next_day ?? false,
+		toleranceConsequence: tolerance?.consequence ?? "",
 		sets: (sets.length > 0
 			? sets
 			: [
@@ -194,7 +213,7 @@ function formFromSlot(slot: Slot, daySlots: Slot[]): FormState {
 
 // Settings of a slot: its sets (rep range, hold of each rep, distance, load relative to the previous
 // set, rest), the progression rule, the rest, a superset partner, tempo, the « Consignes » part by part,
-// the effort cap and the note. Terms follow GLOSSARY.md.
+// the effort cap, the effort tolerance and the note. Terms follow GLOSSARY.md.
 export default function SlotSettings() {
 	const { id, programId } = useLocalSearchParams<{
 		id: string;
@@ -315,6 +334,13 @@ export default function SlotSettings() {
 					note: form.note,
 					cues: cuesToSave(form.cues),
 					effortCap: parseOptional(form.effortCap),
+					tolerance: toleranceToSave({
+						pain_max: parseOptional(form.tolerancePainMax) ?? undefined,
+						recovery_minutes:
+							parseOptional(form.toleranceRecoveryMinutes) ?? undefined,
+						next_day: form.toleranceNextDay || undefined,
+						consequence: form.toleranceConsequence,
+					}),
 					supersetWith: form.supersetWith,
 					isKeyLift: form.isKeyLift,
 					finisher: form.finisherKind
@@ -764,6 +790,71 @@ export default function SlotSettings() {
 					<Text className="text-muted">sur 10, affiché avec la dose</Text>
 				</View>
 				<FormError message={issueFor(issues, "effort-cap")} />
+			</View>
+
+			<View ref={scroll.field("tolerance")} className="gap-3">
+				<View>
+					<Text className="text-lg font-semibold">Tolérance</Text>
+					<Text className="text-sm text-muted">
+						Tes limites pour cet exercice, comparées au ressenti noté en séance.
+						Toutes sont facultatives.
+					</Text>
+				</View>
+				<View className="flex-row items-center gap-2">
+					<View className="w-28">
+						<Input
+							ref={scroll.input("tolerance")}
+							isInvalid={issueFor(issues, "tolerance") !== null}
+							value={form.tolerancePainMax}
+							onChangeText={(tolerancePainMax) =>
+								setForm({ ...form, tolerancePainMax })
+							}
+							keyboardType="decimal-pad"
+							placeholder="—"
+							accessibilityLabel="Douleur locale tolérée sur 10"
+						/>
+					</View>
+					<Text className="text-muted">douleur locale au plus, sur 10</Text>
+				</View>
+				<View className="flex-row items-center gap-2">
+					<View className="w-28">
+						<Input
+							isInvalid={issueFor(issues, "tolerance") !== null}
+							value={form.toleranceRecoveryMinutes}
+							onChangeText={(toleranceRecoveryMinutes) =>
+								setForm({ ...form, toleranceRecoveryMinutes })
+							}
+							keyboardType="number-pad"
+							placeholder="—"
+							accessibilityLabel="Minutes pour revenir au calme"
+						/>
+					</View>
+					<Text className="text-muted">minutes au plus pour revenir</Text>
+				</View>
+				<FormError message={issueFor(issues, "tolerance")} />
+				<View className="flex-row items-center justify-between gap-4">
+					<Text className="flex-1 text-sm">Pas plus forte le lendemain</Text>
+					<Host matchContents>
+						<Switch
+							value={form.toleranceNextDay}
+							onValueChange={(toleranceNextDay: boolean) =>
+								setForm({ ...form, toleranceNextDay })
+							}
+						/>
+					</Host>
+				</View>
+				<View className="gap-1">
+					<Text className="text-sm font-medium">Si c’est dépassé</Text>
+					<TextArea
+						value={form.toleranceConsequence}
+						onChangeText={(toleranceConsequence) =>
+							setForm({ ...form, toleranceConsequence })
+						}
+						maxLength={TOLERANCE_LIMITS.consequenceMaxLength}
+						placeholder="Ce que tu as prévu de faire"
+						accessibilityLabel="Ce que tu as prévu si la tolérance est dépassée"
+					/>
+				</View>
 			</View>
 
 			<View className="gap-3">

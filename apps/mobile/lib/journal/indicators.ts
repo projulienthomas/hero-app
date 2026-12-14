@@ -1,6 +1,8 @@
 // Indicators of the journal (ADR-0003): what the user chooses to note, defined by them. This module
 // holds their shape, the neutral models offered when creating one, how they are grouped on screen and
-// the validation of the form that creates or edits one. Pure, unit-tested with `npm test`.
+// the validation of the form that creates or edits one, and the days an indicator with a condition is
+// asked. Pure, unit-tested with `npm test`.
+import { mondayOf } from "./dates.ts";
 
 export type IndicatorKind = "scale" | "number" | "yes_no" | "choice";
 export type IndicatorCadence = "daily" | "weekly" | "periodic";
@@ -29,6 +31,12 @@ export type Indicator = {
 	archived_at: string | null;
 	/** Shown first on the Progression screen and in the day-by-day view, two at most */
 	pinned: boolean;
+	/** A choice indicator whose entries hold several choices (missing: false) */
+	multiple?: boolean;
+	/** Asked only on the days a session of this program day was done (missing: always asked) */
+	ask_after_program_day_id?: string | null;
+	/** Asked only on the days this yes / no indicator is « oui » (missing: always asked) */
+	ask_if_indicator_id?: string | null;
 };
 
 /** What the user decides about an indicator: everything but its id, position and archive state */
@@ -45,6 +53,9 @@ export type IndicatorValues = Pick<
 	| "interval_days"
 	| "lower_is_better"
 	| "pinned"
+	| "multiple"
+	| "ask_after_program_day_id"
+	| "ask_if_indicator_id"
 >;
 
 /** The form of an indicator: every field as typed */
@@ -61,6 +72,11 @@ export type IndicatorDraft = {
 	intervalDays: string;
 	lowerIsBetter: boolean | null;
 	pinned: boolean;
+	/** A choice: several boxes can be ticked */
+	multiple: boolean;
+	/** Asked only after a session of this program day, or when this yes / no indicator is « oui » */
+	askAfterProgramDayId: string | null;
+	askIfIndicatorId: string | null;
 };
 
 export const KIND_LABELS: Record<IndicatorKind, string> = {
@@ -92,6 +108,9 @@ export function emptyDraft(kind: IndicatorKind = "scale"): IndicatorDraft {
 		intervalDays: String(DEFAULT_INTERVAL_DAYS),
 		lowerIsBetter: null,
 		pinned: false,
+		multiple: false,
+		askAfterProgramDayId: null,
+		askIfIndicatorId: null,
 	};
 }
 
@@ -130,6 +149,9 @@ export function draftFromIndicator(indicator: Indicator): IndicatorDraft {
 		intervalDays: String(indicator.interval_days ?? DEFAULT_INTERVAL_DAYS),
 		lowerIsBetter: indicator.lower_is_better,
 		pinned: indicator.pinned,
+		multiple: indicator.kind === "choice" && indicator.multiple === true,
+		askAfterProgramDayId: indicator.ask_after_program_day_id ?? null,
+		askIfIndicatorId: indicator.ask_if_indicator_id ?? null,
 	};
 }
 
@@ -203,6 +225,14 @@ export function validateDraft(draft: IndicatorDraft): DraftResult {
 		interval_days: intervalDays,
 		lower_is_better: draft.kind === "choice" ? null : draft.lowerIsBetter,
 		pinned: draft.pinned,
+		multiple: draft.kind === "choice" && draft.multiple,
+		// One condition at most, a program day first; a periodic check has none (it is never missing)
+		ask_after_program_day_id:
+			draft.cadence === "periodic" ? null : draft.askAfterProgramDayId,
+		ask_if_indicator_id:
+			draft.cadence === "periodic" || draft.askAfterProgramDayId
+				? null
+				: draft.askIfIndicatorId,
 	};
 
 	if (draft.kind === "scale") {
@@ -287,6 +317,97 @@ export function routineIndicators<T extends Pick<Indicator, "cadence">>(
 	indicators: T[],
 ): T[] {
 	return indicators.filter((indicator) => indicator.cadence !== "periodic");
+}
+
+/** The columns of an indicator its condition reads */
+export type AskShape = Pick<Indicator, "id" | "cadence"> &
+	Pick<Partial<Indicator>, "ask_after_program_day_id" | "ask_if_indicator_id">;
+
+/** What a condition reads on a day: the sessions (SessionFact fits) and the journal's entries */
+export type AskContext = {
+	sessions: { programDayId: string | null; day: string; done: boolean }[];
+	entries: {
+		indicator_id: string;
+		entry_date: string;
+		value_number: number | null;
+	}[];
+};
+
+/** Whether an indicator has a condition: asked only on some days */
+export const isConditional = (indicator: AskShape) =>
+	Boolean(indicator.ask_after_program_day_id || indicator.ask_if_indicator_id);
+
+/**
+ * Whether an indicator is asked on a day. Without a condition, always. After a program day: once a
+ * session of that day is done on that day (a weekly indicator: on a day of its week up to that day).
+ * After a yes / no indicator: once it is « oui » for that day; not answered yet, not asked. A value
+ * already noted keeps the indicator shown. Elsewhere it is neither shown nor missing.
+ */
+export function isAsked(
+	indicator: AskShape,
+	day: string,
+	ctx: AskContext,
+): boolean {
+	if (!isConditional(indicator)) return true;
+	const weekly = indicator.cadence === "weekly";
+	const own = weekly ? mondayOf(day) : day;
+	if (
+		ctx.entries.some(
+			(entry) =>
+				entry.indicator_id === indicator.id && entry.entry_date === own,
+		)
+	) {
+		return true;
+	}
+	// The days the condition can hold on: the day, or its week up to it
+	const inScope = (key: string) =>
+		weekly ? key >= own && key <= day : key === day;
+	if (indicator.ask_after_program_day_id) {
+		return ctx.sessions.some(
+			(session) =>
+				session.done &&
+				session.programDayId === indicator.ask_after_program_day_id &&
+				inScope(session.day),
+		);
+	}
+	return ctx.entries.some(
+		(entry) =>
+			entry.indicator_id === indicator.ask_if_indicator_id &&
+			entry.value_number === 1 &&
+			inScope(entry.entry_date),
+	);
+}
+
+/** The indicators asked on a day, in their order */
+export function askedIndicators<T extends AskShape>(
+	indicators: T[],
+	day: string,
+	ctx: AskContext,
+): T[] {
+	return indicators.filter((indicator) => isAsked(indicator, day, ctx));
+}
+
+/** "après une séance de « Jour 1 »", "quand « Indicateur A » vaut oui"; null without a condition */
+export function conditionText(
+	indicator: AskShape,
+	names: {
+		days: { id: string; name: string }[];
+		indicators: { id: string; name: string }[];
+	},
+): string | null {
+	if (indicator.ask_after_program_day_id) {
+		const name =
+			names.days.find((day) => day.id === indicator.ask_after_program_day_id)
+				?.name ?? "?";
+		return `après une séance de « ${name} »`;
+	}
+	if (indicator.ask_if_indicator_id) {
+		const name =
+			names.indicators.find((item) => item.id === indicator.ask_if_indicator_id)
+				?.name ?? "?";
+		return `quand « ${name} » vaut oui`;
+	}
+	return null;
 }
 
 /** The pinned indicators still entered, in their order, two at most */
