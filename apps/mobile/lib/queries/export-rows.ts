@@ -11,12 +11,18 @@ import type { SummarySession } from "../export/weekly-summary.ts";
 
 import { fetchPathways } from "./pathway-rows.ts";
 import { fetchAllPages, unwrapMaybe, type Client } from "./results.ts";
-import type { IndicatorEntry, IndicatorRow, PathwayDetail } from "./types";
+import type {
+	GoalRow,
+	IndicatorEntry,
+	IndicatorRow,
+	PathwayDetail,
+	PlanRow,
+} from "./types";
 
 // Names instead of ids: the export is read by a person or a language model. Day ids only link the
 // pathways to their days; they are not written.
 const PROGRAMS_SELECT =
-	"id, name, archived_at, program_days(id, name, position, cadence, cadence_count, min_gap_hours, slots(position, is_key_lift, superset_group, progression_rule, rest_seconds, rest_per_side, tempo, note, finisher_kind, finisher_count, finisher_load_step, finisher_rest_seconds, movement:movements!slots_movement_id_fkey(name), finisher_movement:movements!slots_finisher_movement_id_fkey(name), alternatives:slot_alternatives(position, reason, movement:movements(name)), set_prescriptions(position, rep_min, rep_max, load_rule, load_value, rest_seconds, label)))";
+	"id, name, archived_at, plan_id, program_days(id, name, position, cadence, cadence_count, min_gap_hours, slots(position, is_key_lift, superset_group, progression_rule, rest_seconds, rest_per_side, tempo, note, finisher_kind, finisher_count, finisher_load_step, finisher_rest_seconds, movement:movements!slots_movement_id_fkey(name), finisher_movement:movements!slots_finisher_movement_id_fkey(name), alternatives:slot_alternatives(position, reason, movement:movements(name)), set_prescriptions(position, rep_min, rep_max, load_rule, load_value, rest_seconds, label)))";
 
 const SESSIONS_SELECT =
 	"id, program_day_id, date_session, started_at, ended_at, label, body_weight, comment, is_done, program_day:program_days(name, program:programs(name)), logged_exercises(created_at, comment, movement:movements(id, name, measure, load_type), logged_sets(set_order, kind, side, weight, reps, duration_seconds, completed_at, target_weight, target_rep_min, target_rep_max, target_reason))";
@@ -34,6 +40,9 @@ export type ExportRows = {
 	movements: MovementForExport[];
 	movementSettings: (MovementSettingForExport & { movement_id: string })[];
 	pathways: PathwayDetail[];
+	plans: PlanRow[];
+	goals: GoalRow[];
+	activePlanId: string | null;
 };
 
 export type ExportScope = "all" | "journal";
@@ -82,6 +91,9 @@ export async function fetchExportRows(
 			movementSettings: [],
 			pathways: [],
 			activeProgramId: null,
+			plans: [],
+			goals: [],
+			activePlanId: null,
 		};
 	}
 	const [
@@ -92,6 +104,8 @@ export async function fetchExportRows(
 		movementSettings,
 		pathways,
 		profile,
+		plans,
+		goals,
 	] = await Promise.all([
 		journal,
 		fetchAllPages<ExportProgram>(
@@ -139,7 +153,30 @@ export async function fetchExportRows(
 			exportPage,
 		),
 		fetchPathways(client),
-		client.from("profiles").select("active_program_id").maybeSingle(),
+		client
+			.from("profiles")
+			.select("active_program_id, active_plan_id")
+			.maybeSingle(),
+		fetchAllPages<PlanRow>(
+			(from, to) =>
+				client
+					.from("plans")
+					.select("*")
+					.order("position", { ascending: true })
+					.order("id", { ascending: true })
+					.range(from, to),
+			exportPage,
+		),
+		fetchAllPages<GoalRow>(
+			(from, to) =>
+				client
+					.from("goals")
+					.select("*")
+					.order("position", { ascending: true })
+					.order("id", { ascending: true })
+					.range(from, to),
+			exportPage,
+		),
 	]);
 	return {
 		...rows,
@@ -149,5 +186,8 @@ export async function fetchExportRows(
 		movementSettings,
 		pathways,
 		activeProgramId: unwrapMaybe(profile)?.active_program_id ?? null,
+		plans,
+		goals,
+		activePlanId: unwrapMaybe(profile)?.active_plan_id ?? null,
 	};
 }

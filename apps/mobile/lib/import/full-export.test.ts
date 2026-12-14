@@ -12,6 +12,7 @@ import {
 } from "../journal/export.ts";
 import type { Indicator } from "../journal/indicators.ts";
 import type { Entry } from "../journal/values.ts";
+import type { GoalInsert, PlanInsert } from "../plan/import-plans.ts";
 import type { CriterionDraft, PathwayDocument } from "../pathway/document.ts";
 import {
 	errorText,
@@ -55,7 +56,7 @@ type Pathway = Omit<PathwayForExport, "transitions"> & {
 
 type Account = {
 	userId: string;
-	indicators: Indicator[];
+	indicators: (Indicator & { plan_id?: string | null })[];
 	entries: Entry[];
 	movements: (ExistingMovement & Omit<MovementForExport, "name">)[];
 	settings: ExistingMovementSetting[];
@@ -64,6 +65,7 @@ type Account = {
 		name: string;
 		created_at: string;
 		archived_at: string | null;
+		plan_id?: string | null;
 		days: {
 			id: string;
 			name: string;
@@ -80,6 +82,9 @@ type Account = {
 		row: SessionInsert;
 		exercises: (ExerciseWrite & { created_at: string })[];
 	}[];
+	plans: (PlanInsert & { created_at: string })[];
+	goals: (GoalInsert & { created_at: string })[];
+	activePlanId: string | null;
 	/** A clock for created_at, so the order of the writes is kept */
 	clock: number;
 };
@@ -120,6 +125,9 @@ function emptyAccount(userId = "user-2"): Account {
 		activeProgramId: null,
 		pathways: [],
 		sessions: [],
+		plans: [],
+		goals: [],
+		activePlanId: null,
 		clock: 0,
 	};
 }
@@ -148,6 +156,7 @@ function contextOf(account: Account): ImportContext {
 			id: program.id,
 			name: program.name,
 			created_at: program.created_at,
+			plan_id: program.plan_id,
 			program_days: program.days.map((day) => ({
 				...day,
 				slots: [{ count: day.slots.length }],
@@ -166,6 +175,9 @@ function contextOf(account: Account): ImportContext {
 				created_at: e.created_at,
 			})),
 		})),
+		plans: account.plans,
+		goals: account.goals,
+		activePlanId: account.activePlanId,
 	};
 }
 
@@ -196,6 +208,7 @@ function savedPathway(
 		note: document.note,
 		position: before?.position ?? position,
 		archived_at: before?.archived_at ?? null,
+		plan_id: before?.plan_id ?? null,
 		baseline_from: document.baseline_from,
 		baseline_to: document.baseline_to,
 		stages: document.stages.map((stage, i) => ({
@@ -324,6 +337,29 @@ function apply(source: Account, steps: ImportStep[]): Account {
 					];
 				}
 				break;
+			case "plan":
+				account.plans.push({ ...step.row, created_at: tick(account) });
+				break;
+			case "plan_links":
+				for (const link of step.links) {
+					const rows: { id: string; plan_id?: string | null }[] =
+						account[link.table];
+					const row = rows.find((item) => item.id === link.id);
+					assert.ok(row, "a link goes to an item of the account");
+					row.plan_id = link.plan_id;
+				}
+				break;
+			case "goals":
+				for (const row of step.rows) {
+					account.goals.push({
+						...row,
+						created_at: row.created_at ?? tick(account),
+					});
+				}
+				break;
+			case "active_plan":
+				account.activePlanId = step.planId;
+				break;
 			case "sessions":
 				assert.ok(step.sessions.length <= SESSION_BATCH);
 				for (const write of step.sessions) {
@@ -359,6 +395,7 @@ function exportOf(account: Account) {
 		id: program.id,
 		name: program.name,
 		archived_at: program.archived_at,
+		plan_id: program.plan_id,
 		program_days: program.days.map((day) => ({
 			...day,
 			slots: day.slots.map((slot, i) => ({
@@ -421,6 +458,9 @@ function exportOf(account: Account) {
 			movement: name(setting.movement_id),
 		})),
 		pathways: account.pathways,
+		plans: account.plans,
+		goals: account.goals,
+		activePlanId: account.activePlanId,
 	});
 	// Read back as the import reads a file
 	return JSON.parse(JSON.stringify(data));
@@ -454,8 +494,61 @@ const plan = (
 const SEED = {
 	format: "hero-app.export",
 	version: 2,
+	plans: [
+		{
+			name: "Plan A",
+			note: "Note du plan",
+			active: true,
+			goals: [
+				{
+					title: "Objectif A",
+					horizon: "short",
+					target: {
+						kind: "indicator",
+						indicator: "Indicateur A",
+						aggregate: "average",
+						comparator: "lte",
+						threshold: 3,
+						window_days: 7,
+						min_entries: 3,
+					},
+				},
+				{
+					title: "Objectif B",
+					horizon: "medium",
+					target_date: "2027-03-01",
+					target: { kind: "stage", pathway: "Parcours A", stage: "Étape 3" },
+				},
+				{
+					title: "Objectif C",
+					horizon: "long",
+					note: "Note",
+					achieved_at: "2026-12-01T10:00:00.000Z",
+				},
+				{
+					title: "Objectif D",
+					horizon: "short",
+					target: {
+						kind: "sessions",
+						measure: "sessions",
+						count_min: 12,
+						window_days: 28,
+						day: { program: "Programme A", day: "Jour 1" },
+					},
+				},
+			],
+		},
+		{ name: "Plan B", archived: true },
+	],
 	indicators: [
-		{ name: "Indicateur A", type: "scale", min: 0, max: 10, pinned: true },
+		{
+			name: "Indicateur A",
+			type: "scale",
+			min: 0,
+			max: 10,
+			pinned: true,
+			plan: "Plan A",
+		},
 		{ name: "Indicateur B", type: "number", unit: "h", cadence: "weekly" },
 		{ name: "Indicateur C", type: "yes_no" },
 		{ name: "Indicateur D", type: "choice", choices: ["Choix 1", "Choix 2"] },
@@ -486,6 +579,7 @@ const SEED = {
 	programs: [
 		{
 			name: "Programme A",
+			plan: "Plan A",
 			active: true,
 			days: [
 				{
@@ -503,6 +597,7 @@ const SEED = {
 	pathways: [
 		{
 			name: "Parcours A",
+			plan: "Plan A",
 			stages: [
 				{
 					name: "Étape 1",
@@ -607,7 +702,7 @@ function sourceAccount(): Account {
 
 test("the export carries what makes it read back: exact times, settings, deleted stages", () => {
 	const data = exportOf(sourceAccount());
-	assert.equal(data.version, 2);
+	assert.equal(data.version, 3);
 	assert.deepEqual(data.movement_settings, [
 		{
 			movement: "Mouvement de bibliothèque",
@@ -1091,4 +1186,143 @@ test("a history other than the pathway's is left out with a warning", () => {
 	assert.deepEqual(result.warnings, [
 		"L’historique du fichier n’est pas appliqué à « Parcours A » : ce parcours a déjà des passages.",
 	]);
+});
+
+test("plans and goals are exported by name and read back into their plan", () => {
+	const source = sourceAccount();
+	const data = exportOf(source);
+	// Each goal says when it was written; the rest is compared without it
+	assert.ok(
+		data.plans[0].goals.every((goal: { created_at?: string }) => goal.created_at),
+	);
+	const plans = structuredClone(data.plans);
+	for (const goal of plans[0].goals) delete goal.created_at;
+	assert.deepEqual(plans, [
+		{
+			name: "Plan A",
+			note: "Note du plan",
+			active: true,
+			goals: [
+				{
+					title: "Objectif A",
+					horizon: "short",
+					target: {
+						kind: "indicator",
+						indicator: "Indicateur A",
+						aggregate: "average",
+						comparator: "lte",
+						threshold: 3,
+						window_days: 7,
+						min_entries: 3,
+					},
+				},
+				{
+					title: "Objectif D",
+					horizon: "short",
+					target: {
+						kind: "sessions",
+						measure: "sessions",
+						day: { program: "Programme A", day: "Jour 1" },
+						count_min: 12,
+						window_days: 28,
+					},
+				},
+				{
+					title: "Objectif B",
+					horizon: "medium",
+					target_date: "2027-03-01",
+					target: { kind: "stage", pathway: "Parcours A", stage: "Étape 3" },
+				},
+				{
+					title: "Objectif C",
+					horizon: "long",
+					note: "Note",
+					achieved_at: "2026-12-01T10:00:00.000Z",
+				},
+			],
+		},
+		{ name: "Plan B", archived: true },
+	]);
+	assert.equal(data.indicators[0].plan, "Plan A");
+	assert.equal(data.indicators[1].plan, undefined);
+	assert.equal(data.programs[0].plan, "Plan A");
+	assert.equal(data.pathways[0].plan, "Plan A");
+
+	const copy = apply(emptyAccount(), plan(data, emptyAccount(), "copy").steps);
+	const planA = copy.plans.find((row) => row.name === "Plan A");
+	assert.ok(planA);
+	assert.equal(copy.activePlanId, planA.id);
+	assert.equal(
+		copy.goals.find((goal) => goal.title === "Objectif D")?.created_at,
+		source.goals.find((goal) => goal.title === "Objectif D")?.created_at,
+	);
+	assert.equal(copy.programs[0].plan_id, planA.id);
+	assert.equal(copy.pathways[0].plan_id, planA.id);
+	const stage = copy.goals.find((goal) => goal.title === "Objectif B");
+	assert.deepEqual(stage?.target_config, {
+		pathway_id: copy.pathways[0].id,
+		stage_id: copy.pathways[0].stages.find((row) => row.name === "Étape 3")?.id,
+	});
+	assert.notEqual(
+		copy.plans.find((row) => row.name === "Plan B")?.archived_at,
+		null,
+	);
+});
+
+test("a plan's name must be known, an item in another plan stays there, the plan followed is the account's", () => {
+	const source = sourceAccount();
+	const unknown = structuredClone(exportOf(source));
+	unknown.programs[0].plan = "Plan Z";
+	unknown.plans[0].goals[2].target.stage = "Étape Z";
+	const result = planImport(
+		parsed(unknown),
+		contextOf(emptyAccount()),
+		options("x"),
+	);
+	assert.equal(result.ok, false);
+	assert.deepEqual(!result.ok && result.errors.map(errorText), [
+		"programs[0].plan : plan inconnu « Plan Z » : ni dans ce fichier, ni dans ton compte",
+		"plans[0].goals[2].target.stage : étape inconnue « Étape Z » dans « Parcours A »",
+	]);
+
+	// The account follows another plan, and its program is in it
+	const other = structuredClone(source);
+	other.plans.push({
+		id: "plan-other",
+		owner_id: other.userId,
+		name: "Plan C",
+		note: null,
+		position: 5,
+		archived_at: null,
+		created_at: NOW,
+	});
+	other.activePlanId = "plan-other";
+	other.programs[0].plan_id = "plan-other";
+	const again = plan(exportOf(source), other, "again");
+	assert.deepEqual(again.steps, []);
+	assert.deepEqual(again.warnings, [
+		"« Programme A » est déjà dans un autre plan : il y reste.",
+	]);
+
+	// A plan followed in the file but archived in an account that follows none: not followed
+	const archived = structuredClone(source);
+	archived.activePlanId = null;
+	const planA = archived.plans.find((row) => row.name === "Plan A");
+	assert.ok(planA);
+	planA.archived_at = NOW;
+	const third = plan(exportOf(source), archived, "third");
+	assert.deepEqual(third.steps, []);
+	assert.deepEqual(third.warnings, [
+		"« Plan A » est archivé dans ton compte : il n’est pas suivi.",
+	]);
+
+	// A goal whose indicator was deleted since is exported without its target, and still reads
+	const deleted = structuredClone(source);
+	deleted.indicators = deleted.indicators.filter(
+		(row) => row.name !== "Indicateur A",
+	);
+	const data = exportOf(deleted);
+	assert.equal(data.plans[0].goals[0].title, "Objectif A");
+	assert.equal(data.plans[0].goals[0].target, undefined);
+	parsed(data);
 });

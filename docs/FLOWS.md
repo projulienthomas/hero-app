@@ -87,6 +87,21 @@ flowchart TD
 - The day-by-day view gives the stage of each pathway on the chosen day and marks the days a stage changed.
 - Deleting the current stage is refused: change stage first.
 
+### Follow a plan and its goals
+
+```mermaid
+flowchart TD
+  settings["Settings: Plan et objectifs"] --> plans["plans<br/>plan followed · goals short, medium, long term · other plans"]
+  plans --> pick["Plan suivi: pick another plan"] --> plans
+  plans --> planEdit["plan-edit/[id]<br/>name · note · programs, pathways, indicators in it · archive"]
+  plans --> goalEdit["goal-edit/[id]<br/>title · term · target day · how it is followed"]
+  plans --> achieve{"Rule holds, or manual"}
+  achieve -- "C’est atteint" --> plans
+```
+
+- A plan gathers what the user follows at a time ([ADR-0011](adr/0011-plans.md)). Everything existing was put in « Mon plan »; an item in no plan shows with every plan.
+- Each goal shows where it stands in one sentence with a ring: an indicator over a window, sessions or adherence, a stage of a pathway, or nothing to evaluate (the user confirms it). The app says that a rule holds ("règle remplie"); only the user taps « C’est atteint ».
+
 ### Reminders
 
 ```mermaid

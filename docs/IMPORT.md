@@ -16,8 +16,9 @@ Code: the shape is checked by `apps/mobile/lib/pathway/import.ts` (zod), names a
 ```json
 {
   "format": "hero-app.pathway",
-  "version": 2,
+  "version": 3,
   "description": "free text, ignored",
+  "plans": [],
   "indicators": [],
   "movements": [],
   "programs": [],
@@ -28,9 +29,10 @@ Code: the shape is checked by `apps/mobile/lib/pathway/import.ts` (zod), names a
 | Key                                               | Required | Values                                                                                                  |
 | ------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------- |
 | `format`                                          | yes      | `"hero-app.pathway"` (a file written for the import) or `"hero-app.export"` (the app's complete export) |
-| `version`                                         | yes      | `1` or `2` (see [Versions](#versions))                                                                  |
+| `version`                                         | yes      | `1`, `2` or `3` (see [Versions](#versions))                                                             |
 | `description`, `exported_at`                      | no       | ignored                                                                                                 |
 | `indicators`, `movements`, `programs`, `pathways` | no       | lists, described below; each one may be missing                                                         |
+| `plans`                                           | no       | plans and their goals, [below](#plans)                                                                  |
 | `journal`, `movement_settings`, `sessions`        | no       | what the complete export adds, [below](#what-the-export-adds); a file written by hand may use them too  |
 
 General rules:
@@ -56,6 +58,7 @@ What the user notes in the journal ([ADR-0003](adr/0003-journal-indicators.md)).
 | `lower_is_better` | no                                       | `true`, `false` or `null` (neither); only colors trends. Ignored for a choice                                     |
 | `pinned`          | no                                       | `true`: pinned, shown first on the Progression screen. Two at most: a third one is not pinned (a warning says so) |
 | `archived`        | no                                       | `true`: created archived (export), and then never pinned                                                          |
+| `plan`            | no                                       | the name of its [plan](#plans); missing: in no plan, shown with every plan                                        |
 
 ### `movements`
 
@@ -77,6 +80,7 @@ Movements the file needs that may not exist yet. A movement named in a slot is l
 | `name`     | yes      | 1 to 200 characters                                                                                                   |
 | `active`   | no       | in the export, the active program; ignored by the import (the active program is never changed)                        |
 | `archived` | no       | `true`: a new program is created archived ([ADR-0006](adr/0006-program-archive.md)); an existing one is never changed |
+| `plan`     | no       | the name of its [plan](#plans); missing: in no plan                                                                   |
 | `days`     | yes      | at least one day                                                                                                      |
 
 A **day**:
@@ -117,6 +121,7 @@ A pathway and its stages ([ADR-0004](adr/0004-pathways.md)). Pathways are create
 | `note`     | no       | up to 4000 characters                                                                                                 |
 | `position` | no       | 0 to 1000, for a new pathway only; missing: after the user's other pathways                                           |
 | `archived` | no       | `true`: a new pathway is created archived                                                                             |
+| `plan`     | no       | the name of its [plan](#plans); missing: in no plan                                                                   |
 | `baseline` | no       | `{ "from": day, "to": day }`, `to` not before `from`: the period a criterion with `reference: "baseline"` compares to |
 | `stages`   | yes      | the stages, in order (may be empty)                                                                                   |
 | `watch`    | no       | watch rules of **every** stage                                                                                        |
@@ -183,6 +188,40 @@ The current stage is the stage of the last transition. The history is applied **
 
 **A transition to a deleted stage.** The database keeps a transition whose stage was deleted, with the stage's name, but refuses to write one without its stage. Such a transition is **left out**, with a warning ("Historique de « Parcours A » : 2 passages vers une étape supprimée (« Étape 2 ») ne sont pas repris."), and the next one comes from no stage, as in the account the export came from; the others are written, so the current stage is the same. When the current stage itself was the deleted one, the warning says where the pathway will stand instead (the stage before, or not started). A transition is taken as going to a deleted stage when it says `stage_deleted: true`, or when the file is an export (`format: "hero-app.export"`, also of version 1, which did not mark them) and its stage matches no stage of the pathway. In a file written for the import (`hero-app.pathway`), a stage that matches nothing stays an error: there it is a typo, not a deletion.
 
+### `plans`
+
+What the user follows at a time, with their goals ([ADR-0011](adr/0011-plans.md)). An indicator, a program or a pathway names its plan in its `plan` key: a plan of this file or of the account (an unknown name is an error).
+
+| Key        | Required | Values                                                                         |
+| ---------- | -------- | ------------------------------------------------------------------------------ |
+| `name`     | yes      | 1 to 60 characters, unique among the user's plans                              |
+| `note`     | no       | up to 4000 characters                                                          |
+| `active`   | no       | `true`: the plan followed. Applied only to an account that follows no plan yet |
+| `archived` | no       | `true`: a new plan is created archived; an existing one is never changed       |
+| `goals`    | no       | its goals, below; a title is unique in the plan                                |
+
+A **goal**:
+
+| Key           | Required | Values                                                                                          |
+| ------------- | -------- | ----------------------------------------------------------------------------------------------- |
+| `title`       | yes      | 1 to 120 characters                                                                             |
+| `horizon`     | yes      | `short`, `medium` or `long` term                                                                |
+| `note`        | no       | up to 4000 characters                                                                           |
+| `target_date` | no       | a day; displayed, never read to decide                                                          |
+| `achieved_at` | no       | when the user said it is reached (ISO 8601, written by the export); the app never sets it alone |
+| `created_at`  | no       | when the goal was written (ISO 8601, written by the export); a window without days starts there |
+| `target`      | no       | how the app follows it, below; missing: the user confirms it themselves                         |
+
+A **target** has a `kind`:
+
+| `kind`        | Keys                                                                                                                                                                                  | Meaning                                                                                             |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `manual`      | none                                                                                                                                                                                  | the user says it is reached                                                                         |
+| `indicator`   | `indicator` (a name, not a `choice` indicator), `aggregate`, `comparator`, `threshold`, `window_days` and `min_entries` (1 to 365), `count_min` (required with `matching_days`)       | as a pathway criterion, over the last `window_days` days                                            |
+| `sessions`    | `measure` (`sessions`, `active_days` with `count_min`; `adherence` with `threshold` 1 to 100), `window_days` (1 to 365, optional), `day` (`{ "program": "…", "day": "…" }`, optional) | done sessions of that day, or of the plan's days; without `window_days`, since the goal was written |
+| `stage`       | `pathway`, `stage` (names)                                                                                                                                                            | reached once the pathway is at that stage or a later one, or finished                               |
+| `performance` | reserved                                                                                                                                                                              | kept as written, not followed by the app yet                                                        |
+
 ## Idempotence: importing a file again
 
 Importing the same file twice creates nothing the second time ("Rien à importer : tout est déjà dans ton compte"). By name:
@@ -191,6 +230,7 @@ Importing the same file twice creates nothing the second time ("Rien à importer
 - **Movement** that exists (own or library): reused, left as it is.
 - **Program** that exists: reused, archived or not; the import never archives, unarchives or makes it active. Its **days** that exist are left as they are, except their **cadence**, set to the file's when the file gives one. A day of the file missing from the program is created with its slots. A day that exists but has no exercise (an import cut short) gets the file's slots. A day with as many exercises as the file is compared with it: configured as the file says, nothing is said; holding the file's movements still as `save_program_day` left them (3 default sets, no setting, superset or reason: an import cut before `save_slot`), its slots get the file's settings, supersets, sets and reasons; otherwise, as for a day with another number of exercises, it keeps them and a warning says so.
 - **Pathway** that exists: same id and position. Its name, note and baseline become the file's. **Stages are matched by name**: a matched stage keeps its id and takes the file's length, note, days, groups and criteria. **Criteria are replaced** by the file's; a criterion identical to a saved one keeps its id, so a confirmed manual criterion stays confirmed as long as its words do not change. Stages saved but missing from the file are **kept**, after the file's (a warning lists them): the import never deletes a stage. **Transitions are never changed.** Its archive and its confirmed manual criteria are the account's: when the file archives it or confirms a criterion it already has and the account does not (the user's change, or an import cut right after `save_pathway`), they are kept and a warning says so; a manual criterion the import adds to it gets the file's confirmation.
+- **Plan** that exists, by name: reused as it is (note, archive). A **goal** that its plan has, by title: left as it is. An indicator, a program or a pathway already in another plan stays there (a warning says so); one in no plan, or created by the import, goes to the file's plan. `active` only makes a plan followed in an account that follows none.
 - **Journal values**, by indicator and day, with the rule of the CSV import: a value already noted the same way is skipped; one noted differently is kept ("Garder ce qui est déjà noté", the default) or replaced ("Remplacer"), the choice being offered only when there is such a value. Never a deletion.
 - **Settings of a library movement** that the account already has: kept (a warning names them when they differ).
 - **Session** that exists, by its exact time (`date_time`), or, in a file without it, by its local day, label and program day: left as it is. A session that has fewer exercises than the file, and those it has are the file's first ones (a run cut short), gets the others. Limit of a file without `date_time` (version 1): the local day is read in the phone's time zone, at import time. Imported from a phone in another time zone than the one the file was exported in, a session near midnight falls on another day, is not matched and is created a second time; a version 2 file, matched by its exact time, does not have this limit.
@@ -253,7 +293,7 @@ Exercises are written with `save_exercise`, as when they are logged, with an id 
 
 ## The export reads back
 
-The complete JSON export (Réglages → Exporter mes données) writes `format: "hero-app.export"`, `version: 2`: `indicators`, `journal`, `movements` (the user's own), `movement_settings`, `programs`, `pathways` (with their `history`) and `sessions` with the keys above. Imported into an empty account, it gives the same indicators, journal, movements and their settings, programs, pathways, history and sessions with their sets, and the trophies follow; imported again, or into the account it came from, it plans nothing.
+The complete JSON export (Réglages → Exporter mes données) writes `format: "hero-app.export"`, `version: 3`: `plans` with their goals, `indicators`, `journal`, `movements` (the user's own), `movement_settings`, `programs`, `pathways` (with their `history`) and `sessions` with the keys above. Imported into an empty account, it gives the same plans (the active one followed) and goals, indicators, journal, movements and their settings, programs, pathways, history and sessions with their sets, and the trophies follow; imported again, or into the account it came from, it plans nothing.
 
 What it does not bring back, on purpose:
 
@@ -265,7 +305,8 @@ What it does not bring back, on purpose:
 
 ## Versions
 
-- **2** (current export): adds `date_time`, `started_at`, `ended_at` to a session, `completed_at` to a set, `movement_settings`, and `stage_deleted` to a transition. Read by this app only; an app that reads version 1 only refuses the file rather than leave parts out silently.
+- **3** (current export): adds `plans` with their `goals`, and `plan` on an indicator, a program and a pathway ([ADR-0011](adr/0011-plans.md)).
+- **2**: adds `date_time`, `started_at`, `ended_at` to a session, `completed_at` to a set, `movement_settings`, and `stage_deleted` to a transition. Read by this app only; an app that reads version 1 only refuses the file rather than leave parts out silently.
 - **1**: the first export, and files written by hand. Still read: its sessions are matched by their day, label and program day, its transitions to a stage the pathway no longer has are left out, and what it lacks is not restored.
 
 ## Journal CSV

@@ -125,6 +125,13 @@ function summaryLines(summary: ImportSummary): string[] {
 			`Historique : ${count(summary.transitions, "passage")} à enregistrer.`,
 		);
 	}
+	if (summary.plans.created.length + summary.plans.existing.length > 0) {
+		lines.push(
+			`Plans : ${summary.plans.created.length} à créer${names(summary.plans.created)}, ${summary.plans.existing.length} déjà présent${summary.plans.existing.length > 1 ? "s" : ""}${summary.goals > 0 ? ` ; ${count(summary.goals, "objectif")} à ajouter` : ""}.`,
+		);
+	} else if (summary.goals > 0) {
+		lines.push(`Objectifs : ${summary.goals} à ajouter.`);
+	}
 	if (sessions.created + sessions.completed + sessions.existing > 0) {
 		lines.push(
 			`Séances : ${sessions.created} à créer${sessions.completed > 0 ? `, ${sessions.completed} à compléter` : ""}${sessions.exercises > 0 ? ` (${count(sessions.exercises, "exercice")} avec leurs séries)` : ""}, ${sessions.existing} déjà présente${sessions.existing > 1 ? "s" : ""}.`,
