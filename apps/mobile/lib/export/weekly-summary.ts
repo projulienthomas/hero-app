@@ -20,6 +20,7 @@ import { plural, shortDay, stageSummaryText } from "../pathway/explain.ts";
 import {
 	activeDays,
 	criteriaDays,
+	performanceFacts,
 	sessionFacts,
 	type CadenceProgram,
 	type DayKey,
@@ -169,6 +170,23 @@ function pathwaySections(input: SummaryInput, from: DayKey): string[] {
 		entries: input.entries,
 		sessions: sessionFacts(input.sessions),
 		programDays: criteriaDays(input.programs),
+		performances: performanceFacts(
+			input.sessions.flatMap((session) =>
+				session.logged_exercises.flatMap((exercise) =>
+					exercise.movement?.id
+						? [
+								{
+									movement_id: exercise.movement.id,
+									session_id: session.id,
+									created_at: exercise.created_at,
+									sessions: { date_session: session.date_session },
+									logged_sets: exercise.logged_sets,
+								},
+							]
+						: [],
+				),
+			),
+		),
 	};
 
 	const blocks: string[] = [];

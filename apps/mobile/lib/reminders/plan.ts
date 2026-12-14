@@ -10,7 +10,10 @@ import {
 	daysBetween,
 	mondayOf,
 } from "../journal/dates.ts";
-import type { Indicator } from "../journal/indicators.ts";
+import {
+	routineIndicators,
+	type Indicator,
+} from "../journal/indicators.ts";
 import { journalProgress, type Entry } from "../journal/values.ts";
 import { dueToday, type DueItem } from "../pathway/cadence.ts";
 import type { ActiveDay, DayKey, SessionFact } from "../pathway/model.ts";
@@ -223,9 +226,11 @@ export function planReminders(
 			}
 		}
 
-		if (settings.journal.enabled && state.indicators.length > 0) {
+		// A periodic indicator never makes the journal incomplete
+		const routine = routineIndicators(state.indicators);
+		if (settings.journal.enabled && routine.length > 0) {
 			const at = momentOf(day, settings.journal);
-			const progress = journalProgress(state.indicators, state.entries, day);
+			const progress = journalProgress(routine, state.entries, day);
 			if (at >= earliest && progress.filled < progress.total) {
 				planned.push({
 					id: `${REMINDER_ID_PREFIX}journal:${day}`,

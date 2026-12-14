@@ -3,7 +3,12 @@
 // the validation of the form that creates or edits one. Pure, unit-tested with `npm test`.
 
 export type IndicatorKind = "scale" | "number" | "yes_no" | "choice";
-export type IndicatorCadence = "daily" | "weekly";
+export type IndicatorCadence = "daily" | "weekly" | "periodic";
+
+/** A periodic indicator's interval when the form starts: about a month */
+export const DEFAULT_INTERVAL_DAYS = 28;
+export const MIN_INTERVAL_DAYS = 2;
+export const MAX_INTERVAL_DAYS = 365;
 
 /** The columns of an indicator the journal reads (a database row fits) */
 export type Indicator = {
@@ -16,6 +21,8 @@ export type Indicator = {
 	choices: string[];
 	group_name: string | null;
 	cadence: IndicatorCadence;
+	/** A periodic indicator: noted every n days (missing or null for the others) */
+	interval_days?: number | null;
 	/** null: neither direction is better */
 	lower_is_better: boolean | null;
 	position: number;
@@ -35,6 +42,7 @@ export type IndicatorValues = Pick<
 	| "choices"
 	| "group_name"
 	| "cadence"
+	| "interval_days"
 	| "lower_is_better"
 	| "pinned"
 >;
@@ -49,6 +57,8 @@ export type IndicatorDraft = {
 	choices: string[];
 	groupName: string;
 	cadence: IndicatorCadence;
+	/** A periodic indicator: every how many days, as typed */
+	intervalDays: string;
 	lowerIsBetter: boolean | null;
 	pinned: boolean;
 };
@@ -79,9 +89,21 @@ export function emptyDraft(kind: IndicatorKind = "scale"): IndicatorDraft {
 		choices: ["", ""],
 		groupName: "",
 		cadence: "daily",
+		intervalDays: String(DEFAULT_INTERVAL_DAYS),
 		lowerIsBetter: null,
 		pinned: false,
 	};
+}
+
+/** "chaque jour", "chaque semaine", "tous les 28 jours" */
+export function cadenceText(
+	indicator: Pick<Indicator, "cadence" | "interval_days">,
+): string {
+	if (indicator.cadence === "weekly") return "chaque semaine";
+	if (indicator.cadence === "periodic") {
+		return `tous les ${indicator.interval_days ?? DEFAULT_INTERVAL_DAYS} jours`;
+	}
+	return "chaque jour";
 }
 
 // Neutral starting points, offered when the journal is empty or when creating an indicator. The user
@@ -105,6 +127,7 @@ export function draftFromIndicator(indicator: Indicator): IndicatorDraft {
 		choices: indicator.kind === "choice" ? [...indicator.choices] : ["", ""],
 		groupName: indicator.group_name ?? "",
 		cadence: indicator.cadence,
+		intervalDays: String(indicator.interval_days ?? DEFAULT_INTERVAL_DAYS),
 		lowerIsBetter: indicator.lower_is_better,
 		pinned: indicator.pinned,
 	};
@@ -119,7 +142,13 @@ function parseBound(value: string): number | null | "invalid" {
 }
 
 /** The field of the form a problem concerns */
-export type DraftField = "name" | "bounds" | "unit" | "choices" | "groupName";
+export type DraftField =
+	| "name"
+	| "bounds"
+	| "unit"
+	| "choices"
+	| "groupName"
+	| "interval";
 
 export type DraftResult =
 	| { ok: true; values: IndicatorValues }
@@ -146,6 +175,22 @@ export function validateDraft(draft: IndicatorDraft): DraftResult {
 		);
 	}
 
+	let intervalDays: number | null = null;
+	if (draft.cadence === "periodic") {
+		const parsed = Number(draft.intervalDays.trim());
+		if (
+			!Number.isInteger(parsed) ||
+			parsed < MIN_INTERVAL_DAYS ||
+			parsed > MAX_INTERVAL_DAYS
+		) {
+			return fail(
+				`Indique tous les combien de jours, de ${MIN_INTERVAL_DAYS} à ${MAX_INTERVAL_DAYS}.`,
+				"interval",
+			);
+		}
+		intervalDays = parsed;
+	}
+
 	const values: IndicatorValues = {
 		name,
 		kind: draft.kind,
@@ -155,6 +200,7 @@ export function validateDraft(draft: IndicatorDraft): DraftResult {
 		choices: [],
 		group_name: groupName === "" ? null : groupName,
 		cadence: draft.cadence,
+		interval_days: intervalDays,
 		lower_is_better: draft.kind === "choice" ? null : draft.lowerIsBetter,
 		pinned: draft.pinned,
 	};
@@ -231,6 +277,16 @@ export function activeIndicators<T extends Indicator>(indicators: T[]): T[] {
 	return indicators
 		.filter((indicator) => indicator.archived_at === null)
 		.sort(byPosition);
+}
+
+/**
+ * The indicators expected every day or every week: what "journal complete" counts. A periodic one is
+ * noted when its day comes and never makes the journal incomplete (nor a reminder).
+ */
+export function routineIndicators<T extends Pick<Indicator, "cadence">>(
+	indicators: T[],
+): T[] {
+	return indicators.filter((indicator) => indicator.cadence !== "periodic");
 }
 
 /** The pinned indicators still entered, in their order, two at most */

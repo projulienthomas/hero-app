@@ -18,7 +18,11 @@ import {
 	mondayOf,
 	monthOf,
 } from "@/lib/journal/dates";
-import { activeIndicators, pinnedIndicators } from "@/lib/journal/indicators";
+import {
+	activeIndicators,
+	pinnedIndicators,
+	routineIndicators,
+} from "@/lib/journal/indicators";
 import {
 	displayValue,
 	entryDateFor,
@@ -89,7 +93,12 @@ export default function Days() {
 		facts.filter((fact) => fact.day === selected).map((fact) => fact.id),
 	);
 	const daySessions = sessions.filter((session) => dayIds.has(session.id));
-	const progress = journalProgress(indicators, entries, selected);
+	// A periodic indicator is noted when its day comes: never counted as missing here
+	const progress = journalProgress(
+		routineIndicators(indicators),
+		entries,
+		selected,
+	);
 
 	// The stage each pathway was in that day, and the days a pathway changed stage
 	const followed = currentPathways(pathwaysQuery.data ?? []);

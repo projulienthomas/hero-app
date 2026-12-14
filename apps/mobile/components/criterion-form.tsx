@@ -5,6 +5,7 @@ import { View } from "react-native";
 import { Chip } from "@/components/chip";
 import { FormError } from "@/components/form-error";
 import type { FormScroll } from "@/components/form-screen";
+import { MovementPicker } from "@/components/movement-picker";
 import { Text } from "@/components/ui/text";
 import { isSameForm } from "@/lib/form";
 import type { Indicator } from "@/lib/journal/indicators";
@@ -19,13 +20,16 @@ import {
 import {
 	criterionFromTexts,
 	type CriterionNumberField,
+	type PerformanceNumberField,
 } from "@/lib/pathway/editor-checks";
 import { ruleText } from "@/lib/pathway/explain";
 import type {
 	CriterionAggregate,
 	CriterionKind,
+	PerformanceMetric,
 	SessionMeasure,
 } from "@/lib/pathway/model";
+import type { Movement } from "@/lib/queries/types";
 
 const KINDS: { value: CriterionKind; label: string; help: string }[] = [
 	{
@@ -37,6 +41,11 @@ const KINDS: { value: CriterionKind; label: string; help: string }[] = [
 		value: "sessions",
 		label: "Séances",
 		help: "Des séances faites, des jours avec séance ou l’assiduité.",
+	},
+	{
+		value: "performance",
+		label: "Performance",
+		help: "Des séries d’un mouvement enregistrées en séance : rempli dès qu’une séance les contient.",
 	},
 	{
 		value: "min_days",
@@ -58,13 +67,19 @@ const AGGREGATES: { value: CriterionAggregate; label: string }[] = [
 	{ value: "max", label: "Plus haute" },
 ];
 
+const METRICS: { value: PerformanceMetric; label: string }[] = [
+	{ value: "reps", label: "Répétitions" },
+	{ value: "duration", label: "Durée" },
+	{ value: "weight", label: "Charge" },
+];
+
 const MEASURES: { value: SessionMeasure; label: string }[] = [
 	{ value: "sessions", label: "Séances" },
 	{ value: "active_days", label: "Jours avec séance" },
 	{ value: "adherence", label: "Assiduité (%)" },
 ];
 
-type NumberField = CriterionNumberField;
+type NumberField = CriterionNumberField | PerformanceNumberField;
 
 const textOf = (value: number | null) =>
 	value === null ? "" : String(value).replace(".", ",");
@@ -75,6 +90,10 @@ const textsOf = (draft: CriterionDraft): Record<NumberField, string> => ({
 	min_entries: textOf(draft.min_entries),
 	count_min: textOf(draft.count_min),
 	count_max: textOf(draft.count_max),
+	perf_sets: textOf(draft.perf_sets),
+	perf_reps: textOf(draft.perf_reps),
+	perf_weight: textOf(draft.perf_weight),
+	perf_duration_seconds: textOf(draft.perf_duration_seconds),
 });
 
 function NumberInput(props: {
@@ -131,6 +150,8 @@ export function CriterionForm(props: {
 	indicators: Pick<Indicator, "id" | "name" | "kind" | "unit" | "cadence">[];
 	/** Program days a sessions criterion can count */
 	days: { id: string; name: string }[];
+	/** The movements a performance criterion can read: the user's and the library (none: a watch rule) */
+	movements?: Movement[];
 	groups: GroupDraft[];
 	hasBaseline: boolean;
 	onSave: (criterion: CriterionDraft) => void;
@@ -145,9 +166,16 @@ export function CriterionForm(props: {
 	// Problems are shown once "Garder" was tried, and follow the edits from then on
 	const [submitted, setSubmitted] = useState(false);
 
+	// The movement list opens to choose one, and closes once chosen
+	const [picking, setPicking] = useState(false);
+
 	const watch = draft.role === "watch";
 	const indicator =
 		props.indicators.find((item) => item.id === draft.indicator_id) ?? null;
+	const movements = props.movements ?? [];
+	const movement =
+		movements.find((item) => item.id === draft.movement_id) ?? null;
+	const metric = draft.perf_metric ?? "reps";
 	const setText = (field: NumberField) => (text: string) =>
 		setTexts({ ...texts, [field]: text });
 	const isDirty =
@@ -190,6 +218,13 @@ export function CriterionForm(props: {
 		visible.add("window_days");
 	}
 	if (draft.kind === "min_days") visible.add("count_min");
+	if (draft.kind === "performance") {
+		visible.add("movement_id");
+		visible.add("perf_sets");
+		visible.add("perf_target");
+		visible.add("perf_condition");
+		visible.add("window_days");
+	}
 
 	const errorFor = (field: CriterionField) =>
 		shown?.field === field ? shown.message : null;
@@ -215,7 +250,11 @@ export function CriterionForm(props: {
 		props.onDirtyChange?.(isDirty);
 	}, [isDirty]);
 
-	const kinds = KINDS.filter((kind) => !(watch && kind.value === "min_days"));
+	// A minimal length and a performance only make a stage pass: never a watch rule
+	const kinds = KINDS.filter(
+		(kind) =>
+			!(watch && (kind.value === "min_days" || kind.value === "performance")),
+	);
 
 	return (
 		<View className="gap-4 rounded-2xl border border-accent bg-surface p-4">
@@ -300,6 +339,24 @@ export function CriterionForm(props: {
 								onChange={(reference) => setDraft({ ...draft, reference })}
 							/>
 						)}
+						{draft.aggregate === "average" &&
+							draft.reference === "baseline" && (
+								<Choices
+									options={[
+										{
+											value: "absolute",
+											label: indicator?.unit
+												? `Écart en ${indicator.unit}`
+												: "Écart en valeur",
+										},
+										{ value: "percent", label: "Écart en %" },
+									]}
+									value={draft.reference_mode}
+									onChange={(reference_mode) =>
+										setDraft({ ...draft, reference_mode })
+									}
+								/>
+							)}
 						<FormError message={errorFor("reference")} />
 					</View>
 					<View
@@ -308,7 +365,13 @@ export function CriterionForm(props: {
 					>
 						<View className="flex-row gap-2">
 							<NumberInput
-								label={draft.reference === "baseline" ? "Écart" : "Seuil"}
+								label={
+									draft.reference !== "baseline"
+										? "Seuil"
+										: draft.reference_mode === "percent"
+											? "Écart (%)"
+											: "Écart"
+								}
 								value={texts.threshold}
 								onChange={setText("threshold")}
 								isInvalid={errorFor("threshold") !== null}
@@ -426,6 +489,116 @@ export function CriterionForm(props: {
 				</View>
 			)}
 
+			{draft.kind === "performance" && (
+				<View className="gap-3">
+					<View ref={fieldAt("movement_id")} className="gap-2">
+						{movement && !picking ? (
+							<View className="flex-row items-center justify-between gap-2">
+								<Text className="flex-1 text-base font-medium">
+									{movement.name}
+								</Text>
+								<Button
+									size="sm"
+									variant="secondary"
+									onPress={() => setPicking(true)}
+								>
+									<Button.Label>Changer</Button.Label>
+								</Button>
+							</View>
+						) : (
+							<MovementPicker
+								movements={movements}
+								selectedId={draft.movement_id}
+								onPick={(picked) => {
+									setDraft({ ...draft, movement_id: picked.id });
+									setPicking(false);
+								}}
+							/>
+						)}
+						<FormError message={errorFor("movement_id")} />
+					</View>
+					<Choices
+						options={METRICS}
+						value={metric}
+						onChange={(perf_metric) => setDraft({ ...draft, perf_metric })}
+					/>
+					<View
+						ref={fieldAt("perf_sets", "perf_target", "perf_condition")}
+						className="gap-1"
+					>
+						<View className="flex-row gap-2">
+							<NumberInput
+								label="Séries"
+								value={texts.perf_sets}
+								onChange={setText("perf_sets")}
+								isInvalid={errorFor("perf_sets") !== null}
+								attachInput={inputAt("perf_sets")}
+							/>
+							{metric === "duration" ? (
+								<NumberInput
+									label="Secondes chacune"
+									value={texts.perf_duration_seconds}
+									onChange={setText("perf_duration_seconds")}
+									isInvalid={errorFor("perf_target") !== null}
+									attachInput={inputAt("perf_target")}
+								/>
+							) : (
+								<NumberInput
+									label={
+										metric === "weight"
+											? "Répétitions (facultatif)"
+											: "Répétitions chacune"
+									}
+									value={texts.perf_reps}
+									onChange={setText("perf_reps")}
+									isInvalid={
+										errorFor(
+											metric === "weight" ? "perf_condition" : "perf_target",
+										) !== null
+									}
+									attachInput={inputAt(
+										metric === "weight" ? "perf_condition" : "perf_target",
+									)}
+								/>
+							)}
+							<NumberInput
+								label={metric === "weight" ? "Charge (kg)" : "À (kg, facultatif)"}
+								value={texts.perf_weight}
+								onChange={setText("perf_weight")}
+								isInvalid={
+									errorFor(
+										metric === "weight" ? "perf_target" : "perf_condition",
+									) !== null
+								}
+								attachInput={inputAt(
+									metric === "weight" ? "perf_target" : "perf_condition",
+								)}
+							/>
+						</View>
+						<FormError
+							message={
+								errorFor("perf_sets") ??
+								errorFor("perf_target") ??
+								errorFor("perf_condition")
+							}
+						/>
+					</View>
+					<View ref={fieldAt("window_days")} className="gap-1">
+						<View className="flex-row">
+							<NumberInput
+								label="Fenêtre (jours)"
+								value={texts.window_days}
+								onChange={setText("window_days")}
+								placeholder="Toute l’étape"
+								isInvalid={errorFor("window_days") !== null}
+								attachInput={inputAt("window_days")}
+							/>
+						</View>
+						<FormError message={errorFor("window_days")} />
+					</View>
+				</View>
+			)}
+
 			{draft.kind === "min_days" && (
 				<View ref={fieldAt("count_min")} className="gap-1">
 					<View className="flex-row">
@@ -514,6 +687,7 @@ export function CriterionForm(props: {
 								dayName:
 									props.days.find((day) => day.id === preview.program_day_id)
 										?.name ?? null,
+								movementName: movement?.name ?? null,
 							},
 						) || "…"}
 					</Text>

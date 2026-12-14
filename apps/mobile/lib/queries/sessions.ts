@@ -218,10 +218,16 @@ export function useUpdateSession() {
 					.update(input.changes)
 					.eq("id", input.id),
 			),
-		onSuccess: () => {
+		onSuccess: (_data, input) => {
 			queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
 			// Body weight changes re-evaluate trophies in the database
 			queryClient.invalidateQueries({ queryKey: queryKeys.trophies });
+			// A new date moves its performances in the windows of pathway criteria
+			if (input.changes.date_session !== undefined) {
+				queryClient.invalidateQueries({
+					queryKey: [...queryKeys.exercises, "performances"],
+				});
+			}
 		},
 	});
 }

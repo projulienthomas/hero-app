@@ -35,6 +35,7 @@ export function targetsFor(
 			noLoad: hasNoLoad(movement),
 			timed: movement.measure === "duration",
 			assisted: movement.load_type === "assisted",
+			step: slot.progression_step,
 		});
 	}
 	const performed = performedSets(lastSets);

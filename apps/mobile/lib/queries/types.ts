@@ -133,6 +133,8 @@ export function setsToArrays(sets: LoggedSet[]) {
 	return {
 		reps: ordered.map(count),
 		weights: ordered.map((set) => set.weight),
+		/** The top of the range the app proposed for each set; null when none was kept */
+		targets: ordered.map((set) => set.target_rep_max ?? null),
 	};
 }
 
@@ -161,7 +163,8 @@ export type TransitionKind = Enums<"transition_kind">;
 export type PathwayDetail = PathwayRow & {
 	stages: (StageRow & { day_ids: string[] })[];
 	groups: CriterionGroupRow[];
-	criteria: CriterionRow[];
+	/** With the name of a performance criterion's movement */
+	criteria: (CriterionRow & { movement: { name: string } | null })[];
 	transitions: TransitionRow[];
 };
 

@@ -46,10 +46,13 @@ import {
 import { FormError } from "@/components/form-error";
 import { hasCues } from "@/lib/program/cues";
 import { durationText, slotDoseLine } from "@/lib/program/dose-text";
-import { hasNoLoad } from "@/lib/queries/types";
+import { hasNoLoad, type ProgressionRule } from "@/lib/queries/types";
 import { feelToSave } from "@/lib/session/feel";
 import type { SetTarget } from "@/lib/progression/engine";
-import { stagnationSentence } from "@/lib/progression/reason-text";
+import {
+	increaseSentence,
+	stagnationSentence,
+} from "@/lib/progression/reason-text";
 import { currentIndex } from "@/lib/session/draft";
 import { restPhase } from "@/lib/session/rest";
 import { partLabel, type QueueStep } from "@/lib/session/set-queue";
@@ -72,7 +75,7 @@ function reasonLabel(
 	step: QueueStep,
 	target: SetTarget | null,
 	noLoad: boolean,
-	allSets: boolean,
+	rule: ProgressionRule | null,
 	alternative: string | null,
 ) {
 	if (!target) return null;
@@ -84,6 +87,9 @@ function reasonLabel(
 			? stagnationSentence(target.reason, step.measure)
 			: null;
 	if (stagnation) return `${stagnation}${swap}`;
+	// The duration rule raises the seconds, with or without a load
+	if (step.kind === "working" && target.reason === "increase" && rule === "duration")
+		return increaseSentence(rule);
 	// Without a load, the progression is on the reps or the seconds only
 	if (noLoad)
 		return step.kind === "working"
@@ -94,10 +100,7 @@ function reasonLabel(
 	if (step.kind === "drop") return "Charge réduite, enchaîne sans repos.";
 	switch (target.reason) {
 		case "increase":
-			// all_sets: every set reached the upper half of its range, not necessarily the top
-			return allSets
-				? "Toutes tes séries étaient dans le haut de la fourchette la dernière fois : la charge monte."
-				: "Tu as atteint le haut de la fourchette la dernière fois : la charge monte.";
+			return increaseSentence(rule);
 		case "repeat":
 			return `Même charge que la dernière fois : ${more}.`;
 		case "derived":
@@ -357,7 +360,7 @@ export default function GuidedSession() {
 	}
 
 	const slot = step ? guided.slotOf(step) : null;
-	const allSets = slot?.progression_rule === "all_sets";
+	const rule = slot?.progression_rule ?? null;
 	const unit = step?.measure === "duration" ? "s" : "reps";
 	const setCount = step
 		? guided.queue.filter(
@@ -519,7 +522,7 @@ export default function GuidedSession() {
 									step,
 									target,
 									noLoad,
-									allSets,
+									rule,
 									stagnationAlternative,
 								) && (
 									<Text className="text-sm text-muted">
@@ -527,7 +530,7 @@ export default function GuidedSession() {
 											step,
 											target,
 											noLoad,
-											allSets,
+											rule,
 											stagnationAlternative,
 										)}
 									</Text>

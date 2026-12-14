@@ -288,7 +288,7 @@ test("shape errors carry their path, in French", () => {
 		"pathways[0].stages[0] : clé inconnue : « extra »",
 		"pathways[0].stages[0].criteria[0].window_days : doit être supérieur ou égal à 1",
 		"pathways[0].stages[1].criteria[0].min_met : le groupe demande 4 critères remplis mais n’en contient que 3",
-		"pathways[0].stages[2].criteria[0].kind : « kind » doit valoir indicator, sessions, min_days, manual, group",
+		"pathways[0].stages[2].criteria[0].kind : « kind » doit valoir indicator, sessions, min_days, manual, performance, group",
 		"pathways[1].history[1].effective_on : les passages sont dans l’ordre où ils ont eu lieu : ce jour précède le passage d’avant",
 		"pathways[1].stages[1].name : L’étape « étape 1 » apparaît deux fois",
 		"programs[0].days[0].cadence.count : « count » va de 1 à 12 séances par jour",
@@ -1343,5 +1343,266 @@ test("a logged set's target is refused when its rep_max is under its rep_min", (
 		assert.deepEqual(result.errors.map(errorText), [
 			"sessions[0].exercises[0].sets[0].target.rep_max : « rep_max » ne peut pas être inférieur à « rep_min »",
 		]);
+	}
+});
+
+// Performance criteria, periodic indicators and the new progression rules ---------------------------
+
+const PERFORMANCE_FILE = {
+	format: "hero-app.pathway",
+	version: 1,
+	indicators: [
+		{
+			name: "Indicateur A",
+			type: "number",
+			min: 0,
+			cadence: "periodic",
+			interval_days: 28,
+			lower_is_better: true,
+		},
+		{ name: "Indicateur B", type: "scale", min: 0, max: 10 },
+	],
+	programs: [
+		{
+			name: "Routine A",
+			days: [
+				{
+					name: "Jour 1",
+					slots: [
+						{
+							movement: "Autre mouvement",
+							progression_rule: "duration",
+							progression_step: 10,
+						},
+						{
+							movement: "Alias 1",
+							progression_rule: "volume_then_load",
+						},
+					],
+				},
+			],
+		},
+	],
+	pathways: [
+		{
+			name: "Parcours exemple",
+			baseline: { from: "2026-11-01", to: "2026-11-07" },
+			stages: [
+				{
+					name: "Étape 1",
+					criteria: [
+						{
+							kind: "performance",
+							movement: "Autre mouvement",
+							measure: "reps",
+							sets: 3,
+							reps: 20,
+							weight: 0.5,
+						},
+						{
+							kind: "performance",
+							movement: "Autre mouvement",
+							measure: "duration",
+							sets: 2,
+							seconds: 45,
+							window_days: 28,
+						},
+						{
+							kind: "indicator",
+							indicator: "Indicateur B",
+							aggregate: "average",
+							comparator: "lte",
+							threshold: -30,
+							reference: "baseline",
+							reference_mode: "percent",
+							window_days: 7,
+							min_entries: 3,
+						},
+					],
+				},
+			],
+		},
+	],
+};
+
+function performanceFile(change?: (file: typeof PERFORMANCE_FILE) => void) {
+	const file = structuredClone(PERFORMANCE_FILE);
+	change?.(file);
+	return file;
+}
+
+test("a periodic indicator, performance criteria, a % gap and the new progression rules are imported", () => {
+	const plan = planned(
+		planImport(parsed(JSON.stringify(PERFORMANCE_FILE)), emptyContext(), {
+			today: TODAY,
+			now: NOW,
+			newId: ids(),
+		}),
+	);
+	const indicators = plan.steps.flatMap((step) =>
+		step.kind === "indicator" ? [step.row] : [],
+	);
+	assert.equal(indicators[0].cadence, "periodic");
+	assert.equal(indicators[0].interval_days, 28);
+	assert.equal(indicators[1].cadence, "daily");
+	assert.equal(indicators[1].interval_days, null);
+
+	const slots = plan.steps.flatMap((step) =>
+		step.kind === "slots" ? step.slots : [],
+	);
+	assert.equal(slots[0].movement_id, "lib-2");
+	assert.equal(slots[0].settings.progression_rule, "duration");
+	assert.equal(slots[0].settings.progression_step, 10);
+	assert.equal(slots[1].settings.progression_rule, "volume_then_load");
+	assert.equal(slots[1].settings.progression_step ?? null, null);
+
+	const pathway = plan.steps.find((step) => step.kind === "pathway");
+	assert.ok(pathway?.kind === "pathway");
+	const [reps, duration, gap] = pathway.document.stages[0].criteria;
+	assert.deepEqual(
+		{
+			kind: reps.kind,
+			movement_id: reps.movement_id,
+			perf_metric: reps.perf_metric,
+			perf_sets: reps.perf_sets,
+			perf_reps: reps.perf_reps,
+			perf_weight: reps.perf_weight,
+			perf_duration_seconds: reps.perf_duration_seconds,
+			window_days: reps.window_days,
+		},
+		{
+			kind: "performance",
+			movement_id: "lib-2",
+			perf_metric: "reps",
+			perf_sets: 3,
+			perf_reps: 20,
+			perf_weight: 0.5,
+			perf_duration_seconds: null,
+			window_days: null,
+		},
+	);
+	assert.equal(duration.perf_metric, "duration");
+	assert.equal(duration.perf_duration_seconds, 45);
+	assert.equal(duration.perf_reps, null);
+	assert.equal(duration.window_days, 28);
+	assert.equal(gap.reference, "baseline");
+	assert.equal(gap.reference_mode, "percent");
+	assert.equal(reps.reference_mode, "absolute");
+});
+
+test("an old file without the new keys imports as before", () => {
+	const plan = planned(
+		planImport(parsed(EXAMPLE), emptyContext(), {
+			today: TODAY,
+			now: NOW,
+			newId: ids(),
+		}),
+	);
+	for (const step of plan.steps) {
+		if (step.kind === "indicator") assert.equal(step.row.interval_days, null);
+		if (step.kind === "pathway") {
+			for (const stage of step.document.stages) {
+				for (const c of stage.criteria) {
+					assert.equal(c.reference_mode, "absolute");
+					assert.equal(c.movement_id, null);
+					assert.equal(c.perf_metric, null);
+				}
+			}
+		}
+	}
+});
+
+test("the export of performance criteria and a % gap reads back as the same file", () => {
+	const doc = parsed(JSON.stringify(PERFORMANCE_FILE));
+	const first = planned(
+		planImport(doc, emptyContext(), { today: TODAY, now: NOW, newId: ids() }),
+	);
+	const account = apply(emptyContext(), first.steps);
+	const movements = new Map(account.movements.map((m) => [m.id, m.name]));
+	const indicators = new Map(account.indicators.map((i) => [i.id, i.name]));
+	const exported = exportPathways(account.pathways as FakePathway[], {
+		indicators,
+		days: new Map(),
+		movements,
+	});
+	assert.deepEqual(exported, PERFORMANCE_FILE.pathways);
+
+	// Without the names map, the movement read with the criterion gives its name
+	const withJoin = (account.pathways as FakePathway[]).map((pathway) => ({
+		...pathway,
+		criteria: pathway.criteria.map((c) => ({
+			...c,
+			movement: c.movement_id
+				? { name: movements.get(c.movement_id) ?? "" }
+				: null,
+		})),
+	}));
+	assert.deepEqual(
+		exportPathways(withJoin, { indicators, days: new Map() }),
+		PERFORMANCE_FILE.pathways,
+	);
+});
+
+test("the keys of a periodic indicator, a performance criterion and a progression step are checked", () => {
+	const shape = checkImport(
+		performanceFile((file) => {
+			delete (file.indicators[0] as { interval_days?: number }).interval_days;
+			(file.indicators[1] as { interval_days?: number }).interval_days = 7;
+			(
+				file.programs[0].days[0].slots[1] as { progression_step?: number }
+			).progression_step = 5;
+			(file.pathways[0].stages[0] as { watch?: unknown[] }).watch = [
+				{
+					kind: "performance",
+					movement: "Autre mouvement",
+					measure: "reps",
+					reps: 3,
+					action: "alert",
+				},
+			];
+		}),
+	);
+	assert.equal(shape.ok, false);
+	if (!shape.ok) {
+		assert.deepEqual(shape.errors.map(errorText).sort(), [
+			"indicators[0].interval_days : un indicateur « periodic » dit tous les combien de jours il se note (« interval_days »)",
+			"indicators[1].interval_days : « interval_days » ne sert qu’avec la cadence periodic",
+			"pathways[0].stages[0].watch[0].kind : « kind » doit valoir indicator, sessions, manual",
+			"programs[0].days[0].slots[1].progression_step : « progression_step » ne sert qu’avec la règle duration",
+		]);
+	}
+
+	const plan = planImport(
+		parsed(
+			JSON.stringify(
+				performanceFile((file) => {
+					const [reps, duration] = file.pathways[0].stages[0].criteria as {
+						movement?: string;
+						reps?: number;
+						seconds?: number;
+					}[];
+					reps.movement = "Mouvement inconnu";
+					delete duration.seconds;
+				}),
+			),
+		),
+		emptyContext(),
+		{ today: TODAY, now: NOW, newId: ids() },
+	);
+	assert.equal(plan.ok, false);
+	if (!plan.ok) {
+		const lines = plan.errors.map(errorText);
+		assert.ok(
+			lines.some((line) =>
+				line.startsWith("pathways[0].stages[0].criteria[0].movement :"),
+			),
+			lines.join("\n"),
+		);
+		assert.ok(
+			lines.includes(
+				"pathways[0].stages[0].criteria[1].seconds : une performance en durée dit sa cible en secondes (« seconds »)",
+			),
+			lines.join("\n"),
+		);
 	}
 });

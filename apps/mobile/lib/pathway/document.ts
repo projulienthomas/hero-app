@@ -11,6 +11,8 @@ import type {
 	CriterionKind,
 	CriterionRole,
 	DayKey,
+	PerformanceMetric,
+	ReferenceMode,
 	SessionMeasure,
 } from "./model.ts";
 
@@ -32,6 +34,13 @@ export type CriterionDraft = {
 	program_day_id: string | null;
 	session_measure: SessionMeasure | null;
 	watch_action: "alert" | "retreat" | null;
+	reference_mode: ReferenceMode;
+	movement_id: string | null;
+	perf_metric: PerformanceMetric | null;
+	perf_sets: number | null;
+	perf_reps: number | null;
+	perf_weight: number | null;
+	perf_duration_seconds: number | null;
 };
 
 export type GroupDraft = { id: string; label: string | null; min_met: number };
@@ -96,6 +105,13 @@ export function criterionDraft(c: Criterion): CriterionDraft {
 		program_day_id: c.program_day_id,
 		session_measure: c.session_measure,
 		watch_action: c.watch_action,
+		reference_mode: c.reference_mode ?? "absolute",
+		movement_id: c.movement_id ?? null,
+		perf_metric: c.perf_metric ?? null,
+		perf_sets: c.perf_sets ?? null,
+		perf_reps: c.perf_reps ?? null,
+		perf_weight: c.perf_weight ?? null,
+		perf_duration_seconds: c.perf_duration_seconds ?? null,
 	};
 }
 
@@ -164,6 +180,7 @@ export function newCriterion(
 		program_day_id: null,
 		session_measure: null,
 		watch_action: role === "watch" ? "alert" : null,
+		...NO_PERFORMANCE,
 	};
 	switch (kind) {
 		case "indicator":
@@ -180,8 +197,34 @@ export function newCriterion(
 			return { ...base, count_min: 7 };
 		case "manual":
 			return base;
+		case "performance":
+			return {
+				...base,
+				perf_metric: "reps",
+				perf_sets: 3,
+				perf_reps: 10,
+			};
 	}
 }
+
+/** The columns of a performance criterion, empty; and the reference read as before */
+const NO_PERFORMANCE = {
+	reference_mode: "absolute" as const,
+	movement_id: null,
+	perf_metric: null,
+	perf_sets: null,
+	perf_reps: null,
+	perf_weight: null,
+	perf_duration_seconds: null,
+};
+
+/** The limits of a performance criterion's target, as the database checks them */
+export const PERFORMANCE_LIMITS = {
+	sets: { min: 1, max: 20 },
+	reps: { min: 1, max: 1000 },
+	weight: { min: 0, max: 1000 },
+	seconds: { min: 1, max: 86400 },
+} as const;
 
 export const NAME_MAX = 60;
 export const NOTE_MAX = 4000;
@@ -198,7 +241,11 @@ export type CriterionField =
 	| "window_days"
 	| "min_entries"
 	| "count_min"
-	| "count_max";
+	| "count_max"
+	| "movement_id"
+	| "perf_sets"
+	| "perf_target"
+	| "perf_condition";
 
 /**
  * The checks of the database's pathway_criteria_shape, in French, before a criterion is kept: null
@@ -228,6 +275,12 @@ export function criterionIssue(
 		return issue(
 			"kind",
 			"Une durée minimale ne peut pas être un point de vigilance.",
+		);
+	}
+	if (c.role === "watch" && c.kind === "performance") {
+		return issue(
+			"kind",
+			"Une performance ne peut pas être un point de vigilance.",
 		);
 	}
 	const window = c.window_days;
@@ -325,6 +378,8 @@ export function criterionIssue(
 			}
 			return null;
 		}
+		case "performance":
+			return performanceIssue(c, windowOk(false) ? null : windowIssue);
 		case "sessions": {
 			if (c.session_measure === "adherence") {
 				if (c.threshold === null || c.threshold < 1 || c.threshold > 100) {
@@ -343,6 +398,73 @@ export function criterionIssue(
 			return windowOk(false) ? null : windowIssue;
 		}
 	}
+}
+
+const inRange = (value: number | null, range: { min: number; max: number }) =>
+	value !== null &&
+	Number.isFinite(value) &&
+	value >= range.min &&
+	value <= range.max;
+
+const isWhole = (value: number | null) =>
+	value !== null && Number.isInteger(value);
+
+// The checks of pathway_criteria_performance: a movement, a number of sets, the target of the measure
+function performanceIssue(
+	c: CriterionDraft,
+	windowIssue: { field: CriterionField; message: string } | null,
+): { field: CriterionField; message: string } | null {
+	const issue = (field: CriterionField, message: string) => ({
+		field,
+		message,
+	});
+	const limits = PERFORMANCE_LIMITS;
+	if (!c.movement_id) return issue("movement_id", "Choisis un mouvement.");
+	if (!isWhole(c.perf_sets) || !inRange(c.perf_sets, limits.sets)) {
+		return issue(
+			"perf_sets",
+			`Indique un nombre de séries entre ${limits.sets.min} et ${limits.sets.max}.`,
+		);
+	}
+	const reps = issue(
+		"perf_target",
+		`Indique un nombre de répétitions entre ${limits.reps.min} et ${limits.reps.max}.`,
+	);
+	const weight = (field: CriterionField) =>
+		issue(field, `Indique une charge entre 0 et ${limits.weight.max} kg.`);
+	switch (c.perf_metric) {
+		case "reps":
+			if (!isWhole(c.perf_reps) || !inRange(c.perf_reps, limits.reps)) {
+				return reps;
+			}
+			if (c.perf_weight !== null && !inRange(c.perf_weight, limits.weight)) {
+				return weight("perf_condition");
+			}
+			break;
+		case "duration":
+			if (
+				!isWhole(c.perf_duration_seconds) ||
+				!inRange(c.perf_duration_seconds, limits.seconds)
+			) {
+				return issue("perf_target", "Indique une durée d’au moins 1 seconde.");
+			}
+			if (c.perf_weight !== null && !inRange(c.perf_weight, limits.weight)) {
+				return weight("perf_condition");
+			}
+			break;
+		case "weight":
+			if (!inRange(c.perf_weight, limits.weight)) return weight("perf_target");
+			if (
+				c.perf_reps !== null &&
+				(!isWhole(c.perf_reps) || !inRange(c.perf_reps, limits.reps))
+			) {
+				return { ...reps, field: "perf_condition" };
+			}
+			break;
+		default:
+			return issue("perf_target", "Choisis ce que la performance mesure.");
+	}
+	return windowIssue;
 }
 
 /**
@@ -369,8 +491,24 @@ export function cleanCriterion(c: CriterionDraft): CriterionDraft {
 		min_entries: null,
 		program_day_id: null,
 		session_measure: null,
+		...NO_PERFORMANCE,
 	};
 	switch (c.kind) {
+		case "performance": {
+			const metric = c.perf_metric ?? "reps";
+			return {
+				...cleared,
+				...none,
+				movement_id: c.movement_id,
+				window_days: c.window_days,
+				perf_metric: metric,
+				perf_sets: c.perf_sets,
+				perf_reps: metric === "duration" ? null : c.perf_reps,
+				perf_weight: c.perf_weight,
+				perf_duration_seconds:
+					metric === "duration" ? c.perf_duration_seconds : null,
+			};
+		}
 		case "manual":
 			return { ...cleared, ...none };
 		case "min_days":
@@ -385,6 +523,10 @@ export function cleanCriterion(c: CriterionDraft): CriterionDraft {
 				comparator: c.comparator,
 				threshold: c.threshold,
 				reference: matching ? "value" : c.reference,
+				reference_mode:
+					!matching && c.reference === "baseline"
+						? c.reference_mode
+						: "absolute",
 				window_days: c.window_days,
 				min_entries: c.min_entries,
 				count_min: matching ? c.count_min : null,

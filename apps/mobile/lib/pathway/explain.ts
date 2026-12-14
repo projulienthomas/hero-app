@@ -4,7 +4,12 @@
 // own rules into words: it adds no judgement of its own. Pure, unit-tested with `npm test`.
 import { formatNumber } from "../journal/values.ts";
 import type { Indicator } from "../journal/indicators.ts";
-import type { Criterion, CriterionComparator, DayKey } from "./model.ts";
+import type {
+	Criterion,
+	CriterionComparator,
+	DayKey,
+	PerformanceMetric,
+} from "./model.ts";
 
 /** "1 jour", "2 jours", "0 jour" (French keeps 0 and 1 singular) */
 export function plural(count: number, singular: string, pluralForm?: string) {
@@ -86,6 +91,8 @@ export function ruleText(
 		indicator: IndicatorShape | null;
 		/** The program day the criterion counts; null: the days of the stage */
 		dayName: string | null;
+		/** The movement of a performance criterion */
+		movementName?: string | null;
 	},
 ): string {
 	const indicator = names.indicator;
@@ -104,10 +111,16 @@ export function ruleText(
 			}
 			const label = AGGREGATE_LABELS[c.aggregate ?? "average"];
 			if (c.reference === "baseline") {
-				return `${label} de ${name} sur ${plural(window, "jour")} : écart avec la référence de ${thresholdText(c.comparator ?? "gte", c.threshold ?? 0, indicator)}`;
+				const threshold =
+					c.reference_mode === "percent"
+						? percentThreshold(c.comparator ?? "gte", c.threshold ?? 0)
+						: thresholdText(c.comparator ?? "gte", c.threshold ?? 0, indicator);
+				return `${label} de ${name} sur ${plural(window, "jour")} : écart avec la référence de ${threshold}`;
 			}
 			return `${label} de ${name} sur ${plural(window, "jour")} : ${thresholdText(c.comparator ?? "gte", c.threshold ?? 0, indicator)}`;
 		}
+		case "performance":
+			return performanceRule(c, names.movementName ?? null);
 		case "sessions": {
 			const of = names.dayName ? ` de ${quoted(names.dayName)}` : "";
 			const scope = scopeText(c.window_days);
@@ -173,10 +186,126 @@ export function aggregateText(
 	);
 	// "(« non » requis)": a bare "non requis" reads as "not required"
 	const required = `${threshold === "oui" || threshold === "non" ? `« ${threshold} »` : threshold} requis`;
+	if (c.reference === "baseline" && c.reference_mode === "percent") {
+		return `Écart avec la référence : ${rounded > 0 ? "+" : ""}${shown} % (${percentThreshold(c.comparator ?? "gte", c.threshold ?? 0)} requis)`;
+	}
 	if (c.reference === "baseline") {
 		return `Écart avec la référence : ${rounded > 0 ? "+" : ""}${shown}${unit} (${required})`;
 	}
 	return `${AGGREGATE_LABELS[(c.aggregate ?? "average") as keyof typeof AGGREGATE_LABELS]} : ${shown}${unit} (${required})`;
+}
+
+/** "-30 % ou moins", "+10 % ou plus": a difference with the baseline in percent of its average */
+export function percentThreshold(
+	comparator: CriterionComparator,
+	threshold: number,
+): string {
+	return `${threshold > 0 ? "+" : ""}${formatNumber(threshold)} % ${comparator === "lte" ? "ou moins" : "ou plus"}`;
+}
+
+// Performance criteria -----------------------------------------------------------------------------
+
+/** 45 → "45 s", 60 → "1 min", 90 → "1 min 30 s", 3600 → "60 min" */
+export function durationText(seconds: number): string {
+	const total = Math.max(0, Math.round(seconds));
+	if (total < 60) return `${total} s`;
+	const minutes = Math.floor(total / 60);
+	const rest = total % 60;
+	return rest === 0 ? `${minutes} min` : `${minutes} min ${rest} s`;
+}
+
+/** 0.5 → "0,5 kg" */
+export function kgText(weight: number): string {
+	return `${formatNumber(weight)} kg`;
+}
+
+/** What one set reaches, in its measure: "20 répétitions", "1 min", "40 kg" */
+function amountText(metric: PerformanceMetric, value: number): string {
+	if (metric === "duration") return durationText(value);
+	if (metric === "weight") return kgText(value);
+	return plural(value, "répétition");
+}
+
+/** The target of a performance criterion: its measure, and the reps or load a set needs besides */
+function performanceTarget(c: Criterion): {
+	metric: PerformanceMetric;
+	sets: number;
+	target: number;
+} {
+	const metric = c.perf_metric ?? "reps";
+	const target =
+		metric === "duration"
+			? (c.perf_duration_seconds ?? 0)
+			: metric === "weight"
+				? (c.perf_weight ?? 0)
+				: (c.perf_reps ?? 0);
+	return { metric, sets: c.perf_sets ?? 1, target };
+}
+
+/** What else a set needs to count: ", à 0,5 kg ou plus", ", d’au moins 5 répétitions" */
+function performanceCondition(c: Criterion): string {
+	const metric = c.perf_metric ?? "reps";
+	if (metric === "weight") {
+		return c.perf_reps ? `, d’au moins ${plural(c.perf_reps, "répétition")}` : "";
+	}
+	return c.perf_weight ? `, à ${kgText(c.perf_weight)} ou plus` : "";
+}
+
+/**
+ * "« Exercice B » : 3 séries d’au moins 20 répétitions, à 0,5 kg ou plus, dans une même séance, sur 14
+ * jours", "« Exercice C » : une série d’au moins 1 min, depuis le début de l’étape"
+ */
+function performanceRule(c: Criterion, movementName: string | null): string {
+	const { metric, sets, target } = performanceTarget(c);
+	const head = sets > 1 ? `${sets} séries` : "une série";
+	const what =
+		metric === "weight"
+			? `${head} à ${kgText(target)} ou plus`
+			: `${head} d’au moins ${amountText(metric, target)}`;
+	const same = sets > 1 ? ", dans une même séance" : "";
+	const scope =
+		c.window_days === null
+			? ", depuis le début de l’étape"
+			: `, sur ${plural(c.window_days, "jour")}`;
+	return `« ${movementName ?? "?"} » : ${what}${performanceCondition(c)}${same}${scope}`;
+}
+
+/** "3×20", "20 répétitions", "2×45 s", "1 min", "40 kg": sets of one session and what the last reached */
+export function performanceAmount(
+	metric: PerformanceMetric,
+	sets: number,
+	value: number,
+	required: number,
+): string {
+	if (required <= 1) return amountText(metric, value);
+	const shown =
+		metric === "duration"
+			? durationText(value)
+			: metric === "weight"
+				? kgText(value)
+				: formatNumber(value);
+	return `${sets}×${shown}`;
+}
+
+/**
+ * Where a performance criterion stands, from the best session of the window: "Actuel : 3×18 sur 3×20",
+ * "Actuel : 45 s sur 1 min". Sets that miss the other condition (a load, reps) do not count: "Actuel :
+ * aucune série à 0,5 kg ou plus".
+ */
+export function performanceText(
+	c: Criterion,
+	best: { sets: number; value: number },
+): string {
+	const { metric, sets, target } = performanceTarget(c);
+	const required = performanceAmount(metric, sets, target, sets);
+	if (best.sets === 0) {
+		const condition = performanceCondition(c).replace(/^, /, "");
+		return `Actuel : aucune série${condition ? ` ${condition}` : ""} (${required} requis)`;
+	}
+	if (metric === "reps" && sets <= 1) {
+		return `Actuel : ${formatNumber(best.value)} sur ${required}`;
+	}
+	return `Actuel : ${performanceAmount(metric, best.sets, best.value, sets)} sur ${required}`;
 }
 
 /** "8 séances (10 requises)", "9 jours avec séance (10 requis)" */

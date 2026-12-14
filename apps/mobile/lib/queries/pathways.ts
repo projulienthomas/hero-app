@@ -3,21 +3,27 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/config/supabase";
 import { addDays } from "@/lib/journal/dates";
 import type { PathwayDocument } from "@/lib/pathway/document";
-import type { DayKey } from "@/lib/pathway/model";
+import {
+	performanceFacts,
+	type DayKey,
+	type PerformanceFact,
+	type PerformanceRow,
+} from "@/lib/pathway/model";
+import { performanceMovementIds } from "@/lib/pathway/overview";
 import {
 	loadSnoozes,
 	snoozeStage,
 	type Snoozes,
 } from "@/lib/pathway/snooze-storage";
 
-import { queryKeys, unwrap } from "./client";
+import { fetchAllPages, queryKeys, unwrap } from "./client";
 import { fetchPathways } from "./pathway-rows";
 import { useIndicatorEntries, useIndicators } from "./journal";
 import { usePrograms } from "./programs";
 import { useSessionsRange } from "./sessions";
 import type { Json } from "@/types/database";
 
-import type { TransitionKind } from "./types";
+import type { PathwayDetail, TransitionKind } from "./types";
 
 // Every pathway of the user, the main one first, with stages, groups, criteria and transitions
 // (ADR-0004). Archived ones are included: the screens leave them out.
@@ -165,6 +171,30 @@ export function useSnoozeStage() {
 	});
 }
 
+// The movements performance criteria read, done in any session: their working sets as facts. Under the
+// exercises key, so saving an exercise refetches it. Empty when no pathway has such a criterion.
+export function usePerformances(pathways: PathwayDetail[]) {
+	const movementIds = performanceMovementIds(pathways);
+	return useQuery({
+		queryKey: [...queryKeys.exercises, "performances", ...movementIds],
+		enabled: movementIds.length > 0,
+		queryFn: async (): Promise<PerformanceFact[]> =>
+			performanceFacts(
+				await fetchAllPages<PerformanceRow>((first, last) =>
+					supabase
+						.from("logged_exercises")
+						.select(
+							"movement_id, session_id, created_at, sessions(date_session), logged_sets(set_order, kind, side, reps, weight, duration_seconds)",
+						)
+						.in("movement_id", movementIds)
+						.order("created_at", { ascending: false })
+						.order("id", { ascending: true })
+						.range(first, last),
+				),
+			),
+	});
+}
+
 // How far back the screens read sessions (the home screen reads the same range: one cache)
 export const PATHWAY_HISTORY_DAYS = 365;
 
@@ -181,9 +211,21 @@ export function usePathwayData(today: DayKey) {
 	);
 	const programs = usePrograms();
 	const snoozes = useSnoozes();
-	const queries = [pathways, indicators, entries, sessions, programs];
+	const performances = usePerformances(pathways.data ?? []);
+	const queries = [
+		pathways,
+		indicators,
+		entries,
+		sessions,
+		programs,
+		// Read only when a current pathway has a performance criterion
+		...(performanceMovementIds(pathways.data ?? []).length > 0
+			? [performances]
+			: []),
+	];
 	return {
 		pathways,
+		performances: performances.data ?? [],
 		indicators,
 		entries,
 		sessions,

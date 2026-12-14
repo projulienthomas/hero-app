@@ -153,3 +153,16 @@ test("a hold, a distance and an effort cap are checked", () => {
 		distanceM: null,
 	});
 });
+
+test("the duration rule's step is a whole number of seconds, 1 to 600", () => {
+	const duration = { ...form, progressionRule: "duration" as const };
+	assert.deepEqual(fields({ ...duration, progressionStep: "5" }), []);
+	assert.deepEqual(fields({ ...duration, progressionStep: "0,5" }), [
+		"progression-step",
+	]);
+	assert.deepEqual(fields({ ...duration, progressionStep: "601" }), [
+		"progression-step",
+	]);
+	// Another rule has no step to check
+	assert.deepEqual(fields({ ...form, progressionStep: "0,5" }), []);
+});

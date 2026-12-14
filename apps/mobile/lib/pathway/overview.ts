@@ -14,6 +14,7 @@ import type {
 	Criterion,
 	CriterionGroup,
 	DayKey,
+	PerformanceFact,
 	SessionFact,
 	Stage,
 	StageDay,
@@ -47,6 +48,8 @@ export type JournalAndSessions = {
 	sessions: SessionFact[];
 	/** Every program day (activeDays without the stages) */
 	programDays: ActiveDay[];
+	/** The movements done, for performance criteria (missing: none) */
+	performances?: PerformanceFact[];
 };
 
 export type PathwayOverview = {
@@ -82,7 +85,33 @@ export function stageContext(
 			pathway.baseline_from && pathway.baseline_to
 				? { from: pathway.baseline_from, to: pathway.baseline_to }
 				: null,
+		performances: data.performances ?? [],
+		movements: criterionMovements(pathway.criteria),
 	};
+}
+
+/** The movements performance criteria read, with the names read along with them */
+export function criterionMovements(
+	criteria: Criterion[],
+): { id: string; name: string }[] {
+	const movements = new Map<string, string>();
+	for (const c of criteria) {
+		if (c.kind === "performance" && c.movement_id) {
+			movements.set(c.movement_id, c.movement?.name ?? "?");
+		}
+	}
+	return [...movements].map(([id, name]) => ({ id, name }));
+}
+
+/** The movements the performance criteria of the pathways not archived read, to fetch their sets */
+export function performanceMovementIds(pathways: PathwayInput[]): string[] {
+	return [
+		...new Set(
+			currentPathways(pathways).flatMap((pathway) =>
+				criterionMovements(pathway.criteria).map((movement) => movement.id),
+			),
+		),
+	].sort();
 }
 
 export function overviewOf(

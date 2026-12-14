@@ -34,6 +34,8 @@ export const queryKeys = {
 	notificationPermission: ["notification-permission"] as const,
 	indicators: ["indicators"] as const,
 	indicatorEntries: ["indicator-entries"] as const,
+	// The days periodic indicators were noted (apart from indicatorEntries, whose keys are ranges)
+	periodicDays: ["indicator-periodic-days"] as const,
 	// Entries from a day (null: the whole history) to another, both included
 	indicatorEntriesRange: (from: string | null, to: string) =>
 		["indicator-entries", from ?? "all", to] as const,

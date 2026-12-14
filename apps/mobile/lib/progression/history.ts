@@ -39,7 +39,12 @@ export function newestOf<T extends PerformanceRow>(
  */
 export function performanceHistory(rows: PerformanceRow[]): PerformedSet[][] {
 	return newestFirst(rows).map((row) => {
-		const { reps, weights } = setsToArrays(row.logged_sets);
-		return reps.map((count, i) => ({ reps: count, weight: weights[i] }));
+		const { reps, weights, targets } = setsToArrays(row.logged_sets);
+		return reps.map((count, i) => ({
+			reps: count,
+			weight: weights[i],
+			// Read by the duration rule only; left out when none was kept, as before
+			...(targets[i] !== null ? { targetReps: targets[i] } : {}),
+		}));
 	});
 }

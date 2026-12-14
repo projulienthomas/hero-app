@@ -18,6 +18,7 @@ import {
 	archiveChanges,
 	byPosition,
 	INDICATOR_TEMPLATES,
+	cadenceText,
 	KIND_LABELS,
 	moveInOrder,
 	pinnedIndicators,
@@ -38,7 +39,7 @@ function summary(indicator: Indicator) {
 			: indicator.kind === "number" && indicator.unit
 				? `Nombre (${indicator.unit})`
 				: KIND_LABELS[indicator.kind],
-		indicator.cadence === "weekly" ? "chaque semaine" : null,
+		indicator.cadence === "daily" ? null : cadenceText(indicator),
 		indicator.group_name,
 	]
 		.filter(Boolean)

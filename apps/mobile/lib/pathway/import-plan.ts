@@ -182,7 +182,14 @@ export type DayInsert = DayCadence & {
 
 /** What save_slot takes for a slot, its superset partner aside */
 export type SlotSettings = {
-	progression_rule: "per_set" | "all_sets" | "manual";
+	progression_rule:
+		| "per_set"
+		| "all_sets"
+		| "manual"
+		| "duration"
+		| "volume_then_load";
+	/** The duration rule: seconds added (missing: none). Written apart from save_slot */
+	progression_step?: number | null;
 	rest_seconds: number | null;
 	rest_per_side: boolean;
 	tempo: string;
@@ -420,6 +427,7 @@ const sameCues = (a: unknown, b: unknown) =>
 
 const sameSettings = (slot: ExistingSlot, settings: SlotSettings) =>
 	slot.progression_rule === settings.progression_rule &&
+	(slot.progression_step ?? null) === (settings.progression_step ?? null) &&
 	slot.rest_seconds === settings.rest_seconds &&
 	slot.rest_per_side === settings.rest_per_side &&
 	(slot.tempo ?? "") === settings.tempo &&
@@ -534,7 +542,13 @@ export function compareDaySlots(
 export function indicatorDifferences(
 	existing: Pick<
 		Indicator,
-		"kind" | "min_value" | "max_value" | "unit" | "choices" | "cadence"
+		| "kind"
+		| "min_value"
+		| "max_value"
+		| "unit"
+		| "choices"
+		| "cadence"
+		| "interval_days"
 	>,
 	wanted: ReturnType<typeof indicatorValues>,
 ): string[] {
@@ -556,7 +570,13 @@ export function indicatorDifferences(
 	) {
 		differences.push("choix");
 	}
-	if (existing.cadence !== wanted.cadence) differences.push("fréquence");
+	if (
+		existing.cadence !== wanted.cadence ||
+		(wanted.cadence === "periodic" &&
+			(existing.interval_days ?? null) !== wanted.interval_days)
+	) {
+		differences.push("fréquence");
+	}
 	return differences;
 }
 
@@ -809,6 +829,10 @@ export function planImport(
 				superset_group: slot.superset_group ?? null,
 				settings: {
 					progression_rule: slot.progression_rule ?? "all_sets",
+					progression_step:
+						slot.progression_rule === "duration"
+							? (slot.progression_step ?? null)
+							: null,
 					rest_seconds: slot.rest_seconds ?? null,
 					rest_per_side: slot.rest_per_side ?? false,
 					tempo: slot.tempo?.trim() ?? "",
@@ -1049,6 +1073,7 @@ export function planImport(
 					return indicator;
 				},
 				day: dayId,
+				movement: movementId,
 				fail,
 			});
 			if (!draft) return null;
@@ -1442,6 +1467,8 @@ type Resolvers = {
 		path: string,
 	) => Pick<Indicator, "id" | "kind" | "cadence"> | null;
 	day: (ref: DayRef, path: string) => string | null;
+	/** A movement of the user or of the library, by name */
+	movement: (name: string, path: string) => string | null;
 	fail: (path: string, message: string) => null;
 };
 
@@ -1473,8 +1500,59 @@ function criterionFromFile(
 		program_day_id: null,
 		session_measure: null,
 		watch_action: "action" in item ? item.action : null,
+		reference_mode: "absolute",
+		movement_id: null,
+		perf_metric: null,
+		perf_sets: null,
+		perf_reps: null,
+		perf_weight: null,
+		perf_duration_seconds: null,
 	};
 	switch (item.kind) {
+		case "performance": {
+			const movement = resolve.movement(item.movement, `${path}.movement`);
+			if (!movement) return null;
+			if (item.measure === "duration" && item.seconds == null) {
+				return resolve.fail(
+					`${path}.seconds`,
+					"une performance en durée dit sa cible en secondes (« seconds »)",
+				);
+			}
+			if (item.measure !== "duration" && item.seconds != null) {
+				return resolve.fail(
+					`${path}.seconds`,
+					"« seconds » ne sert qu’avec la mesure duration",
+				);
+			}
+			if (item.measure === "duration" && item.reps != null) {
+				return resolve.fail(
+					`${path}.reps`,
+					"une performance en durée ne compte pas de répétitions",
+				);
+			}
+			if (item.measure === "reps" && item.reps == null) {
+				return resolve.fail(
+					`${path}.reps`,
+					"une performance en répétitions dit sa cible (« reps »)",
+				);
+			}
+			if (item.measure === "weight" && item.weight == null) {
+				return resolve.fail(
+					`${path}.weight`,
+					"une performance en charge dit sa cible (« weight »)",
+				);
+			}
+			return cleanCriterion({
+				...base,
+				movement_id: movement,
+				perf_metric: item.measure,
+				perf_sets: item.sets ?? 1,
+				perf_reps: item.reps ?? null,
+				perf_weight: item.weight ?? null,
+				perf_duration_seconds: item.seconds ?? null,
+				window_days: item.window_days ?? null,
+			});
+		}
 		case "manual":
 		case "min_days":
 			return cleanCriterion({
@@ -1498,6 +1576,7 @@ function criterionFromFile(
 				comparator: item.comparator,
 				threshold: item.threshold,
 				reference: item.reference ?? "value",
+				reference_mode: item.reference_mode ?? "absolute",
 				window_days: item.window_days,
 				count_min: item.count_min ?? null,
 				count_max: item.count_max ?? null,

@@ -5,6 +5,7 @@ import type { Cues } from "@/lib/program/cues";
 
 import { queryKeys, unwrap, unwrapMaybe } from "./client";
 import { useProfile } from "./profile";
+import { ruleForSaveSlot, writeProgressionRule } from "./slot-rule";
 import type {
 	DayCadence,
 	ExecutionMode,
@@ -302,6 +303,8 @@ export function useSaveProgramDay() {
 
 export type SlotSettings = {
 	progressionRule: ProgressionRule;
+	/** The duration rule: seconds added once every set held its target */
+	progressionStep: number | null;
 	restSeconds: number | null;
 	restPerSide: boolean;
 	tempo: string;
@@ -336,7 +339,8 @@ export type SetPrescriptionDraft = {
 	distanceM: number | null;
 };
 
-// save_slot writes the slot's settings and replaces its set prescriptions in one transaction
+// save_slot writes the slot's settings and replaces its set prescriptions in one transaction; a rule it
+// does not know, and the duration rule's step, are written on the slot just after (lib/queries/slot-rule.ts)
 export function useSaveSlot() {
 	const queryClient = useQueryClient();
 
@@ -345,12 +349,12 @@ export function useSaveSlot() {
 			slotId: string;
 			settings: SlotSettings;
 			sets: SetPrescriptionDraft[];
-		}) =>
+		}) => {
 			unwrap(
 				await supabase.rpc("save_slot", {
 					p_slot_id: input.slotId,
 					p_slot: {
-						progression_rule: input.settings.progressionRule,
+						...ruleForSaveSlot(input.settings.progressionRule),
 						rest_seconds: input.settings.restSeconds,
 						rest_per_side: input.settings.restPerSide,
 						tempo: input.settings.tempo,
@@ -376,7 +380,15 @@ export function useSaveSlot() {
 						distance_m: set.distanceM,
 					})),
 				}),
-			),
+			);
+			// Always written: a rule save_slot knows clears a step left by the duration rule
+			await writeProgressionRule(
+				supabase,
+				input.slotId,
+				input.settings.progressionRule,
+				input.settings.progressionStep,
+			);
+		},
 		onSuccess: () =>
 			queryClient.invalidateQueries({ queryKey: queryKeys.programs }),
 	});

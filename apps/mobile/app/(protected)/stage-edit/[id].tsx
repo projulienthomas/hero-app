@@ -31,9 +31,14 @@ import { expectedDaysOf } from "@/lib/pathway/editor-checks";
 import { ruleText } from "@/lib/pathway/explain";
 import type { CriterionRole } from "@/lib/pathway/model";
 import { useIndicators } from "@/lib/queries/journal";
+import { useMovements } from "@/lib/queries/movements";
 import { usePathways, useSavePathway } from "@/lib/queries/pathways";
 import { usePrograms } from "@/lib/queries/programs";
-import type { IndicatorRow, ProgramListItem } from "@/lib/queries/types";
+import type {
+	IndicatorRow,
+	Movement,
+	ProgramListItem,
+} from "@/lib/queries/types";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
@@ -55,6 +60,8 @@ function StageForm(props: {
 	stageId: string;
 	indicators: IndicatorRow[];
 	programs: ProgramListItem[];
+	/** The user's movements and the library, for performance criteria */
+	movements: Movement[];
 }) {
 	const router = useRouter();
 	const colors = useThemeColors();
@@ -101,6 +108,9 @@ function StageForm(props: {
 					props.indicators.find((item) => item.id === c.indicator_id) ?? null,
 				dayName:
 					allDays.find((day) => day.id === c.program_day_id)?.name ?? null,
+				movementName:
+					props.movements.find((item) => item.id === c.movement_id)?.name ??
+					null,
 			},
 		);
 
@@ -267,6 +277,7 @@ function StageForm(props: {
 				isNew={editing.isNew}
 				indicators={indicators}
 				days={countable.length > 0 ? countable : allDays}
+				movements={props.movements}
 				groups={stage.groups}
 				hasBaseline={hasBaseline}
 				onSave={keepCriterion}
@@ -480,6 +491,7 @@ export default function StageEditScreen() {
 	const pathways = usePathways();
 	const indicators = useIndicators();
 	const programs = usePrograms();
+	const movements = useMovements();
 
 	const pathway = (pathways.data ?? []).find((item) =>
 		item.stages.some((stage) => stage.id === params.id),
@@ -514,6 +526,7 @@ export default function StageEditScreen() {
 			stageId={params.id}
 			indicators={indicators.data ?? []}
 			programs={programs.data ?? []}
+			movements={movements.data ?? []}
 		/>
 	);
 }

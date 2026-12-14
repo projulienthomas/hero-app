@@ -645,3 +645,35 @@ test("a day expected over the whole period shows its adherence", () => {
 		/- Routine A \(1 fois par jour\) : 4 sur 7 prévues \(57 %\)/,
 	);
 });
+
+test("a performance criterion reads the best session of its movement, with its value", () => {
+	const input = rehabInput();
+	input.pathways[0].criteria.push(
+		criterion({
+			id: "perf",
+			kind: "performance",
+			movement_id: "m-b",
+			movement: { name: "Exercice B" },
+			perf_metric: "reps",
+			perf_sets: 3,
+			perf_reps: 20,
+		}),
+	);
+	input.sessions.push(
+		session(addDays(TODAY, -1), {
+			logged_exercises: [
+				{
+					created_at: noon(addDays(TODAY, -1)),
+					comment: null,
+					movement: { id: "m-b", name: "Exercice B", measure: "reps" },
+					logged_sets: sets([{ reps: 20 }, { reps: 18 }, { reps: 18 }]),
+				},
+			],
+		}),
+	);
+	const text = weeklySummary(input);
+	assert.match(
+		text,
+		/« Exercice B » : 3 séries d’au moins 20 répétitions[^\n]*Actuel : 3×18 sur 3×20/,
+	);
+});

@@ -54,7 +54,8 @@ What the user notes in the journal ([ADR-0003](adr/0003-journal-indicators.md)).
 | `unit`            | no                                       | number only, up to 12 characters (`"min"`, `"h"`)                                                                 |
 | `choices`         | choice: yes                              | 2 to 12 different texts, trimmed; an empty one is dropped, two alike (any case) are refused                       |
 | `group`           | no                                       | up to 40 characters; indicators of a group are shown together                                                     |
-| `cadence`         | no                                       | `daily` (default) or `weekly` (noted on the Monday of the week)                                                   |
+| `cadence`         | no                                       | `daily` (default), `weekly` (noted on the Monday of the week) or `periodic` (a check noted every `interval_days`) |
+| `interval_days`   | periodic: yes                            | 2 to 365 days between two checks; only with `periodic`. A periodic indicator is never late and never reminded     |
 | `lower_is_better` | no                                       | `true`, `false` or `null` (neither); only colors trends. Ignored for a choice                                     |
 | `pinned`          | no                                       | `true`: pinned, shown first on the Progression screen. Two at most: a third one is not pinned (a warning says so) |
 | `archived`        | no                                       | `true`: created archived (export), and then never pinned                                                          |
@@ -101,7 +102,8 @@ A **slot**:
 | `movement`         | yes      | a movement's name (see `movements`)                                                                                                                                                    |
 | `key_lift`         | no       | `true`: a key lift (warm-up ramp, trophies)                                                                                                                                            |
 | `superset_group`   | no       | 1 to 100; slots of a day with the same number are done as a superset (two slots at least)                                                                                              |
-| `progression_rule` | no       | `all_sets` (default), `per_set`, `manual`                                                                                                                                              |
+| `progression_rule` | no       | `all_sets` (default), `per_set`, `manual`, `volume_then_load` (reps up to the top of the range, then the load), `duration` (seconds held, raised by `progression_step`)                |
+| `progression_step` | no       | `duration` only: seconds added once every set held its target, more than 0 and at most 600 (5 when missing)                                                                            |
 | `rest_seconds`     | no       | rest after each set, ≥ 0                                                                                                                                                               |
 | `rest_per_side`    | no       | `true`: a unilateral slot rests after each side                                                                                                                                        |
 | `tempo`            | no       | free text, up to 40 characters                                                                                                                                                         |
@@ -145,13 +147,14 @@ A **stage**:
 
 Each criterion has a `kind`, and only the keys of its kind. `label` (up to 200 characters) is optional, except for `manual`: the user's own words, shown with the criterion.
 
-| `kind`      | Keys                                                                                                                                                                     | Meaning                                                                                          |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| `indicator` | `indicator` (a name, not a `choice` indicator), `aggregate`, `comparator`, `threshold`, `window_days`, `min_entries`, and `reference`, `count_min`, `count_max` as below | `aggregate` over the last `window_days` days (1 to 180), compared by `comparator` to `threshold` |
-| `sessions`  | `measure`, `day`, `count_min`, `threshold`, `window_days`                                                                                                                | done sessions of a program day (`day`) or of the stage's days (no `day`)                         |
-| `min_days`  | `count_min` (1 to 730)                                                                                                                                                   | at least that many days in the stage (the day of entry counts as 1). Not allowed as a watch rule |
-| `manual`    | `label` (required), `confirmed_on`                                                                                                                                       | a sentence the user confirms themselves; never checked by the app                                |
-| `group`     | `min_met` (1 to 50), `label`, `criteria` (at least `min_met` criteria, no group inside)                                                                                  | at least `min_met` of these criteria must be met. Only in a stage's `criteria`                   |
+| `kind`        | Keys                                                                                                                                                                     | Meaning                                                                                          |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| `indicator`   | `indicator` (a name, not a `choice` indicator), `aggregate`, `comparator`, `threshold`, `window_days`, `min_entries`, and `reference`, `count_min`, `count_max` as below | `aggregate` over the last `window_days` days (1 to 180), compared by `comparator` to `threshold` |
+| `sessions`    | `measure`, `day`, `count_min`, `threshold`, `window_days`                                                                                                                | done sessions of a program day (`day`) or of the stage's days (no `day`)                         |
+| `min_days`    | `count_min` (1 to 730)                                                                                                                                                   | at least that many days in the stage (the day of entry counts as 1). Not allowed as a watch rule |
+| `performance` | `movement`, `measure`, `sets`, `reps`, `weight`, `seconds`, `window_days`, as below                                                                                      | one session holds `sets` sets of `movement` that reach the target. Not allowed as a watch rule   |
+| `manual`      | `label` (required), `confirmed_on`                                                                                                                                       | a sentence the user confirms themselves; never checked by the app                                |
+| `group`       | `min_met` (1 to 50), `label`, `criteria` (at least `min_met` criteria, no group inside)                                                                                  | at least `min_met` of these criteria must be met. Only in a stage's `criteria`                   |
 
 `indicator` details:
 
@@ -159,6 +162,7 @@ Each criterion has a `kind`, and only the keys of its kind. `label` (up to 200 c
 - `comparator`: `lte` (≤) or `gte` (≥). For a yes / no indicator, yes is 1 and no is 0.
 - `min_entries`: 1 to `window_days`, the number of values needed before anything is concluded; fewer values give "not enough data", never a result.
 - `reference`: `value` (default) or `baseline`: (average of the window) − (average of the baseline period) is compared to `threshold`. Needs `aggregate: "average"` and a `baseline` on the pathway.
+- `reference_mode`: with `reference: "baseline"` only, `absolute` (default: the difference in the indicator's unit) or `percent` (the difference divided by the baseline average, in %: `-30` with `lte` reads "30 % lower or more"). A baseline average of 0 gives "not enough data".
 - A weekly indicator is read over whole weeks: `window_days` must be a multiple of 7.
 - `count_min` / `count_max` are only allowed with `matching_days`.
 
@@ -167,6 +171,14 @@ Each criterion has a `kind`, and only the keys of its kind. `label` (up to 200 c
 - `measure`: `sessions` (done sessions) or `active_days` (days with a done session), with `count_min` (1 to 730); or `adherence` (done sessions out of those the cadence expected, in percent) with `threshold` 1 to 100 and a `window_days`.
 - `window_days` (1 to 180) is optional for `sessions` and `active_days`: missing, the count runs since the stage began.
 - `day`: `{ "program": "…", "day": "…" }`, optional.
+
+`performance` details:
+
+- `movement`: a movement's name, own or of the library, resolved as for slots. Only working sets count; for a movement done one side at a time, the left side (or the right one when only it was logged).
+- `measure`: `reps` with `reps` (1 to 1000), `duration` with `seconds` (1 to 86400, no `reps`), or `weight` with `weight` (kg). `weight` (0 to 1000) is also optional with `reps` or `duration`: only sets at that load or more count.
+- `sets`: 1 to 20 (1 when missing), the sets of one session that must reach the target.
+- `window_days` (1 to 180) is optional: missing, every session since the stage began counts.
+- The app shows the best session as the current value ("Actuel : 3×18 sur 3×20"), without judging it.
 
 `confirmed_on` (a day, `manual` criteria only) is written by the export. It is applied only to a criterion the import creates; the app never confirms a criterion on its own.
 

@@ -32,6 +32,7 @@ import {
 } from "@/lib/journal/dates";
 import {
 	activeIndicators,
+	cadenceText,
 	groupIndicators,
 	INDICATOR_TEMPLATES,
 	type Indicator,
@@ -42,13 +43,27 @@ import {
 	journalProgress,
 	normalizeValue,
 } from "@/lib/journal/values";
+import { periodicStates } from "@/lib/journal/periodic";
 import {
 	useIndicatorEntries,
 	useIndicators,
+	usePeriodicDays,
 	useSaveEntry,
 } from "@/lib/queries/journal";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
+
+// "Tous les 28 jours · dernier le 3 novembre", "Tous les 28 jours · pas encore noté"
+function periodicSubtitle(
+	indicator: Pick<Indicator, "cadence" | "interval_days">,
+	last: string | null,
+) {
+	const every = cadenceText(indicator);
+	const since = last
+		? `dernier le ${format(dateOfDayKey(last), "d MMMM", { locale: fr })}`
+		: "pas encore noté";
+	return `${every.charAt(0).toUpperCase()}${every.slice(1)} · ${since}`;
+}
 
 // "Aujourd’hui", "Hier", or the weekday, above the full date
 function dayTitle(day: string, today: string) {
@@ -59,7 +74,9 @@ function dayTitle(day: string, today: string) {
 
 // The journal (ADR-0003): the indicators the user defined, noted day by day. Each value is saved as
 // soon as it is entered. Weekly indicators are noted once for the week shown, on its Monday. The
-// day-by-day view opens it on a day with a `day` parameter ('yyyy-MM-dd'). No safe area edge: the
+// day-by-day view opens it on a day with a `day` parameter ('yyyy-MM-dd'). A periodic indicator is
+// offered once its day has come, and otherwise says when the next one comes: never as late. No safe
+// area edge: the
 // native tab bar leaves room for itself at the bottom.
 export default function Journal() {
 	const router = useRouter();
@@ -93,13 +110,28 @@ export default function Journal() {
 	const weekly = indicators.filter(
 		(indicator) => indicator.cadence === "weekly",
 	);
+	const periodicIds = indicators
+		.filter((indicator) => indicator.cadence === "periodic")
+		.map((indicator) => indicator.id);
+	const periodicQuery = usePeriodicDays(periodicIds);
+	// Until their history is read, no check is offered: none would look open by mistake
+	const periodic = periodicQuery.isSuccess
+		? periodicStates(indicators, periodicQuery.data, day)
+		: [];
+	const periodicOpen = periodic.filter((item) => item.state.open);
+	const periodicLater = periodic.filter((item) => !item.state.open);
 	const entries = entriesQuery.data ?? [];
 	const index = indexEntries(entries);
-	const progress = journalProgress(indicators, entries, day);
+	// A check is never expected: it stays out of the day's progress
+	const progress = journalProgress([...daily, ...weekly], entries, day);
 
 	const refresh = async () => {
 		setRefreshing(true);
-		await Promise.all([indicatorsQuery.refetch(), entriesQuery.refetch()]);
+		await Promise.all([
+			indicatorsQuery.refetch(),
+			entriesQuery.refetch(),
+			periodicIds.length > 0 ? periodicQuery.refetch() : null,
+		]);
 		setRefreshing(false);
 	};
 
@@ -369,6 +401,48 @@ export default function Journal() {
 									)}
 									{group.indicators.map(renderIndicator)}
 								</View>
+							))}
+						</View>
+					)}
+
+					{periodicIds.length > 0 && periodicQuery.isError && (
+						<ScreenMessage
+							className="py-4"
+							message={errorMessage(
+								periodicQuery.error,
+								"Impossible de charger les bilans.",
+							)}
+							isAlert
+							action={{
+								label: "Réessayer",
+								onPress: () => periodicQuery.refetch(),
+							}}
+						/>
+					)}
+					{periodic.length > 0 && (
+						<View className="gap-4 rounded-xl bg-default p-4">
+							<View>
+								<Text className="text-lg font-semibold">Bilans</Text>
+								<Text className="text-sm text-muted">
+									À noter de temps en temps, le jour où tu les fais.
+								</Text>
+							</View>
+							{periodicOpen.map((item) => (
+								<View key={item.indicator.id} className="gap-1">
+									{renderIndicator(item.indicator)}
+									<Text className="text-sm text-muted">
+										{periodicSubtitle(item.indicator, item.state.last)}
+									</Text>
+								</View>
+							))}
+							{periodicLater.map((item) => (
+								<Text key={item.indicator.id} className="text-sm text-muted">
+									{item.indicator.name} : prochain bilan à partir du{" "}
+									{format(dateOfDayKey(item.state.next ?? day), "d MMMM", {
+										locale: fr,
+									})}
+									.
+								</Text>
 							))}
 						</View>
 					)}

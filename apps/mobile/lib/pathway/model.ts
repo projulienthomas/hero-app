@@ -42,6 +42,88 @@ export function sessionFacts(rows: SessionRow[]): SessionFact[] {
 	});
 }
 
+/** One working set as a performance criterion reads it */
+export type PerformanceSet = {
+	reps: number;
+	/** The seconds of a timed set; null otherwise */
+	seconds: number | null;
+	/** 0 when done without a load */
+	weight: number;
+};
+
+/** A movement done once: its working sets and the local day it was done */
+export type PerformanceFact = {
+	movementId: string;
+	/** The local day of its session, or of when it was recorded without one */
+	day: DayKey;
+	sets: PerformanceSet[];
+};
+
+/** The columns of a logged exercise these modules read (a database row with its sets fits) */
+export type PerformanceRow = {
+	movement_id: string;
+	/** Two logged exercises of one movement in one session read as one performance */
+	session_id: string | null;
+	created_at: string;
+	sessions: { date_session: string } | null;
+	logged_sets: {
+		set_order: number;
+		kind: string;
+		side: string | null;
+		reps: number;
+		weight: number;
+		duration_seconds: number | null;
+	}[];
+};
+
+/**
+ * Each logged exercise as a performance on its local day (through dayKeyOf, as sessions are): its
+ * working sets in order, the exercises of one movement in one session as one. A unilateral set counts once, by its left side, unless only the right side
+ * was done (as setsToArrays does for the targets).
+ */
+export function performanceFacts(rows: PerformanceRow[]): PerformanceFact[] {
+	type Group = {
+		movementId: string;
+		day: DayKey;
+		sets: PerformanceRow["logged_sets"];
+	};
+	const bySession = new Map<string, Group>();
+	const groups: Group[] = [];
+	for (const row of rows) {
+		const working = row.logged_sets.filter((set) => set.kind === "working");
+		const key = row.session_id ? `${row.session_id}:${row.movement_id}` : null;
+		const same = key ? bySession.get(key) : undefined;
+		if (same) {
+			same.sets.push(...working);
+			continue;
+		}
+		const group = {
+			movementId: row.movement_id,
+			day: dayKeyOf(new Date(row.sessions?.date_session ?? row.created_at)),
+			sets: [...working],
+		};
+		if (key) bySession.set(key, group);
+		groups.push(group);
+	}
+	// The side is chosen once per performance, over all its sets
+	return groups.map((group) => {
+		const done = (set: PerformanceRow["logged_sets"][number]) =>
+			(set.duration_seconds ?? set.reps) > 0;
+		const left = group.sets.filter((set) => set.side !== "right");
+		const right = group.sets.filter((set) => set.side === "right");
+		const side = !left.some(done) && right.some(done) ? right : left;
+		return {
+			movementId: group.movementId,
+			day: group.day,
+			sets: side.map((set) => ({
+				reps: set.reps,
+				seconds: set.duration_seconds,
+				weight: set.weight,
+			})),
+		};
+	});
+}
+
 export type Cadence = "free" | "per_day" | "per_week";
 
 /** A program day as listed with its cadence (a row of usePrograms fits) */
@@ -193,7 +275,16 @@ export type Transition = {
 };
 
 export type CriterionRole = "advance" | "watch";
-export type CriterionKind = "indicator" | "sessions" | "min_days" | "manual";
+export type CriterionKind =
+	| "indicator"
+	| "sessions"
+	| "min_days"
+	| "manual"
+	| "performance";
+/** What the target of a performance criterion is about */
+export type PerformanceMetric = "reps" | "duration" | "weight";
+/** How a criterion compared to the baseline reads the difference: in the indicator's unit, or in % */
+export type ReferenceMode = "absolute" | "percent";
 export type CriterionAggregate =
 	| "average"
 	| "sum"
@@ -229,6 +320,21 @@ export type Criterion = {
 	watch_action: "alert" | "retreat" | null;
 	/** Set by the user only */
 	confirmed_on: DayKey | null;
+	/** absolute when missing (a row read before the column existed) */
+	reference_mode?: ReferenceMode;
+	/** A performance criterion: the movement whose working sets are read */
+	movement_id?: string | null;
+	perf_metric?: PerformanceMetric | null;
+	/** Sets of one session that must reach the target */
+	perf_sets?: number | null;
+	/** reps: the target; duration and weight: none, or the reps a set needs at least */
+	perf_reps?: number | null;
+	/** weight: the target; reps and duration: none, or the load a set needs at least */
+	perf_weight?: number | null;
+	/** duration: the target, in seconds */
+	perf_duration_seconds?: number | null;
+	/** The movement's name, when read with the criterion */
+	movement?: { name: string } | null;
 };
 
 /** "At least min_met of these criteria" (a pathway_criterion_groups row fits) */

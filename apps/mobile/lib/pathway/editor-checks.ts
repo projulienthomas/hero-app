@@ -8,6 +8,7 @@ import {
 	NAME_MAX,
 	stageIssue,
 	type CriterionDraft,
+	type CriterionField,
 	type PathwayDocument,
 } from "./document.ts";
 
@@ -22,19 +23,59 @@ export const CRITERION_NUMBER_FIELDS = [
 
 export type CriterionNumberField = (typeof CRITERION_NUMBER_FIELDS)[number];
 
+/** The numbers of a performance criterion, typed as text */
+export const PERFORMANCE_NUMBER_FIELDS = [
+	"perf_sets",
+	"perf_reps",
+	"perf_weight",
+	"perf_duration_seconds",
+] as const;
+
+export type PerformanceNumberField = (typeof PERFORMANCE_NUMBER_FIELDS)[number];
+
+/** Where a performance number's problem is shown: the sets, the target of the measure, or the rest */
+export function performanceField(
+	metric: CriterionDraft["perf_metric"],
+	field: PerformanceNumberField,
+): "perf_sets" | "perf_target" | "perf_condition" {
+	if (field === "perf_sets") return "perf_sets";
+	const target =
+		metric === "duration"
+			? "perf_duration_seconds"
+			: metric === "weight"
+				? "perf_weight"
+				: "perf_reps";
+	return field === target ? "perf_target" : "perf_condition";
+}
+
 /**
  * The criterion with the numbers as typed, cleaned for its kind, or the first number that does not
- * parse.
+ * parse. The numbers of a performance criterion are read when they are given.
  */
 export function criterionFromTexts(
 	draft: CriterionDraft,
-	texts: Record<CriterionNumberField, string>,
-): CriterionDraft | FieldIssue<CriterionNumberField> {
-	const values: Partial<Record<CriterionNumberField, number | null>> = {};
+	texts: Record<CriterionNumberField, string> &
+		Partial<Record<PerformanceNumberField, string>>,
+): CriterionDraft | FieldIssue<CriterionField> {
+	const values: Partial<
+		Record<CriterionNumberField | PerformanceNumberField, number | null>
+	> = {};
 	for (const field of CRITERION_NUMBER_FIELDS) {
 		const value = parseNumberInput(texts[field]);
 		if (value === "invalid") {
 			return { field, message: "Ce nombre n’est pas valide." };
+		}
+		values[field] = value;
+	}
+	for (const field of PERFORMANCE_NUMBER_FIELDS) {
+		const text = texts[field];
+		if (text === undefined) continue;
+		const value = parseNumberInput(text);
+		if (value === "invalid") {
+			return {
+				field: performanceField(draft.perf_metric, field),
+				message: "Ce nombre n’est pas valide.",
+			};
 		}
 		values[field] = value;
 	}

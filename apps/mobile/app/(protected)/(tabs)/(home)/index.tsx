@@ -24,7 +24,11 @@ import { Text } from "@/components/ui/text";
 import { resolveDashboard } from "@/lib/dashboard/registry";
 import { errorMessage } from "@/lib/errors";
 import { addDays, dateOfDayKey, dayKeyOf } from "@/lib/journal/dates";
-import { activeIndicators, pinnedIndicators } from "@/lib/journal/indicators";
+import {
+	activeIndicators,
+	pinnedIndicators,
+	routineIndicators,
+} from "@/lib/journal/indicators";
 import { journalProgress } from "@/lib/journal/values";
 import { dueToday } from "@/lib/pathway/cadence";
 import { homePlan, isEmptyHome } from "@/lib/pathway/home";
@@ -41,6 +45,7 @@ import { useIndicatorEntries, useIndicators } from "@/lib/queries/journal";
 import {
 	PATHWAY_HISTORY_DAYS,
 	usePathways,
+	usePerformances,
 	useSnoozes,
 } from "@/lib/queries/pathways";
 import { useProfile } from "@/lib/queries/profile";
@@ -117,6 +122,7 @@ export default function Home() {
 	// Every entry up to today: the Progression screen reads the same query to compare with the start
 	const entriesQuery = useIndicatorEntries(null, today);
 	const pathwaysQuery = usePathways();
+	const performances = usePerformances(pathwaysQuery.data ?? []);
 	const snoozes = useSnoozes();
 	const layout = useHomeLayout();
 	const [refreshing, setRefreshing] = useState(false);
@@ -144,9 +150,10 @@ export default function Home() {
 		items,
 		activeProgramId: activeProgram?.id ?? null,
 		sessions,
+		// A periodic indicator is noted when its day comes: never counted as missing here
 		journal:
-			indicators.length > 0
-				? journalProgress(indicators, entries, today)
+			routineIndicators(indicators).length > 0
+				? journalProgress(routineIndicators(indicators), entries, today)
 				: null,
 	});
 
@@ -158,6 +165,7 @@ export default function Home() {
 		sessions: facts,
 		// Archived programs' days too, for the names and the sessions a criterion counts
 		programDays: criteriaDays(programs.data ?? []),
+		performances: performances.data ?? [],
 	};
 	const followed = currentPathways(pathways).map((pathway) => ({
 		pathway,
