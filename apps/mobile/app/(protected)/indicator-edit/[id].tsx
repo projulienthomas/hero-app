@@ -57,6 +57,11 @@ const CADENCES: { value: IndicatorCadence; label: string; help: string }[] = [
 		label: "Chaque semaine",
 		help: "Une valeur par semaine, dans la section « Cette semaine ».",
 	},
+	{
+		value: "periodic",
+		label: "Tous les n jours",
+		help: "Un bilan de temps en temps, noté le jour où tu le fais, dans la section « Bilans ». Entre deux, le journal dit quand vient le prochain.",
+	},
 ];
 
 const DIRECTIONS: { value: boolean | null; label: string }[] = [
@@ -358,6 +363,27 @@ function IndicatorForm(props: {
 					))}
 				</View>
 				{cadence && <Text className="text-sm text-muted">{cadence.help}</Text>}
+				{draft.cadence === "periodic" && (
+					<View ref={scroll.field("interval")} className="gap-1">
+						<View className="flex-row items-center gap-2">
+							<Text className="text-muted">Tous les</Text>
+							<View className="w-20">
+								<Input
+									ref={scroll.input("interval")}
+									isInvalid={errorFor("interval") !== null}
+									value={draft.intervalDays}
+									onChangeText={(intervalDays) =>
+										setDraft({ ...draft, intervalDays })
+									}
+									keyboardType="number-pad"
+									placeholder="28"
+								/>
+							</View>
+							<Text className="text-muted">jours</Text>
+						</View>
+						<FormError message={errorFor("interval")} />
+					</View>
+				)}
 				{existing && draft.cadence !== existing.cadence && (
 					<Text className="text-sm text-muted">
 						Les valeurs déjà notées restent à leur date : elles apparaissent

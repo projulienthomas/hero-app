@@ -51,11 +51,24 @@ const PROGRESSION_RULES: {
 		help: "Chaque série monte dès qu’elle atteint le haut de sa fourchette.",
 	},
 	{
+		value: "volume_then_load",
+		label: "Reps puis charge",
+		help: "Une rep de plus par série jusqu’au haut de la fourchette, puis la charge monte et les reps repartent du bas.",
+	},
+	{
+		value: "duration",
+		label: "Durée",
+		help: "Quand chaque série tient sa durée, toutes montent du pas choisi.",
+	},
+	{
 		value: "manual",
 		label: "Manuelle",
 		help: "L’app reprend les charges de la dernière fois.",
 	},
 ];
+
+/** The duration rule's step when none is set yet */
+const DEFAULT_STEP = "5";
 
 const LOAD_RULES: { value: LoadRule; label: string; unit: string | null }[] = [
 	{ value: "same", label: "Même charge", unit: null },
@@ -76,6 +89,8 @@ type SetForm = {
 
 type FormState = {
 	progressionRule: ProgressionRule;
+	/** The duration rule: seconds added, as typed */
+	progressionStep: string;
 	restSeconds: string;
 	restPerSide: boolean;
 	tempo: string;
@@ -130,6 +145,7 @@ function formFromSlot(slot: Slot, daySlots: Slot[]): FormState {
 	const cues = readCues(slot.cues);
 	return {
 		progressionRule: slot.progression_rule,
+		progressionStep: slot.progression_step?.toString() ?? DEFAULT_STEP,
 		restSeconds: slot.rest_seconds?.toString() ?? "",
 		restPerSide: slot.rest_per_side,
 		tempo: slot.tempo ?? "",
@@ -286,6 +302,10 @@ export default function SlotSettings() {
 				slotId: slot.id,
 				settings: {
 					progressionRule: form.progressionRule,
+					progressionStep:
+						form.progressionRule === "duration"
+							? parseOptional(form.progressionStep)
+							: null,
 					restSeconds,
 					// Unknown settings (offline, nothing cached): keep the choice rather than reset it
 					restPerSide: settingsQuery.isSuccess
@@ -522,7 +542,13 @@ export default function SlotSettings() {
 			<View className="gap-2">
 				<Text className="text-lg font-semibold">Progression</Text>
 				<View className="flex-row flex-wrap gap-2">
-					{PROGRESSION_RULES.map((option) => (
+					{PROGRESSION_RULES.filter(
+						// « Durée » raises seconds: only for a timed movement (or a rule already set)
+						(option) =>
+							option.value !== "duration" ||
+							isTimed ||
+							form.progressionRule === "duration",
+					).map((option) => (
 						<Chip
 							key={option.value}
 							label={option.label}
@@ -534,6 +560,27 @@ export default function SlotSettings() {
 					))}
 				</View>
 				{rule && <Text className="text-sm text-muted">{rule.help}</Text>}
+				{form.progressionRule === "duration" && (
+					<View ref={scroll.field("progression-step")} className="gap-2">
+						<View className="flex-row items-center gap-2">
+							<Text className="text-muted">Monter de</Text>
+							<View className="w-20">
+								<Input
+									ref={scroll.input("progression-step")}
+									isInvalid={issueFor(issues, "progression-step") !== null}
+									value={form.progressionStep}
+									onChangeText={(progressionStep) =>
+										setForm({ ...form, progressionStep })
+									}
+									keyboardType="number-pad"
+									placeholder={DEFAULT_STEP}
+								/>
+							</View>
+							<Text className="text-muted">secondes</Text>
+						</View>
+						<FormError message={issueFor(issues, "progression-step")} />
+					</View>
+				)}
 			</View>
 
 			<View ref={scroll.field("rest")} className="gap-2">

@@ -10,7 +10,8 @@ export type SlotFormField =
 	| "effort-cap"
 	| `set:${number}`
 	| "finisher"
-	| "finisher-movement";
+	| "finisher-movement"
+	| "progression-step";
 
 /** The text inputs of one set; `set:<index>:<input>` names the input a set's problem points at */
 export type SetInput =
@@ -28,6 +29,9 @@ export type SlotFormIssue = FieldIssue<SlotFormField> & {
 
 /** What the checks read of the form: the texts as typed */
 export type SlotFormInput = {
+	/** The progression rule chosen, and the duration rule's step as typed (missing: not checked) */
+	progressionRule?: string;
+	progressionStep?: string;
 	restSeconds: string;
 	finisherKind: string | null;
 	finisherCount: string;
@@ -71,6 +75,9 @@ export function parsedSet<S extends SlotFormInput["sets"][number]>(
 		distanceM: parseOptional(set.distanceM ?? ""),
 	};
 }
+
+/** The duration rule's step, in seconds: the database's bound */
+const MAX_STEP = 600;
 
 const isWholeOrEmpty = (n: number | null) =>
 	n === null || (Number.isInteger(n) && n >= 0);
@@ -134,6 +141,20 @@ export function slotFormIssues(form: SlotFormInput): SlotFormIssue[] {
 			});
 		}
 	});
+	if (form.progressionRule === "duration") {
+		const step = parseOptional(form.progressionStep ?? "");
+		if (
+			step === null ||
+			!Number.isInteger(step) ||
+			step < 1 ||
+			step > MAX_STEP
+		) {
+			issues.push({
+				field: "progression-step",
+				message: `Indique de combien de secondes monter, de 1 à ${MAX_STEP}.`,
+			});
+		}
+	}
 	if (!isWholeOrEmpty(parseOptional(form.restSeconds))) {
 		issues.push({
 			field: "rest",

@@ -22,6 +22,11 @@ import {
 
 import { fetchPathways } from "./pathway-rows.ts";
 import { fetchAllPages, unwrap, unwrapMaybe, type Client } from "./results.ts";
+import {
+	needsRuleWrite,
+	ruleForSaveSlot,
+	writeProgressionRule,
+} from "./slot-rule.ts";
 import type {
 	GoalRow,
 	IndicatorEntry,
@@ -132,7 +137,7 @@ export async function readImportContext(
 				client
 					.from("slots")
 					.select(
-						"id, program_day_id, position, movement_id, superset_group, progression_rule, rest_seconds, rest_per_side, tempo, note, cues, effort_cap, is_key_lift, finisher_kind, finisher_count, finisher_load_step, finisher_rest_seconds, finisher_movement_id, set_prescriptions(position, rep_min, rep_max, load_rule, load_value, rest_seconds, label, hold_seconds, distance_m), slot_alternatives(movement_id, position, reason)",
+						"id, program_day_id, position, movement_id, superset_group, progression_rule, progression_step, rest_seconds, rest_per_side, tempo, note, cues, effort_cap, is_key_lift, finisher_kind, finisher_count, finisher_load_step, finisher_rest_seconds, finisher_movement_id, set_prescriptions(position, rep_min, rep_max, load_rule, load_value, rest_seconds, label, hold_seconds, distance_m), slot_alternatives(movement_id, position, reason)",
 					)
 					.order("program_day_id", { ascending: true })
 					.order("position", { ascending: true })
@@ -246,16 +251,25 @@ async function configureSlots(
 				: slots.findIndex(
 						(other) => other.superset_group === slot.superset_group,
 					);
+		const {
+			progression_rule: rule,
+			progression_step: step,
+			...settings
+		} = slot.settings;
 		unwrap(
 			await client.rpc("save_slot", {
 				p_slot_id: ids[i],
 				p_slot: {
-					...slot.settings,
+					...settings,
+					...ruleForSaveSlot(rule),
 					superset_with: partner >= 0 && partner < i ? ids[partner] : null,
 				},
 				p_sets: slot.sets,
 			}),
 		);
+		if (needsRuleWrite(rule, step)) {
+			await writeProgressionRule(client, ids[i], rule, step);
+		}
 		for (const alternative of slot.alternatives) {
 			if (!alternative.reason) continue;
 			unwrap(

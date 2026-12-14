@@ -41,6 +41,8 @@ export type ExportNames = {
 	days: Map<string, DayRef>;
 	/** Plan id → its name (ADR-0011); missing: no plan written */
 	plan?: (planId: string | null | undefined) => string | null;
+	/** Movement id → its name, for performance criteria (missing: none) */
+	movements?: Map<string, string>;
 };
 
 // Drops the keys that hold nothing: a missing key always means "no value"
@@ -89,6 +91,10 @@ function exportCriterion(c: Criterion, names: ExportNames) {
 				comparator: c.comparator,
 				threshold: c.threshold,
 				reference: c.reference === "baseline" ? c.reference : null,
+				reference_mode:
+					c.reference === "baseline" && c.reference_mode === "percent"
+						? c.reference_mode
+						: null,
 				window_days: c.window_days,
 				count_min: c.count_min,
 				count_max: c.count_max,
@@ -107,6 +113,20 @@ function exportCriterion(c: Criterion, names: ExportNames) {
 			});
 		case "min_days":
 			return compact({ kind: c.kind, count_min: c.count_min, ...common });
+		case "performance":
+			return compact({
+				kind: c.kind,
+				movement: c.movement_id
+					? (names.movements?.get(c.movement_id) ?? c.movement?.name)
+					: null,
+				measure: c.perf_metric,
+				sets: c.perf_sets,
+				reps: c.perf_reps,
+				weight: c.perf_weight,
+				seconds: c.perf_duration_seconds,
+				window_days: c.window_days,
+				...common,
+			});
 		case "manual":
 			return compact({
 				kind: c.kind,

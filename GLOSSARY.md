@@ -187,7 +187,7 @@ The load and repetitions proposed for a set, computed from the last performance 
 _Avoid_: objective, goal
 
 **Progression rule**:
-The rule that decides when a set's load goes up: each set on its own once it reaches the top of its rep range, or all sets together once they are all in the upper half of the rep range.
+The rule that decides when a set's target goes up: each set on its own once it reaches the top of its rep range, all sets together once they are all in the upper half of the rep range, reps then load (one more rep each session up to the top of the range, then the load goes up and the reps go back to the bottom), or duration (the seconds held go up by the slot's step, set by the user, once every set held its target). Manual: the target never moves. UI: "Par série", "Toutes les séries", "Reps puis charge", "Durée", "Manuelle".
 _Avoid_: double progression (too vague)
 
 **Stagnation**:
@@ -254,8 +254,12 @@ The daily record of the user's indicators, entered day by day and read as charts
 _Avoid_: diary, log, tracker, suivi
 
 **Indicator**:
-Something a user chooses to note regularly, defined by them: a name, a kind (a bounded whole note, a free number with a unit, yes / no, or one choice among a list), and whether it is noted every day or every week. An archived indicator is no longer entered but keeps its history. The kind named `choice` in the data model is unrelated to a slot's **choice**. UI: "Indicateur".
+Something a user chooses to note regularly, defined by them: a name, a kind (a bounded whole note, a free number with a unit, yes / no, or one choice among a list), and whether it is noted every day, every week, or as a **check** every n days. An archived indicator is no longer entered but keeps its history. The kind named `choice` in the data model is unrelated to a slot's **choice**. UI: "Indicateur".
 _Avoid_: metric, question, symptom, tracker
+
+**Check**:
+An indicator noted every n days (2 to 365), such as a measure taken once a month. It is open again from the n-th day after its last entry and is never late: it counts neither in the day's journal nor in the reminders. UI: "Bilan", "Tous les 28 jours", "prochain bilan à partir du 12 janvier".
+_Avoid_: test, assessment, late, overdue
 
 **Pinned indicator**:
 An indicator shown first on the Progression screen, with its latest value and compared to its beginning; two at most. UI: "Épingler", "Indicateurs épinglés".
@@ -304,8 +308,12 @@ One step of a pathway, with an indicative length, a note, the **program days** t
 _Avoid_: phase, level, palier, week
 
 **Criterion**:
-A rule of a stage the app evaluates exactly as the user wrote it: a value of an **indicator** over a window of days, a number of sessions or the **adherence** of program days, a minimum number of days in the stage, or a sentence the user confirms themselves (manual: never checked by the app). Its result is met, not met, insufficient data (too few values to conclude), to confirm or confirmed, with a sentence such as "11 jours sur 14 à 6 ou plus". Windows never reach back before the day the stage was entered. UI: "Critère", "Pour passer à la suite".
+A rule of a stage the app evaluates exactly as the user wrote it: a value of an **indicator** over a window of days, a number of sessions or the **adherence** of program days, a minimum number of days in the stage, a **performance criterion**, or a sentence the user confirms themselves (manual: never checked by the app). Its result is met, not met, insufficient data (too few values to conclude), to confirm or confirmed, with a sentence such as "11 jours sur 14 à 6 ou plus". Windows never reach back before the day the stage was entered. UI: "Critère", "Pour passer à la suite".
 _Avoid_: condition, goal (a plan's aim), requirement, objective
+
+**Performance criterion**:
+A criterion on a movement: one session holds n working sets that reach a number of reps, a duration or a load, since the stage began or over a window of days. Its current value is the best session, said without judgement. UI: "« Exercice B » : 3 séries d’au moins 20 répétitions", "Actuel : 3×18 sur 3×20".
+_Avoid_: test, max, record (a **trophy** is a record)
 
 **Criterion group**:
 Criteria of a stage of which at least k must be met ("k of n"). A stage can be passed when every criterion outside a group and every group are met. UI: "Au moins 2 sur 3", "2 sur 3 remplis, 2 requis".
@@ -324,5 +332,5 @@ What the app suggests from the evaluation of the current stage: move on, confirm
 _Avoid_: recommendation, advice, decision
 
 **Baseline**:
-A period of days a pathway compares to: a criterion can compare the average of an indicator to its average over the baseline rather than to a fixed value. UI: "Période de référence".
+A period of days a pathway compares to: a criterion can compare the average of an indicator to its average over the baseline rather than to a fixed value, as a difference in the indicator's unit or as a percentage of the baseline average. UI: "Période de référence", "Écart en %".
 _Avoid_: reference values, normal, starting point

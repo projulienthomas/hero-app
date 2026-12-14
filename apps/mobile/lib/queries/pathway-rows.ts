@@ -4,7 +4,7 @@ import type { PathwayDetail } from "./types";
 import { unwrap, type Client } from "./results.ts";
 
 const PATHWAY_SELECT =
-	"*, pathway_stages(*, pathway_stage_days(program_day_id), pathway_criterion_groups(*)), pathway_criteria(*), pathway_transitions(*)";
+	"*, pathway_stages(*, pathway_stage_days(program_day_id), pathway_criterion_groups(*)), pathway_criteria(*, movement:movements(name)), pathway_transitions(*)";
 
 const byPosition = (a: { position: number }, b: { position: number }) =>
 	a.position - b.position;

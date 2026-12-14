@@ -167,6 +167,7 @@ export default function PathwayScreen() {
 		entries: data.entries.data ?? [],
 		sessions: sessionFacts(data.sessions.data ?? []),
 		programDays: criteriaDays(data.programs.data ?? []),
+		performances: data.performances,
 	};
 	const overview = overviewOf(pathway, journal, data.snoozes);
 	const state = overview.state;

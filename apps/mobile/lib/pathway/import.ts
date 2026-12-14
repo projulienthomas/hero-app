@@ -10,11 +10,18 @@ import { isDayKey } from "../journal/dates.ts";
 import {
 	draftFromIndicator,
 	GROUP_MAX_LENGTH,
+	MAX_INTERVAL_DAYS,
+	MIN_INTERVAL_DAYS,
 	NAME_MAX_LENGTH,
 	UNIT_MAX_LENGTH,
 	validateDraft,
 } from "../journal/indicators.ts";
-import { LABEL_MAX, NAME_MAX, NOTE_MAX } from "./document.ts";
+import {
+	LABEL_MAX,
+	NAME_MAX,
+	NOTE_MAX,
+	PERFORMANCE_LIMITS,
+} from "./document.ts";
 
 /** The `format` of a file written for the import, and of the complete export */
 export const PATHWAY_FORMAT = "hero-app.pathway";
@@ -85,7 +92,9 @@ const indicatorObject = z
 			)
 			.nullish(),
 		group: optionalText(GROUP_MAX_LENGTH),
-		cadence: z.enum(["daily", "weekly"]).nullish(),
+		cadence: z.enum(["daily", "weekly", "periodic"]).nullish(),
+		/** A periodic indicator: noted every n days */
+		interval_days: integer(MIN_INTERVAL_DAYS, MAX_INTERVAL_DAYS).nullish(),
 		lower_is_better: z.boolean().nullish(),
 		pinned: z.boolean().nullish(),
 		archived: z.boolean().nullish(),
@@ -96,6 +105,17 @@ const indicatorObject = z
 export type ImportIndicator = z.infer<typeof indicatorObject>;
 
 const indicatorSchema = indicatorObject.superRefine((value, ctx) => {
+	if ((value.cadence === "periodic") !== (value.interval_days != null)) {
+		ctx.addIssue({
+			code: z.ZodIssueCode.custom,
+			path: ["interval_days"],
+			message:
+				value.cadence === "periodic"
+					? "un indicateur « periodic » dit tous les combien de jours il se note (« interval_days »)"
+					: "« interval_days » ne sert qu’avec la cadence periodic",
+		});
+		return;
+	}
 	// The checks of the indicator form, so a file can hold nothing the app would refuse
 	const result = validateDraft(
 		draftFromIndicator({
@@ -125,6 +145,8 @@ export function indicatorValues(value: ImportIndicator) {
 		choices: value.type === "choice" ? (value.choices ?? []) : [],
 		group_name: value.group?.trim() || null,
 		cadence: value.cadence ?? "daily",
+		interval_days:
+			value.cadence === "periodic" ? (value.interval_days ?? null) : null,
 		lower_is_better:
 			value.type === "choice" ? null : (value.lower_is_better ?? null),
 		pinned: value.pinned ?? false,
@@ -246,7 +268,11 @@ const slotSchema = z
 		movement: text(200),
 		key_lift: z.boolean().nullish(),
 		superset_group: integer(1, 100).nullish(),
-		progression_rule: z.enum(["per_set", "all_sets", "manual"]).nullish(),
+		progression_rule: z
+			.enum(["per_set", "all_sets", "manual", "duration", "volume_then_load"])
+			.nullish(),
+		/** The duration rule: seconds added once every set held its target */
+		progression_step: integer(1, 600).nullish(),
 		rest_seconds: integer(0, 86400).nullish(),
 		rest_per_side: z.boolean().nullish(),
 		tempo: optionalText(40),
@@ -276,7 +302,16 @@ const slotSchema = z
 			.nullish(),
 		sets: z.array(setSchema).min(1).max(20).nullish(),
 	})
-	.strict();
+	.strict()
+	.superRefine((value, ctx) => {
+		if (value.progression_step != null && value.progression_rule !== "duration") {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				path: ["progression_step"],
+				message: "« progression_step » ne sert qu’avec la règle duration",
+			});
+		}
+	});
 
 export type ImportSlot = z.infer<typeof slotSchema>;
 
@@ -343,6 +378,8 @@ const indicatorCriterion = z
 		comparator: z.enum(["lte", "gte"]),
 		threshold: z.number(),
 		reference: z.enum(["value", "baseline"]).nullish(),
+		/** With the baseline: the difference in the indicator's unit (absolute) or in % (percent) */
+		reference_mode: z.enum(["absolute", "percent"]).nullish(),
 		window_days: integer(1, 180),
 		count_min: integer(1, 180).nullish(),
 		count_max: integer(0, 180).nullish(),
@@ -371,6 +408,29 @@ const minDaysCriterion = z
 	})
 	.strict();
 
+const performanceCriterion = z
+	.object({
+		kind: z.literal("performance"),
+		/** A movement of the user or of the library, by name */
+		movement: text(200),
+		measure: z.enum(["reps", "duration", "weight"]),
+		/** Sets of one session that must reach the target (1 when missing) */
+		sets: integer(PERFORMANCE_LIMITS.sets.min, PERFORMANCE_LIMITS.sets.max).nullish(),
+		reps: integer(PERFORMANCE_LIMITS.reps.min, PERFORMANCE_LIMITS.reps.max).nullish(),
+		weight: z
+			.number()
+			.min(PERFORMANCE_LIMITS.weight.min)
+			.max(PERFORMANCE_LIMITS.weight.max)
+			.nullish(),
+		seconds: integer(
+			PERFORMANCE_LIMITS.seconds.min,
+			PERFORMANCE_LIMITS.seconds.max,
+		).nullish(),
+		window_days: integer(1, 180).nullish(),
+		label: labelField,
+	})
+	.strict();
+
 const manualCriterion = z
 	.object({
 		kind: z.literal("manual"),
@@ -385,6 +445,7 @@ const advanceCriterion = z.discriminatedUnion("kind", [
 	sessionsCriterion,
 	minDaysCriterion,
 	manualCriterion,
+	performanceCriterion,
 ]);
 
 const groupSchema = z
@@ -401,6 +462,7 @@ const stageCriterion = z.discriminatedUnion("kind", [
 	sessionsCriterion,
 	minDaysCriterion,
 	manualCriterion,
+	performanceCriterion,
 	groupSchema,
 ]);
 

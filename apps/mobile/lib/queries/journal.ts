@@ -50,6 +50,25 @@ export function useIndicatorEntries(from: string | null, to: string) {
 	});
 }
 
+// The days each periodic indicator was noted, its whole history: a few rows, read to know when the next
+// one comes (lib/journal/periodic.ts)
+export function usePeriodicDays(indicatorIds: string[]) {
+	return useQuery({
+		queryKey: [...queryKeys.periodicDays, ...indicatorIds],
+		enabled: indicatorIds.length > 0,
+		queryFn: (): Promise<Pick<IndicatorEntry, "indicator_id" | "entry_date">[]> =>
+			fetchAllPages((first, last) =>
+				supabase
+					.from("indicator_entries")
+					.select("indicator_id, entry_date")
+					.in("indicator_id", indicatorIds)
+					.order("entry_date", { ascending: true })
+					.order("indicator_id", { ascending: true })
+					.range(first, last),
+			),
+	});
+}
+
 type EntryInput = {
 	indicatorId: string;
 	/** The user's local calendar day, 'yyyy-MM-dd' (the Monday of the week for a weekly indicator) */
@@ -142,6 +161,7 @@ export function useSaveEntry() {
 		onSettled: () => {
 			if (queryClient.isMutating({ mutationKey: SAVE_ENTRY_KEY }) === 1) {
 				queryClient.invalidateQueries({ queryKey: queryKeys.indicatorEntries });
+				queryClient.invalidateQueries({ queryKey: queryKeys.periodicDays });
 			}
 		},
 	});

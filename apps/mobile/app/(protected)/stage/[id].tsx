@@ -38,7 +38,7 @@ import {
 	stageSummaryText,
 } from "@/lib/pathway/explain";
 import { criteriaDays, sessionFacts } from "@/lib/pathway/model";
-import { overviewOf } from "@/lib/pathway/overview";
+import { criterionMovements, overviewOf } from "@/lib/pathway/overview";
 import {
 	nextStage,
 	orderedTransitions,
@@ -155,6 +155,7 @@ export default function StageScreen() {
 		entries: data.entries.data ?? [],
 		sessions: facts,
 		programDays,
+		performances: data.performances,
 	};
 	const overview = overviewOf(pathway, journal, data.snoozes);
 	const state = overview.state;
@@ -164,7 +165,11 @@ export default function StageScreen() {
 	const segment = overview.segments.find((item) => item.stageId === stage.id);
 	const ordered = orderedTransitions(pathway.transitions, "9999-12-31");
 	const last = ordered[ordered.length - 1] ?? null;
-	const names = { indicators, days: programDays };
+	const names = {
+		indicators,
+		days: programDays,
+		movements: criterionMovements(pathway.criteria),
+	};
 	const stageName = (id: string | null) =>
 		id === null
 			? "la fin du parcours"

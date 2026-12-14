@@ -3,7 +3,12 @@
 // rules run anywhere and are unit-tested (`npm test`). Terms follow GLOSSARY.md.
 
 export type LoadRule = "none" | "same" | "percent" | "step";
-export type ProgressionRule = "per_set" | "all_sets" | "manual";
+export type ProgressionRule =
+	| "per_set"
+	| "all_sets"
+	| "manual"
+	| "duration"
+	| "volume_then_load";
 
 export type SetPrescription = {
 	position: number;
@@ -15,7 +20,12 @@ export type SetPrescription = {
 	loadValue: number | null;
 };
 
-export type PerformedSet = { weight: number; reps: number };
+export type PerformedSet = {
+	weight: number;
+	reps: number;
+	/** The top of the range the app proposed for this set (logged_sets.target_rep_max), if any */
+	targetReps?: number | null;
+};
 
 export type TargetReason =
 	/** the set reached the top of its rep range last time: load goes up */
@@ -58,6 +68,8 @@ export type SetTarget = {
 };
 
 export const DEFAULT_INCREMENT = 2.5;
+/** Seconds added by the duration rule when the slot has no step of its own */
+export const DEFAULT_DURATION_STEP = 5;
 
 /** Rounds to the closest load the gym allows (a multiple of the increment), never below zero */
 export function roundToIncrement(
@@ -111,6 +123,11 @@ export function performedSets(sets: PerformedSet[]): PerformedSet[] {
  * - per_set: each set progresses on its own: +increment once it reached the top of its range.
  * - all_sets: every set gets +increment once all sets are in the upper half of their range.
  * - manual: last loads are repeated.
+ * - duration: each set aims at one duration (its last target, else the top of its range); once every
+ *   set held its target, every target goes up by `step` seconds. The load stays.
+ * - volume_then_load: each set aims at one more rep than last time, up to the top of its range; once
+ *   every set reached the top, the load goes up by the increment and the reps start again from the
+ *   bottom of the range. Without a load the reps stay at the top.
  * Sets without history are derived from the previous set's target through their load rule.
  * A movement done without a load has no load target: its sets only carry their rep range, and the
  * progression stays on the repetitions (or seconds), whatever the rule.
@@ -136,6 +153,8 @@ export function computeTargets(input: {
 	timed?: boolean;
 	/** Assisted movement: the load is help, a lighter load is harder; a stall never lowers it */
 	assisted?: boolean;
+	/** The duration rule: seconds added once every set held its target */
+	step?: number | null;
 }): SetTarget[] {
 	const targets = progressionTargets(input);
 	const lastSets = performedSets(input.lastSets);
@@ -263,6 +282,13 @@ function progressionTargets(
 		(a, b) => a.position - b.position,
 	);
 
+	if (lastSets.length > 0 && input.progressionRule === "duration") {
+		return durationTargets(prescriptions, lastSets, input);
+	}
+	if (lastSets.length > 0 && input.progressionRule === "volume_then_load") {
+		return volumeThenLoadTargets(prescriptions, lastSets, input);
+	}
+
 	if (input.noLoad) {
 		return prescriptions.map((p) => ({
 			position: p.position,
@@ -323,6 +349,96 @@ function progressionTargets(
 		previous = weight;
 	}
 	return targets;
+}
+
+// The duration rule: one target per set, all up by the step once every set held its own
+function durationTargets(
+	prescriptions: SetPrescription[],
+	lastSets: PerformedSet[],
+	input: Parameters<typeof computeTargets>[0],
+): SetTarget[] {
+	const increment = input.increment ?? DEFAULT_INCREMENT;
+	const step =
+		input.step && input.step > 0 ? input.step : DEFAULT_DURATION_STEP;
+	const goal = (p: SetPrescription, last: PerformedSet | undefined) =>
+		last?.targetReps ?? p.repMax ?? p.repMin;
+	const allHeld = prescriptions.every((p, i) => {
+		const last = lastSets[i];
+		const target = goal(p, last);
+		return last !== undefined && target !== null && last.reps >= target;
+	});
+	let previous: number | null = null;
+	return prescriptions.map((p, i) => {
+		const last = lastSets[i];
+		const target = goal(p, last);
+		const seconds =
+			target === null
+				? null
+				: allHeld && last
+					? // Logged without a target (by hand): the seconds this set held
+						(last.targetReps ?? last.reps) + step
+					: target;
+		const weight = input.noLoad
+			? null
+			: last
+				? last.weight
+				: derive(previous, p, increment);
+		previous = weight;
+		return {
+			position: p.position,
+			weight,
+			repMin: seconds ?? p.repMin,
+			repMax: seconds ?? p.repMax,
+			reason: !last ? "derived" : allHeld ? "increase" : "repeat",
+		};
+	});
+}
+
+// The volume then load rule: one more rep per set up to the top of the range, then more load and back
+// to the bottom
+function volumeThenLoadTargets(
+	prescriptions: SetPrescription[],
+	lastSets: PerformedSet[],
+	input: Parameters<typeof computeTargets>[0],
+): SetTarget[] {
+	const increment = input.increment ?? DEFAULT_INCREMENT;
+	const allTop = prescriptions.every((p, i) => {
+		const last = lastSets[i];
+		return last !== undefined && p.repMax !== null && last.reps >= p.repMax;
+	});
+	const loadUp = allTop && !input.noLoad;
+	let previous: number | null = null;
+	return prescriptions.map((p, i) => {
+		const last = lastSets[i];
+		if (!last) {
+			const weight = input.noLoad ? null : derive(previous, p, increment);
+			previous = weight;
+			return {
+				position: p.position,
+				weight,
+				repMin: p.repMin,
+				repMax: p.repMax,
+				reason: "derived",
+			};
+		}
+		const weight = input.noLoad
+			? null
+			: loadUp
+				? last.weight + increment
+				: last.weight;
+		previous = weight;
+		let reps: number | null;
+		if (loadUp) reps = p.repMin ?? p.repMax;
+		else if (p.repMax === null) reps = p.repMin;
+		else reps = Math.min(p.repMax, Math.max(p.repMin ?? 0, last.reps + 1));
+		return {
+			position: p.position,
+			weight,
+			repMin: reps ?? p.repMin,
+			repMax: reps ?? p.repMax,
+			reason: loadUp ? "increase" : "repeat",
+		};
+	});
 }
 
 /** True when a performance beats another: more load on a set, or more reps at the same load */

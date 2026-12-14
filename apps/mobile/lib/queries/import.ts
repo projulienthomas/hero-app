@@ -24,6 +24,7 @@ function invalidateImported(queryClient: ReturnType<typeof useQueryClient>) {
 	for (const key of [
 		queryKeys.indicators,
 		queryKeys.indicatorEntries,
+		queryKeys.periodicDays,
 		queryKeys.movements,
 		queryKeys.movementSettings,
 		queryKeys.programs,

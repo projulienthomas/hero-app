@@ -1,7 +1,9 @@
 // Evaluating the criteria of the current stage (ADR-0004). Each criterion reads a window ending
 // today, cut at the day the stage was entered: nothing from before the stage counts. A day without a
 // value is absent, never a zero, and a window with fewer values than the criterion asks for is
-// "insufficient data", never a failure. A manual criterion is only ever confirmed by the user. A
+// "insufficient data", never a failure. A performance criterion reads the working sets of its movement
+// logged in the window (one session must hold them all). A manual criterion is only ever confirmed by
+// the user. A
 // stage can be passed once each criterion outside a group is met and each "k of n" group is. Pure,
 // unit-tested with `npm test`.
 import { addDays, dayRange, daysBetween, mondayOf } from "../journal/dates.ts";
@@ -14,6 +16,7 @@ import {
 	insufficientText,
 	matchingText,
 	minDaysText,
+	performanceText,
 	ruleText,
 	sessionsText,
 	shortDay,
@@ -23,6 +26,8 @@ import type {
 	Criterion,
 	CriterionGroup,
 	DayKey,
+	PerformanceFact,
+	PerformanceSet,
 	SessionFact,
 } from "./model.ts";
 import { adherence } from "./streaks.ts";
@@ -68,6 +73,10 @@ export type EvalContext = {
 	/** The program days linked to the stage */
 	stageDayIds: string[];
 	baseline: { from: DayKey; to: DayKey } | null;
+	/** The movements done, for performance criteria (missing: none read) */
+	performances?: PerformanceFact[];
+	/** The names of the movements performance criteria read */
+	movements?: { id: string; name: string }[];
 };
 
 /** A criterion counts toward passing the stage */
@@ -114,8 +123,16 @@ function evaluateIndicator(
 	const counted = values.length;
 	const needed = c.min_entries ?? 1;
 	const threshold = c.threshold ?? 0;
+	// A difference with the baseline carries floating-point error (1.2 − 1 is 0.19999…): one exactly at
+	// the threshold meets it
+	const tolerance = (value: number) =>
+		c.reference === "baseline"
+			? 1e-9 * Math.max(1, Math.abs(value), Math.abs(threshold))
+			: 0;
 	const holds = (value: number) =>
-		c.comparator === "lte" ? value <= threshold : value >= threshold;
+		c.comparator === "lte"
+			? value <= threshold + tolerance(value)
+			: value >= threshold - tolerance(value);
 	const insufficient = (text: string, progress: number | null) => ({
 		...base,
 		status: "insufficient_data" as const,
@@ -166,7 +183,16 @@ function evaluateIndicator(
 		if (reference.length === 0) {
 			return insufficient("Aucune valeur sur la période de référence", null);
 		}
-		value = average(values) - average(reference);
+		const difference = average(values) - average(reference);
+		if (c.reference_mode === "percent") {
+			// A percentage of nothing means nothing: a reference at zero cannot be compared in %
+			if (average(reference) === 0) {
+				return insufficient("Référence à 0 : pas de pourcentage possible", null);
+			}
+			value = (difference / Math.abs(average(reference))) * 100;
+		} else {
+			value = difference;
+		}
 	} else if (c.aggregate === "sum") {
 		value = values.reduce((sum, item) => sum + item, 0);
 	} else if (c.aggregate === "min") {
@@ -275,6 +301,100 @@ function evaluateSessions(
 	};
 }
 
+/**
+ * The best a session of the window reached toward a performance criterion: the most sets that count
+ * (at most the number asked for), then the most the last of them reached. A set counts when it meets
+ * the other condition (a load for reps or a duration, reps for a weight). Pure.
+ */
+export function bestPerformance(
+	c: Criterion,
+	facts: PerformanceFact[],
+): { sets: number; value: number } | null {
+	if (facts.length === 0) return null;
+	const metric = c.perf_metric ?? "reps";
+	const required = c.perf_sets ?? 1;
+	const measure = (set: PerformanceSet) =>
+		metric === "duration"
+			? (set.seconds ?? 0)
+			: metric === "weight"
+				? set.weight
+				: set.reps;
+	// A set done in reps or in seconds; a load of 0 is a load
+	const done = (set: PerformanceSet) => set.reps > 0 || (set.seconds ?? 0) > 0;
+	const counts = (set: PerformanceSet) =>
+		done(set) &&
+		(metric === "weight"
+			? c.perf_reps == null || set.reps >= c.perf_reps
+			: set.weight >= (c.perf_weight ?? 0));
+	let best = { sets: 0, value: 0 };
+	for (const fact of facts) {
+		const top = fact.sets
+			.filter(counts)
+			.map(measure)
+			.filter((value) => metric === "weight" || value > 0)
+			.sort((a, b) => b - a)
+			.slice(0, required);
+		const value = top.at(-1) ?? 0;
+		if (
+			top.length > best.sets ||
+			(top.length === best.sets && value > best.value)
+		) {
+			best = { sets: top.length, value };
+		}
+	}
+	return best;
+}
+
+function evaluatePerformance(
+	c: Criterion,
+	ctx: EvalContext,
+	base: Pick<CriterionResult, "criterion" | "rule">,
+): CriterionResult {
+	const start = windowStart(c.window_days, ctx);
+	const facts = (ctx.performances ?? []).filter(
+		(fact) =>
+			fact.movementId === c.movement_id &&
+			fact.day >= start &&
+			fact.day <= ctx.today,
+	);
+	const required = c.perf_sets ?? 1;
+	const metric = c.perf_metric ?? "reps";
+	const target =
+		metric === "duration"
+			? (c.perf_duration_seconds ?? 0)
+			: metric === "weight"
+				? (c.perf_weight ?? 0)
+				: (c.perf_reps ?? 0);
+	const best = bestPerformance(c, facts);
+	if (!best) {
+		return {
+			...base,
+			status: "insufficient_data",
+			value: null,
+			target,
+			counted: 0,
+			possible: required,
+			progress: null,
+			text: "Aucune série enregistrée pour l’instant",
+		};
+	}
+	const met = best.sets >= required && best.value >= target;
+	return {
+		...base,
+		status: met ? "met" : "not_met",
+		value: best.value,
+		target,
+		counted: best.sets,
+		possible: required,
+		progress: met
+			? 1
+			: clamp(
+					(best.sets / required) * (target > 0 ? best.value / target : 1),
+				),
+		text: performanceText(c, best),
+	};
+}
+
 export function evaluateCriterion(
 	c: Criterion,
 	ctx: EvalContext,
@@ -283,13 +403,21 @@ export function evaluateCriterion(
 		ctx.indicators.find((item) => item.id === c.indicator_id) ?? null;
 	const dayName =
 		ctx.days.find((day) => day.id === c.program_day_id)?.name ?? null;
-	const base = { criterion: c, rule: ruleText(c, { indicator, dayName }) };
+	const movementName =
+		ctx.movements?.find((movement) => movement.id === c.movement_id)?.name ??
+		null;
+	const base = {
+		criterion: c,
+		rule: ruleText(c, { indicator, dayName, movementName }),
+	};
 
 	switch (c.kind) {
 		case "indicator":
 			return evaluateIndicator(c, ctx, base);
 		case "sessions":
 			return evaluateSessions(c, ctx, base);
+		case "performance":
+			return evaluatePerformance(c, ctx, base);
 		case "min_days": {
 			const days = daysBetween(ctx.enteredOn, ctx.today) + 1;
 			const required = c.count_min ?? 1;
@@ -440,7 +568,7 @@ export const isTriggered = (result: CriterionResult) =>
 /** A criterion of a stage that is not current: its rule only, nothing evaluated */
 export function ruleOnly(
 	c: Criterion,
-	names: Pick<EvalContext, "indicators" | "days">,
+	names: Pick<EvalContext, "indicators" | "days" | "movements">,
 ): CriterionResult {
 	return {
 		criterion: c,
@@ -455,6 +583,9 @@ export function ruleOnly(
 				names.indicators.find((item) => item.id === c.indicator_id) ?? null,
 			dayName:
 				names.days.find((day) => day.id === c.program_day_id)?.name ?? null,
+			movementName:
+				names.movements?.find((movement) => movement.id === c.movement_id)
+					?.name ?? null,
 		}),
 		text: "",
 	};

@@ -191,6 +191,7 @@ export type Database = {
 					created_at: string;
 					group_name: string | null;
 					id: string;
+					interval_days: number | null;
 					kind: Database["public"]["Enums"]["indicator_kind"];
 					lower_is_better: boolean | null;
 					max_value: number | null;
@@ -211,6 +212,7 @@ export type Database = {
 					created_at?: string;
 					group_name?: string | null;
 					id?: string;
+					interval_days?: number | null;
 					kind: Database["public"]["Enums"]["indicator_kind"];
 					lower_is_better?: boolean | null;
 					max_value?: number | null;
@@ -230,6 +232,7 @@ export type Database = {
 					created_at?: string;
 					group_name?: string | null;
 					id?: string;
+					interval_days?: number | null;
 					kind?: Database["public"]["Enums"]["indicator_kind"];
 					lower_is_better?: boolean | null;
 					max_value?: number | null;
@@ -588,11 +591,18 @@ export type Database = {
 					kind: Database["public"]["Enums"]["criterion_kind"];
 					label: string | null;
 					min_entries: number | null;
+					movement_id: string | null;
 					owner_id: string;
 					pathway_id: string;
+					perf_duration_seconds: number | null;
+					perf_metric: Database["public"]["Enums"]["performance_metric"] | null;
+					perf_reps: number | null;
+					perf_sets: number | null;
+					perf_weight: number | null;
 					position: number;
 					program_day_id: string | null;
 					reference: Database["public"]["Enums"]["criterion_reference"];
+					reference_mode: Database["public"]["Enums"]["criterion_reference_mode"];
 					role: Database["public"]["Enums"]["criterion_role"];
 					session_measure:
 						| Database["public"]["Enums"]["session_measure"]
@@ -619,11 +629,20 @@ export type Database = {
 					kind: Database["public"]["Enums"]["criterion_kind"];
 					label?: string | null;
 					min_entries?: number | null;
+					movement_id?: string | null;
 					owner_id?: string;
 					pathway_id: string;
+					perf_duration_seconds?: number | null;
+					perf_metric?:
+						| Database["public"]["Enums"]["performance_metric"]
+						| null;
+					perf_reps?: number | null;
+					perf_sets?: number | null;
+					perf_weight?: number | null;
 					position?: number;
 					program_day_id?: string | null;
 					reference?: Database["public"]["Enums"]["criterion_reference"];
+					reference_mode?: Database["public"]["Enums"]["criterion_reference_mode"];
 					role: Database["public"]["Enums"]["criterion_role"];
 					session_measure?:
 						| Database["public"]["Enums"]["session_measure"]
@@ -649,11 +668,20 @@ export type Database = {
 					kind?: Database["public"]["Enums"]["criterion_kind"];
 					label?: string | null;
 					min_entries?: number | null;
+					movement_id?: string | null;
 					owner_id?: string;
 					pathway_id?: string;
+					perf_duration_seconds?: number | null;
+					perf_metric?:
+						| Database["public"]["Enums"]["performance_metric"]
+						| null;
+					perf_reps?: number | null;
+					perf_sets?: number | null;
+					perf_weight?: number | null;
 					position?: number;
 					program_day_id?: string | null;
 					reference?: Database["public"]["Enums"]["criterion_reference"];
+					reference_mode?: Database["public"]["Enums"]["criterion_reference_mode"];
 					role?: Database["public"]["Enums"]["criterion_role"];
 					session_measure?:
 						| Database["public"]["Enums"]["session_measure"]
@@ -677,6 +705,13 @@ export type Database = {
 						columns: ["indicator_id"];
 						isOneToOne: false;
 						referencedRelation: "indicators";
+						referencedColumns: ["id"];
+					},
+					{
+						foreignKeyName: "pathway_criteria_movement_id_fkey";
+						columns: ["movement_id"];
+						isOneToOne: false;
+						referencedRelation: "movements";
 						referencedColumns: ["id"];
 					},
 					{
@@ -1359,6 +1394,7 @@ export type Database = {
 					position: number;
 					program_day_id: string;
 					progression_rule: Database["public"]["Enums"]["progression_rule"];
+					progression_step: number | null;
 					rest_per_side: boolean;
 					rest_seconds: number | null;
 					superset_group: number | null;
@@ -1382,6 +1418,7 @@ export type Database = {
 					position: number;
 					program_day_id: string;
 					progression_rule?: Database["public"]["Enums"]["progression_rule"];
+					progression_step?: number | null;
 					rest_per_side?: boolean;
 					rest_seconds?: number | null;
 					superset_group?: number | null;
@@ -1404,6 +1441,7 @@ export type Database = {
 					position?: number;
 					program_day_id?: string;
 					progression_rule?: Database["public"]["Enums"]["progression_rule"];
+					progression_step?: number | null;
 					rest_per_side?: boolean;
 					rest_seconds?: number | null;
 					superset_group?: number | null;
@@ -1625,8 +1663,14 @@ export type Database = {
 			body_side: "left" | "right";
 			criterion_aggregate: "average" | "sum" | "min" | "max" | "matching_days";
 			criterion_comparator: "lte" | "gte";
-			criterion_kind: "indicator" | "sessions" | "min_days" | "manual";
+			criterion_kind:
+				| "indicator"
+				| "sessions"
+				| "min_days"
+				| "manual"
+				| "performance";
 			criterion_reference: "value" | "baseline";
+			criterion_reference_mode: "absolute" | "percent";
 			criterion_role: "advance" | "watch";
 			day_cadence: "free" | "per_day" | "per_week";
 			execution_mode: "guided" | "quick";
@@ -1638,12 +1682,18 @@ export type Database = {
 				| "stage"
 				| "sessions"
 				| "performance";
-			indicator_cadence: "daily" | "weekly";
+			indicator_cadence: "daily" | "weekly" | "periodic";
 			indicator_kind: "scale" | "number" | "yes_no" | "choice";
 			load_rule: "none" | "same" | "percent" | "step";
 			load_type: "external" | "bodyweight_plus" | "assisted" | "none";
 			movement_measure: "reps" | "duration";
-			progression_rule: "per_set" | "all_sets" | "manual";
+			performance_metric: "reps" | "duration" | "weight";
+			progression_rule:
+				| "per_set"
+				| "all_sets"
+				| "manual"
+				| "duration"
+				| "volume_then_load";
 			session_measure: "sessions" | "active_days" | "adherence";
 			session_type:
 				| "Upper A"
@@ -1803,8 +1853,15 @@ export const Constants = {
 			body_side: ["left", "right"],
 			criterion_aggregate: ["average", "sum", "min", "max", "matching_days"],
 			criterion_comparator: ["lte", "gte"],
-			criterion_kind: ["indicator", "sessions", "min_days", "manual"],
+			criterion_kind: [
+				"indicator",
+				"sessions",
+				"min_days",
+				"manual",
+				"performance",
+			],
 			criterion_reference: ["value", "baseline"],
+			criterion_reference_mode: ["absolute", "percent"],
 			criterion_role: ["advance", "watch"],
 			day_cadence: ["free", "per_day", "per_week"],
 			execution_mode: ["guided", "quick"],
@@ -1817,12 +1874,19 @@ export const Constants = {
 				"sessions",
 				"performance",
 			],
-			indicator_cadence: ["daily", "weekly"],
+			indicator_cadence: ["daily", "weekly", "periodic"],
 			indicator_kind: ["scale", "number", "yes_no", "choice"],
 			load_rule: ["none", "same", "percent", "step"],
 			load_type: ["external", "bodyweight_plus", "assisted", "none"],
 			movement_measure: ["reps", "duration"],
-			progression_rule: ["per_set", "all_sets", "manual"],
+			performance_metric: ["reps", "duration", "weight"],
+			progression_rule: [
+				"per_set",
+				"all_sets",
+				"manual",
+				"duration",
+				"volume_then_load",
+			],
 			session_measure: ["sessions", "active_days", "adherence"],
 			session_type: [
 				"Upper A",
