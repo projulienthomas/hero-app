@@ -11,28 +11,23 @@ import {
 	View,
 } from "react-native";
 
-import { DayStrip } from "@/components/day-strip";
+import { CopyForClaude } from "@/components/copy-for-claude";
+import { HomeLayoutSheet } from "@/components/home-layout-sheet";
+import { HomeRow, HomeSection, RowMark } from "@/components/home-section";
 import {
-	HomeRow,
-	HomeSection,
-	RowMark,
-	SectionLabel,
-} from "@/components/home-section";
-import { PathwayCard } from "@/components/pathway-summary";
+	WIDGET_COMPONENTS,
+	type HomeWidgetData,
+} from "@/components/home-widgets";
 import { Screen } from "@/components/screen";
-import {
-	NextDayCard,
-	TodayCard,
-	WeekCard,
-	type Starter,
-} from "@/components/today-card";
+import type { Starter } from "@/components/today-card";
 import { Text } from "@/components/ui/text";
+import { resolveDashboard } from "@/lib/dashboard/registry";
 import { errorMessage } from "@/lib/errors";
 import { addDays, dateOfDayKey, dayKeyOf } from "@/lib/journal/dates";
-import { activeIndicators } from "@/lib/journal/indicators";
+import { activeIndicators, pinnedIndicators } from "@/lib/journal/indicators";
 import { journalProgress } from "@/lib/journal/values";
 import { dueToday } from "@/lib/pathway/cadence";
-import { homePlan, isEmptyHome, regularityText } from "@/lib/pathway/home";
+import { homePlan, isEmptyHome } from "@/lib/pathway/home";
 import { activeDays, criteriaDays, sessionFacts } from "@/lib/pathway/model";
 import {
 	currentPathways,
@@ -41,6 +36,7 @@ import {
 } from "@/lib/pathway/overview";
 import { dayStatuses } from "@/lib/pathway/streaks";
 import { activeProgramOf } from "@/lib/program/rotation";
+import { useHomeLayout } from "@/lib/queries/home-layout";
 import { useIndicatorEntries, useIndicators } from "@/lib/queries/journal";
 import {
 	PATHWAY_HISTORY_DAYS,
@@ -99,8 +95,9 @@ function FirstSteps() {
 	);
 }
 
-// The home screen, four short sections: what is due today, what is due this week (and the program's
-// next day), where the pathway stands, and the week's regularity. The details are on « Progression ».
+// The home screen as widgets (lib/dashboard/registry.ts): a watch rule that holds on top, then the one
+// thing to do now (the routines of the day, else the next session), then three other widgets at most,
+// unless the user arranged them (« Personnaliser l’accueil »). « Copier pour Claude » at the foot.
 export default function Home() {
 	const router = useRouter();
 	const navigation = useNavigation();
@@ -121,7 +118,9 @@ export default function Home() {
 	const entriesQuery = useIndicatorEntries(null, today);
 	const pathwaysQuery = usePathways();
 	const snoozes = useSnoozes();
+	const layout = useHomeLayout();
 	const [refreshing, setRefreshing] = useState(false);
+	const [customizing, setCustomizing] = useState(false);
 
 	const sessions = sessionsRange.data ?? [];
 	const facts = sessionFacts(sessions);
@@ -172,6 +171,22 @@ export default function Home() {
 		indicatorCount: indicators.length,
 		pathwayCount: followed.length,
 	});
+	const data: HomeWidgetData = {
+		now,
+		today,
+		plan,
+		pathways: followed,
+		pinned: pinnedIndicators(allIndicators),
+		statuses,
+		entries,
+	};
+	const dashboard = resolveDashboard(data, layout.data);
+	const widgets = [
+		dashboard.alert,
+		dashboard.primary,
+		...dashboard.secondary,
+	].filter((id) => id !== null);
+
 	const starter: Starter = {
 		pendingDayId: startSession.pendingDayId,
 		start: (day) => startSession.start(day),
@@ -262,26 +277,24 @@ export default function Home() {
 	} else {
 		content = (
 			<>
-				<TodayCard plan={plan} now={now} starter={starter} />
-				<WeekCard plan={plan} now={now} starter={starter} />
-				<NextDayCard day={plan.next} starter={starter} />
-				<PathwayCard main={followed[0] ?? null} tracks={followed.slice(1)} />
-				<View className="gap-2">
-					<SectionLabel
-						label="Ma progression"
-						link={{
-							label: "Tout voir",
-							hint: "Ouvre ta progression",
-							onPress: () => router.push("/progress"),
-						}}
-					/>
-					<View className="gap-3 rounded-2xl bg-surface p-4">
-						<DayStrip statuses={statuses} today={today} />
-						<Text className="text-sm text-muted">
-							{regularityText(statuses, today)}
-						</Text>
-					</View>
-				</View>
+				{widgets.map((id) => {
+					const Widget = WIDGET_COMPONENTS[id];
+					return <Widget key={id} data={data} starter={starter} />;
+				})}
+				<Button
+					variant="ghost"
+					size="sm"
+					onPress={() => setCustomizing(true)}
+					accessibilityHint="Choisis ce que l’accueil montre, et dans quel ordre"
+				>
+					<Button.Label>Personnaliser l’accueil</Button.Label>
+				</Button>
+				<CopyForClaude />
+				<HomeLayoutSheet
+					isOpen={customizing}
+					onClose={() => setCustomizing(false)}
+					ctx={data}
+				/>
 			</>
 		);
 	}
