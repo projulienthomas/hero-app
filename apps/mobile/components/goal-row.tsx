@@ -1,3 +1,4 @@
+import * as Haptics from "expo-haptics";
 import { Button } from "heroui-native";
 import {
 	Check,
@@ -6,12 +7,15 @@ import {
 	Hourglass,
 	Minus,
 } from "lucide-react-native";
-import { Pressable, View } from "react-native";
+import { Alert, Pressable, View } from "react-native";
 
 import { ProgressRing } from "@/components/progress-ring";
 import { Text } from "@/components/ui/text";
+import { errorMessage } from "@/lib/errors";
 import type { GoalProgress } from "@/lib/goals/evaluate";
+import { goalCelebration } from "@/lib/motivation/milestones";
 import { shortDay } from "@/lib/pathway/explain";
+import { useSetGoalAchieved } from "@/lib/queries/plans";
 import type { GoalRow as Goal } from "@/lib/queries/types";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -128,4 +132,40 @@ export function GoalRow(props: {
 			)}
 		</View>
 	);
+}
+
+// « C’est atteint », asked first: the goal stays in its list, checked (Plan et objectifs, Mon plan)
+export function useAchieveGoal() {
+	const setAchieved = useSetGoalAchieved();
+	const confirm = (id: string, title: string) =>
+		Alert.alert(
+			`« ${title} » est atteint ?`,
+			"Il reste dans la liste, coché. Tu peux revenir dessus depuis l’objectif.",
+			[
+				{ text: "Annuler", style: "cancel" },
+				{
+					text: "C’est atteint",
+					onPress: () =>
+						setAchieved.mutate(
+							{ id, achievedAt: new Date().toISOString() },
+							{
+								// A goal achieved is a milestone, celebrated soberly
+								onSuccess: () => {
+									Haptics.notificationAsync(
+										Haptics.NotificationFeedbackType.Success,
+									);
+									const alert = goalCelebration(title);
+									Alert.alert(alert.title, alert.message);
+								},
+								onError: (error) =>
+									Alert.alert(
+										"Erreur",
+										errorMessage(error, "Impossible d’enregistrer."),
+									),
+							},
+						),
+				},
+			],
+		);
+	return { confirm, isPending: setAchieved.isPending };
 }

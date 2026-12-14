@@ -1,12 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale/fr";
-import { useNavigation, useRouter } from "expo-router";
+import { Stack, useNavigation, useRouter } from "expo-router";
 import { Button } from "heroui-native";
+import { Settings } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import {
 	ActivityIndicator,
 	AppState,
+	Pressable,
 	RefreshControl,
 	View,
 } from "react-native";
@@ -109,7 +111,7 @@ function FirstSteps() {
 	);
 }
 
-// The home screen as widgets (lib/dashboard/registry.ts): a watch rule that holds on top, then the one
+// « Aujourd’hui », the home screen as widgets (lib/dashboard/registry.ts): a watch rule that holds on top, then the one
 // thing to do now (the routines of the day, else the next session), then three other widgets at most,
 // unless the user arranged them (« Personnaliser l’accueil »). « Copier pour Claude » at the foot.
 export default function Home() {
@@ -321,13 +323,6 @@ export default function Home() {
 					return <Widget key={id} data={data} starter={starter} />;
 				})}
 				<Button
-					variant="secondary"
-					onPress={() => router.push("/progress")}
-					accessibilityHint="Ouvre tes indicateurs épinglés, ta régularité, tes séances et tes trophées"
-				>
-					<Button.Label>Ma progression</Button.Label>
-				</Button>
-				<Button
 					variant="ghost"
 					size="sm"
 					onPress={() => setCustomizing(true)}
@@ -346,30 +341,48 @@ export default function Home() {
 	}
 
 	return (
-		// The native tab bar leaves room for itself at the bottom
-		<Screen
-			edges={[]}
-			contentContainerClassName="gap-6"
-			refreshControl={
-				<RefreshControl
-					refreshing={refreshing}
-					onRefresh={onRefresh}
-					tintColor={colors.mutedForeground}
-					colors={[colors.mutedForeground]}
-				/>
-			}
-		>
-			<View>
-				{profile.data?.first_name ? (
-					<Text className="text-sm text-muted">
-						Bonjour {profile.data.first_name}
+		<>
+			{/* Réglages left the tab bar: a rare destination, behind the gear */}
+			<Stack.Screen
+				options={{
+					headerRight: () => (
+						<Pressable
+							onPress={() => router.push("/settings")}
+							accessibilityRole="button"
+							accessibilityLabel="Réglages"
+							hitSlop={8}
+							className="items-center justify-center px-1 active:opacity-70"
+						>
+							<Settings color={colors.foreground} size={22} strokeWidth={2} />
+						</Pressable>
+					),
+				}}
+			/>
+			{/* The native tab bar leaves room for itself at the bottom */}
+			<Screen
+				edges={[]}
+				contentContainerClassName="gap-6"
+				refreshControl={
+					<RefreshControl
+						refreshing={refreshing}
+						onRefresh={onRefresh}
+						tintColor={colors.mutedForeground}
+						colors={[colors.mutedForeground]}
+					/>
+				}
+			>
+				<View>
+					{profile.data?.first_name ? (
+						<Text className="text-sm text-muted">
+							Bonjour {profile.data.first_name}
+						</Text>
+					) : null}
+					<Text className="text-3xl font-bold tracking-tight">
+						{dateTitle(now)}
 					</Text>
-				) : null}
-				<Text className="text-3xl font-bold tracking-tight">
-					{dateTitle(now)}
-				</Text>
-			</View>
-			{content}
-		</Screen>
+				</View>
+				{content}
+			</Screen>
+		</>
 	);
 }

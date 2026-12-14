@@ -1,22 +1,19 @@
-import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { Button } from "heroui-native";
 import { ArchiveRestore, Pencil, Plus } from "lucide-react-native";
 import { Alert, View } from "react-native";
 
 import { Chip } from "@/components/chip";
-import { GoalRow } from "@/components/goal-row";
+import { GoalRow, useAchieveGoal } from "@/components/goal-row";
 import { Screen } from "@/components/screen";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
-import { goalCelebration } from "@/lib/motivation/milestones";
 import { dayKeyOf } from "@/lib/journal/dates";
 import { plural } from "@/lib/pathway/explain";
 import { currentPlans } from "@/lib/plan/resolve";
 import {
 	usePlanGoals,
 	useSetActivePlan,
-	useSetGoalAchieved,
 	useUpdatePlan,
 } from "@/lib/queries/plans";
 import { useProfile } from "@/lib/queries/profile";
@@ -55,43 +52,12 @@ export default function PlansScreen() {
 	const profile = useProfile();
 	const data = usePlanGoals(today);
 	const setActive = useSetActivePlan();
-	const setAchieved = useSetGoalAchieved();
+	const achieveGoal = useAchieveGoal();
 	const updatePlan = useUpdatePlan();
 
 	const view = data.view;
 	const current = currentPlans(data.plans);
 	const archived = data.plans.filter((plan) => plan.archived_at !== null);
-
-	const achieve = (id: string, title: string) =>
-		Alert.alert(
-			`« ${title} » est atteint ?`,
-			"Il reste dans la liste, coché. Tu peux revenir dessus depuis l’objectif.",
-			[
-				{ text: "Annuler", style: "cancel" },
-				{
-					text: "C’est atteint",
-					onPress: () =>
-						setAchieved.mutate(
-							{ id, achievedAt: new Date().toISOString() },
-							{
-								// A goal achieved is a milestone, celebrated soberly
-								onSuccess: () => {
-									Haptics.notificationAsync(
-										Haptics.NotificationFeedbackType.Success,
-									);
-									const alert = goalCelebration(title);
-									Alert.alert(alert.title, alert.message);
-								},
-								onError: (error) =>
-									Alert.alert(
-										"Erreur",
-										errorMessage(error, "Impossible d’enregistrer."),
-									),
-							},
-						),
-				},
-			],
-		);
 
 	const pick = (planId: string) => {
 		if (!profile.data || planId === view.id) return;
@@ -164,9 +130,11 @@ export default function PlansScreen() {
 									<GoalRow
 										key={result.goal.id}
 										result={result}
-										isPending={setAchieved.isPending}
+										isPending={achieveGoal.isPending}
 										onPress={() => router.push(`/goal-edit/${result.goal.id}`)}
-										onAchieve={() => achieve(result.goal.id, result.goal.title)}
+										onAchieve={() =>
+											achieveGoal.confirm(result.goal.id, result.goal.title)
+										}
 									/>
 								))}
 								<Button

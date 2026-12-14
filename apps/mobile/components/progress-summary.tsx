@@ -170,10 +170,10 @@ function LinkRow(props: {
 	);
 }
 
-// « Progression », opened from the home screen: the pinned indicators first, the regularity of the
-// last weeks, the figures (sessions, trophies, body weight), and the links to the statistics and the
-// day-by-day view.
-export default function Progress() {
+// The « Synthèse » view of the Progrès tab: the pinned indicators first, the regularity of the last
+// weeks, the figures (sessions, trophies, body weight), and the links to the statistics and the
+// day-by-day view. `header` stays above the scrolling part (the view picker).
+export function ProgressSummary(props: { header: ViewProps["children"] }) {
 	const router = useRouter();
 	const colors = useThemeColors();
 	const today = dayKeyOf(new Date());
@@ -255,8 +255,11 @@ export default function Progress() {
 	const weight = lastSession.data?.body_weight ?? null;
 
 	return (
+		// The native tab bar leaves room for itself at the bottom
 		<Screen
+			edges={[]}
 			contentContainerClassName="gap-6"
+			header={props.header}
 			state={{
 				isLoading: data.isLoading,
 				error:

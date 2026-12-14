@@ -266,7 +266,7 @@ An indicator noted every n days (2 to 365), such as a measure taken once a month
 _Avoid_: test, assessment, late, overdue
 
 **Pinned indicator**:
-An indicator shown first on the Progression screen, with its latest value and compared to its beginning; two at most. UI: "Épingler", "Indicateurs épinglés".
+An indicator shown first in Progrès → Synthèse, with its latest value and compared to its beginning; two at most. UI: "Épingler", "Indicateurs épinglés".
 _Avoid_: favorite, key metric
 
 **Entry**:
