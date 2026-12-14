@@ -28,14 +28,6 @@ const isScore = (value: unknown): value is number =>
 	value >= 0 &&
 	value <= 10;
 
-/** An effort or a pain as typed: a number from 0 to 10 (« 3,5 » too), null when empty or out of range */
-export function parseScore(text: string): number | null {
-	const trimmed = text.trim().replace(",", ".");
-	if (trimmed === "") return null;
-	const value = Number(trimmed);
-	return isScore(value) ? value : null;
-}
-
 /** The stored feel read back; null when it is not an object */
 export function readFeel(value: unknown): Feel | null {
 	if (typeof value !== "object" || value === null || Array.isArray(value))

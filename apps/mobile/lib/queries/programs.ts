@@ -121,6 +121,7 @@ export type DayDetail = {
 			rep_max: number | null;
 			hold_seconds: number | null;
 			distance_m: number | null;
+			label: string | null;
 		}[];
 	}[];
 };
@@ -136,7 +137,7 @@ export function useProgramDays(dayIds: string[]) {
 				await supabase
 					.from("program_days")
 					.select(
-						"id, name, execution_mode, slots(id, position, note, cues, effort_cap, rest_seconds, movement:movements!slots_movement_id_fkey(id, name, owner_id, measure, unilateral, increment_kg, load_type), set_prescriptions(position, rep_min, rep_max, hold_seconds, distance_m))",
+						"id, name, execution_mode, slots(id, position, note, cues, effort_cap, rest_seconds, movement:movements!slots_movement_id_fkey(id, name, owner_id, measure, unilateral, increment_kg, load_type), set_prescriptions(position, rep_min, rep_max, hold_seconds, distance_m, label))",
 					)
 					.in("id", ids),
 			) as unknown as DayDetail[];

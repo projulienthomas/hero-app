@@ -145,7 +145,8 @@ function formFromSlot(slot: Slot, daySlots: Slot[]): FormState {
 			CUE_KEYS.map((key) => [key, cues[key] ?? ""]),
 		) as Record<CueKey, string>,
 		effortCap:
-			slot.effort_cap === null ? "" : String(slot.effort_cap).replace(".", ","),
+			// == null: a program read back from an older build's device copy has no such field
+			slot.effort_cap == null ? "" : String(slot.effort_cap).replace(".", ","),
 		sets: (sets.length > 0
 			? sets
 			: [
@@ -170,7 +171,7 @@ function formFromSlot(slot: Slot, daySlots: Slot[]): FormState {
 			label: p.label,
 			holdSeconds: p.hold_seconds?.toString() ?? "",
 			distanceM:
-				p.distance_m === null ? "" : String(p.distance_m).replace(".", ","),
+				p.distance_m == null ? "" : String(p.distance_m).replace(".", ","),
 		})),
 	};
 }

@@ -99,7 +99,33 @@ test("the sets saved keep the prescription as target", () => {
 	assert.equal(timedSet.duration_seconds, 180);
 });
 
+test("a unilateral slot logs each set on both sides", () => {
+	const sets = entrySets(
+		{ ...holds, unilateral: true },
+		prefilledEntry(holds),
+		"2026-12-14T08:00:00.000Z",
+	);
+	assert.deepEqual(
+		sets.map((set) => set.side),
+		["left", "right", "left", "right"],
+	);
+});
+
 test("the chrono counts the hold, else a timed set", () => {
+	assert.equal(
+		chronoSeconds(
+			prefilledEntry({
+				...holds,
+				set_prescriptions: [
+					{ rep_min: 5, rep_max: 5 },
+					{ rep_min: 5, rep_max: 5, hold_seconds: 10 },
+				],
+			}),
+			"reps",
+		),
+		10,
+		"a hold on a later set",
+	);
 	assert.equal(chronoSeconds(prefilledEntry(holds), "reps"), 5);
 	assert.equal(chronoSeconds(prefilledEntry(timed), "duration"), 180);
 	assert.equal(

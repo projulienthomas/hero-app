@@ -12,6 +12,8 @@ export type DoseSet = {
 	hold_seconds?: number | null;
 	/** A distance in meters, instead of the reps */
 	distance_m?: number | null;
+	/** Free text shown instead of a range (an imported « AMRAP ») */
+	label?: string | null;
 };
 
 /** Sets of a slot without prescriptions, as a session runs it (lib/progression/slot-targets.ts) */
@@ -47,7 +49,7 @@ export function setDoseText(set: DoseSet, measure: Measure): string {
 	if (set.distance_m) return distanceText(set.distance_m);
 	const min = set.rep_min ?? set.rep_max;
 	const max = set.rep_max ?? set.rep_min;
-	if (min === null || max === null) return "";
+	if (min === null || max === null) return set.label?.trim() ?? "";
 	if (measure === "duration") return durationRangeText(min, max);
 	const reps = min === max ? plain(min) : `${plain(min)}–${plain(max)}`;
 	if (set.hold_seconds) {

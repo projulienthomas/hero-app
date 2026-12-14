@@ -37,7 +37,11 @@ export function useCountdown(options: { endAlert?: boolean } = {}) {
 	/** Starts a countdown of this duration, remembered among the last durations used */
 	const startWith = (seconds: number, options: { remember?: boolean } = {}) =>
 		apply((previous) => {
-			const duration = clampDuration(seconds);
+			// A prescribed duration (a rest, a hold) runs as written; the picker's bounds are for the timer's own
+			const duration =
+				options.remember === false
+					? Math.max(1, Math.round(seconds))
+					: clampDuration(seconds);
 			return {
 				countdown: countdown.start(duration, Date.now()),
 				durationSeconds:

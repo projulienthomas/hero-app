@@ -1,22 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-	effortText,
-	feelText,
-	feelToSave,
-	parseScore,
-	readFeel,
-} from "./feel.ts";
-
-test("a score is a number from 0 to 10", () => {
-	assert.equal(parseScore("4"), 4);
-	assert.equal(parseScore("3,5"), 3.5);
-	assert.equal(parseScore(""), null);
-	assert.equal(parseScore("11"), null);
-	assert.equal(parseScore("-1"), null);
-	assert.equal(parseScore("abc"), null);
-});
+import { effortText, feelText, feelToSave, readFeel } from "./feel.ts";
 
 test("a stored feel keeps its other keys and drops invalid known ones", () => {
 	assert.deepEqual(readFeel({ level: "pain", pain: 3, extra: true }), {

@@ -10,6 +10,8 @@ export type QuickSlot = {
 	id: string;
 	movementId: string;
 	measure: "reps" | "duration";
+	/** Each set is logged once per side, left then right */
+	unilateral?: boolean;
 	set_prescriptions: DoseSet[];
 };
 
@@ -90,22 +92,23 @@ export function entrySets(
 	entry: QuickEntry,
 	completedAt: string,
 ) {
-	return entry.sets.map((set, index) => {
+	const sides = slot.unilateral ? (["left", "right"] as const) : [null];
+	return entry.sets.flatMap((set, index) => {
 		const prescribed = slot.set_prescriptions[index];
-		return {
+		return sides.map((side) => ({
 			weight: entry.weight,
 			reps: slot.measure === "duration" ? 0 : set.value,
 			duration_seconds: slot.measure === "duration" ? set.value : null,
 			hold_seconds: set.holdSeconds,
 			distance_m: set.distanceM,
 			kind: "working" as const,
-			side: null,
+			side,
 			completed_at: completedAt,
 			target_weight: null,
 			target_rep_min: prescribed?.rep_min ?? null,
 			target_rep_max: prescribed?.rep_max ?? null,
 			target_reason: null,
-		};
+		}));
 	});
 }
 
@@ -114,8 +117,10 @@ export function chronoSeconds(
 	entry: QuickEntry,
 	measure: QuickSlot["measure"],
 ) {
+	const held = entry.sets.find((set) => set.holdSeconds);
+	if (held) return held.holdSeconds;
 	const first = entry.sets[0];
-	if (!first) return null;
-	if (first.holdSeconds) return first.holdSeconds;
-	return measure === "duration" && first.value > 0 ? first.value : null;
+	return first && measure === "duration" && first.value > 0
+		? first.value
+		: null;
 }

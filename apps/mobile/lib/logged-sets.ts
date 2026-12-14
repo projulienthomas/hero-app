@@ -13,6 +13,9 @@ export type StoredSet = {
 	reps: number;
 	side: "left" | "right" | null;
 	duration_seconds: number | null;
+	hold_seconds?: number | null;
+	distance_m?: number | null;
+	effort?: number | null;
 	completed_at?: string | null;
 	target_weight?: number | null;
 	target_rep_min?: number | null;

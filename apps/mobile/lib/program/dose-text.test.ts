@@ -79,6 +79,13 @@ test("a set without a range counts as a set", () => {
 	assert.equal(doseText([set(null, 10)], "reps"), "10");
 });
 
+test("a set without a range reads its label", () => {
+	assert.equal(
+		doseText([set(null, null, { label: "AMRAP" })], "reps"),
+		"AMRAP",
+	);
+});
+
 test("no prescription reads as the default a session runs", () => {
 	assert.equal(doseText([], "reps"), "3 × 8–12");
 	assert.equal(doseText([], "duration"), "3 × 30–45 s");

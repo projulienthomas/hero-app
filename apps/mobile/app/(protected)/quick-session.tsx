@@ -69,8 +69,21 @@ const quickSlot = (slot: Slot) => ({
 	id: slot.id,
 	movementId: slot.movement_id,
 	measure: slot.movement.measure,
+	unilateral: slot.movement.unilateral,
 	set_prescriptions: slot.set_prescriptions,
 });
+
+// What the edit sheet shows of an entry: the first set's values stand for every set
+const formOf = (entry: QuickEntry): EditForm => {
+	const first = entry.sets[0];
+	return {
+		setCount: String(entry.sets.length),
+		value: first ? String(first.value) : "",
+		hold: first?.holdSeconds ? String(first.holdSeconds) : "",
+		distance: first?.distanceM ? String(first.distanceM).replace(".", ",") : "",
+		weight: entry.weight > 0 ? String(entry.weight).replace(".", ",") : "",
+	};
+};
 
 // « 12,5 » and « 12.5 » are both read; empty is null
 function readNumber(text: string): number | null {
@@ -136,17 +149,7 @@ export default function QuickSession() {
 		);
 
 	const openEdit = (slot: Slot) => {
-		const entry = entryOf(slot);
-		const first = entry.sets[0];
-		setForm({
-			setCount: String(entry.sets.length),
-			value: first ? String(first.value) : "",
-			hold: first?.holdSeconds ? String(first.holdSeconds) : "",
-			distance: first?.distanceM
-				? String(first.distanceM).replace(".", ",")
-				: "",
-			weight: entry.weight > 0 ? String(entry.weight).replace(".", ",") : "",
-		});
+		setForm(formOf(entryOf(slot)));
 		setFormProblem(null);
 		setEditFor(slot.id);
 	};
@@ -188,15 +191,25 @@ export default function QuickSession() {
 			setFormProblem(problem.replace(/^./, (c) => c.toUpperCase()));
 			return;
 		}
+		// Only the load changed: each set keeps its own values
+		const before = entryOf(editSlot);
+		const initial = formOf(before);
+		const setsKept =
+			form.setCount === initial.setCount &&
+			form.value === initial.value &&
+			form.hold === initial.hold &&
+			form.distance === initial.distance;
 		setEntries((current) => ({
 			...current,
-			[editSlot.id]: uniformEntry({
-				setCount: setCount as number,
-				value: value as number,
-				holdSeconds: hold,
-				distanceM: distance,
-				weight,
-			}),
+			[editSlot.id]: setsKept
+				? { ...before, weight }
+				: uniformEntry({
+						setCount: setCount as number,
+						value: value as number,
+						holdSeconds: hold,
+						distanceM: distance,
+						weight,
+					}),
 		}));
 		// Changing what was done ticks it
 		setChecked((current) =>
@@ -309,7 +322,10 @@ export default function QuickSession() {
 						<FeelPicker value={feel} onChange={setFeel} />
 						<Button
 							onPress={handleFinish}
-							isDisabled={isFinishing || checked.length === 0}
+							// Exercises already logged are enough: a routine whose last step failed can still end
+							isDisabled={
+								isFinishing || (checked.length === 0 && loggedSlots.size === 0)
+							}
 						>
 							{isFinishing ? (
 								<ActivityIndicator size="small" />
@@ -329,7 +345,9 @@ export default function QuickSession() {
 			</View>
 
 			{slots.map((slot) => {
-				const isLogged = loggedSlots.has(slot.id);
+				// Logged before, or confirmed by this screen: no longer editable here
+				const isLogged =
+					loggedSlots.has(slot.id) || savedSlots.includes(slot.id);
 				const isChecked = isLogged || checked.includes(slot.id);
 				const entry = entryOf(slot);
 				const measure = slot.movement.measure;
