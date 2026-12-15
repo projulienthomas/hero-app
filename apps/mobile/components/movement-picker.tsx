@@ -32,7 +32,16 @@ function MovementRow(props: {
 		.join(" · ");
 
 	return (
-		<Pressable onPress={() => props.onPress(props.movement)}>
+		<Pressable
+			onPress={() => props.onPress(props.movement)}
+			accessibilityRole="button"
+			accessibilityLabel={
+				details !== ""
+					? `${props.movement.name}, ${details}`
+					: props.movement.name
+			}
+			accessibilityState={{ selected: props.isSelected }}
+		>
 			<View
 				className={cn(
 					"flex-row items-center gap-3 rounded-lg p-2",

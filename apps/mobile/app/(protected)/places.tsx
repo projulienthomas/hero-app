@@ -61,19 +61,47 @@ export default function PlacesScreen() {
 	const places = usePlaces();
 	const list = places.data ?? [];
 
+	const state = {
+		isLoading: places.isLoading,
+		error:
+			!!places.error &&
+			!places.data &&
+			errorMessage(places.error, "Impossible de charger tes lieux."),
+		onRetry: () => places.refetch(),
+	};
+	const addButton = (
+		<Button onPress={() => router.push("/place-edit/new")}>
+			<Plus size={16} color={colors.accentForeground} />
+			<Button.Label>Ajouter un lieu</Button.Label>
+		</Button>
+	);
+
+	// No place yet: what the screen is for, centred, with its one action
+	if (places.data && list.length === 0) {
+		return (
+			<Screen contentContainerClassName="flex-grow justify-center gap-6 p-6">
+				<View className="gap-2">
+					<Text className="text-center text-xl font-semibold">
+						Aucun lieu pour l’instant
+					</Text>
+					<Text className="text-center">
+						Indique où tu t’entraînes et le matériel que tu as à chaque endroit.
+						Au début d’une séance, l’app te demande où tu es et prend pour
+						chaque exercice la variante de ton programme que ce matériel
+						permet.
+					</Text>
+					<Text className="text-center text-sm text-muted">
+						Sans lieu, tes séances se font avec l’exercice prévu.
+					</Text>
+				</View>
+				{addButton}
+			</Screen>
+		);
+	}
+
 	return (
-		<Screen
-			contentContainerClassName="gap-4"
-			state={{
-				isLoading: places.isLoading,
-				error:
-					!!places.error &&
-					!places.data &&
-					errorMessage(places.error, "Impossible de charger tes lieux."),
-				onRetry: () => places.refetch(),
-			}}
-		>
-			<Text className="text-muted">
+		<Screen contentContainerClassName="gap-4" state={state}>
+			<Text>
 				Indique où tu t’entraînes et le matériel que tu as à chaque endroit. Au
 				début d’une séance, l’app te demande où tu es et prend pour chaque
 				exercice la variante de ton programme que ce matériel permet.
@@ -85,15 +113,7 @@ export default function PlacesScreen() {
 					onPress={() => router.push(`/place-edit/${place.id}`)}
 				/>
 			))}
-			{list.length === 0 && (
-				<Text className="text-center text-muted">
-					Aucun lieu pour l’instant : tes séances se font avec l’exercice prévu.
-				</Text>
-			)}
-			<Button onPress={() => router.push("/place-edit/new")}>
-				<Plus size={16} color={colors.accentForeground} />
-				<Button.Label>Ajouter un lieu</Button.Label>
-			</Button>
+			{addButton}
 		</Screen>
 	);
 }

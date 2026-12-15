@@ -73,7 +73,7 @@ export default function Export() {
 
 	return (
 		<Screen contentContainerClassName="gap-4">
-			<Text className="text-muted">
+			<Text>
 				Tes données t’appartiennent. Le fichier est créé sur ton téléphone, puis
 				tu choisis où l’enregistrer ou à qui l’envoyer.
 			</Text>
@@ -100,12 +100,13 @@ export default function Export() {
 					est ajouté, ce qui y est déjà est gardé. Tes rappels, réglés sur ce
 					téléphone, n’y sont pas.
 				</Text>
-				<Button onPress={() => run("json")} isDisabled={busy !== null}>
+				<Button
+					variant="secondary"
+					onPress={() => run("json")}
+					isDisabled={busy !== null}
+				>
 					{busy === "json" ? (
-						<ActivityIndicator
-							size="small"
-							color={themeColors.accentForeground}
-						/>
+						<ActivityIndicator size="small" color={themeColors.foreground} />
 					) : (
 						<Button.Label>Exporter en JSON</Button.Label>
 					)}
