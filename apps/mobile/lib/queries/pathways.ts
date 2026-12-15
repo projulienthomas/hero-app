@@ -10,6 +10,7 @@ import {
 	type PerformanceRow,
 } from "@/lib/pathway/model";
 import { performanceMovementIds } from "@/lib/pathway/overview";
+import type { ReminderValues } from "@/lib/pathway/reminders";
 import {
 	loadSnoozes,
 	snoozeStage,
@@ -147,6 +148,57 @@ export function useConfirmCriterion() {
 					.update({ confirmed_on: input.confirmedOn })
 					.eq("id", input.id),
 			),
+		onSettled: () =>
+			queryClient.invalidateQueries({ queryKey: queryKeys.pathways }),
+	});
+}
+
+// A pathway's dated reminder (ADR-0004), added or edited by the user: plain writes on one table
+export function useSaveReminder() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: async (input: {
+			/** null: a new reminder */
+			id: string | null;
+			pathwayId: string;
+			values: ReminderValues;
+		}) =>
+			unwrap(
+				input.id
+					? await supabase
+							.from("pathway_reminders")
+							.update(input.values)
+							.eq("id", input.id)
+					: await supabase
+							.from("pathway_reminders")
+							.insert({ ...input.values, pathway_id: input.pathwayId }),
+			),
+		onSettled: () =>
+			queryClient.invalidateQueries({ queryKey: queryKeys.pathways }),
+	});
+}
+
+// Marks a reminder done on the user's local day, or not done again (null)
+export function useMarkReminderDone() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: async (input: { id: string; doneOn: DayKey | null }) =>
+			unwrap(
+				await supabase
+					.from("pathway_reminders")
+					.update({ done_on: input.doneOn })
+					.eq("id", input.id),
+			),
+		onSettled: () =>
+			queryClient.invalidateQueries({ queryKey: queryKeys.pathways }),
+	});
+}
+
+export function useDeleteReminder() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: async (id: string) =>
+			unwrap(await supabase.from("pathway_reminders").delete().eq("id", id)),
 		onSettled: () =>
 			queryClient.invalidateQueries({ queryKey: queryKeys.pathways }),
 	});

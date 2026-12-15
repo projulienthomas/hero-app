@@ -8,6 +8,11 @@ import { z } from "zod";
 
 import { isDayKey } from "../journal/dates.ts";
 import {
+	REMINDER_LABEL_MAX,
+	REMINDER_MAX_DAYS,
+	REMINDER_NOTE_MAX,
+} from "./reminders.ts";
+import {
 	draftFromIndicator,
 	GROUP_MAX_LENGTH,
 	HELP_MAX_LENGTH,
@@ -111,6 +116,11 @@ const indicatorObject = z
 			.nullish(),
 		/** Asked only on the days this yes / no indicator is « oui », by name */
 		ask_if: text(NAME_MAX_LENGTH).nullish(),
+		/** Asked only on the days with a session */
+		ask_on_session_day: z.boolean().nullish(),
+		/** Asked only from this local day on, and up to that one */
+		ask_from: day.nullish(),
+		ask_until: day.nullish(),
 		/** The user's own explanation of the name, behind the « i » */
 		help: z.string().trim().max(HELP_MAX_LENGTH).nullish(),
 	})
@@ -127,11 +137,25 @@ const indicatorSchema = indicatorObject.superRefine((value, ctx) => {
 		});
 		return;
 	}
-	if (value.ask_after && value.ask_if) {
+	const conditions = [
+		value.ask_after ? "ask_after" : null,
+		value.ask_on_session_day ? "ask_on_session_day" : null,
+		value.ask_if ? "ask_if" : null,
+	].filter((key) => key !== null);
+	if (conditions.length > 1) {
 		ctx.addIssue({
 			code: z.ZodIssueCode.custom,
-			path: ["ask_if"],
-			message: "un indicateur a une seule condition : « ask_after » ou « ask_if »",
+			path: [conditions[1]],
+			message:
+				"un indicateur a une seule condition : « ask_after », « ask_on_session_day » ou « ask_if »",
+		});
+		return;
+	}
+	if (value.cadence === "periodic" && value.ask_on_session_day) {
+		ctx.addIssue({
+			code: z.ZodIssueCode.custom,
+			path: ["ask_on_session_day"],
+			message: "un indicateur « periodic » n’a pas de condition",
 		});
 		return;
 	}
@@ -166,7 +190,12 @@ const indicatorSchema = indicatorObject.superRefine((value, ctx) => {
 	if (!result.ok) {
 		ctx.addIssue({
 			code: z.ZodIssueCode.custom,
-			path: result.field === "choices" ? ["choices"] : [],
+			path:
+				result.field === "choices"
+					? ["choices"]
+					: result.field === "window"
+						? ["ask_until"]
+						: [],
 			message: result.message,
 		});
 	}
@@ -189,6 +218,9 @@ export function indicatorValues(value: ImportIndicator) {
 			value.type === "choice" ? null : (value.lower_is_better ?? null),
 		pinned: value.pinned ?? false,
 		multiple: value.type === "choice" && value.multiple === true,
+		ask_on_session_day: value.ask_on_session_day === true,
+		ask_from: value.ask_from ?? null,
+		ask_until: value.ask_until ?? null,
 		help: value.help?.trim() || null,
 	};
 }
@@ -628,6 +660,17 @@ const transitionSchema = z
 
 export type ImportTransition = z.infer<typeof transitionSchema>;
 
+/** A dated checkpoint, due `after_days` days after the pathway's start */
+const reminderSchema = z
+	.object({
+		after_days: integer(0, REMINDER_MAX_DAYS),
+		label: text(REMINDER_LABEL_MAX),
+		note: optionalText(REMINDER_NOTE_MAX),
+		/** In the export: the day the user marked it done */
+		done_on: day.nullish(),
+	})
+	.strict();
+
 const pathwaySchema = z
 	.object({
 		name: text(NAME_MAX),
@@ -646,6 +689,7 @@ const pathwaySchema = z
 		stages: z.array(stageSchema),
 		watch: z.array(watchRule).nullish(),
 		history: z.array(transitionSchema).nullish(),
+		reminders: z.array(reminderSchema).nullish(),
 	})
 	.strict()
 	.superRefine((value, ctx) => {

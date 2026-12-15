@@ -4,13 +4,13 @@ import type { PathwayDetail } from "./types";
 import { unwrap, type Client } from "./results.ts";
 
 const PATHWAY_SELECT =
-	"*, pathway_stages(*, pathway_stage_days(program_day_id), pathway_criterion_groups(*)), pathway_criteria(*, movement:movements(name)), pathway_transitions(*)";
+	"*, pathway_stages(*, pathway_stage_days(program_day_id), pathway_criterion_groups(*)), pathway_criteria(*, movement:movements(name)), pathway_transitions(*), pathway_reminders(*)";
 
 const byPosition = (a: { position: number }, b: { position: number }) =>
 	a.position - b.position;
 
-// Every pathway of the user, the main one first, with stages, groups, criteria and transitions
-// (ADR-0004). Archived ones are included: the screens leave them out.
+// Every pathway of the user, the main one first, with stages, groups, criteria, transitions and
+// reminders (ADR-0004). Archived ones are included: the screens leave them out.
 export async function fetchPathways(client: Client): Promise<PathwayDetail[]> {
 	const rows = unwrap(
 		await client
@@ -24,6 +24,7 @@ export async function fetchPathways(client: Client): Promise<PathwayDetail[]> {
 			pathway_stages: stageRows,
 			pathway_criteria: criteria,
 			pathway_transitions: transitions,
+			pathway_reminders: reminders,
 			...pathway
 		} = row;
 		const stages = [...stageRows].sort(byPosition);
@@ -43,6 +44,11 @@ export async function fetchPathways(client: Client): Promise<PathwayDetail[]> {
 				.flatMap((stage) => stage.pathway_criterion_groups)
 				.sort(byPosition),
 			criteria: [...criteria].sort(byPosition),
+			reminders: [...reminders].sort(
+				(a, b) =>
+					a.after_days - b.after_days ||
+					a.created_at.localeCompare(b.created_at),
+			),
 			transitions: [...transitions].sort(
 				(a, b) =>
 					a.effective_on.localeCompare(b.effective_on) ||

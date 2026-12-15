@@ -4,6 +4,7 @@
 import type { SavedPathway } from "./document.ts";
 import type { DayRef } from "./import.ts";
 import type { Criterion, TransitionKind } from "./model.ts";
+import { exportReminders, type PathwayReminder } from "./reminders.ts";
 
 /** A saved pathway with its history (a PathwayDetail fits) */
 export type PathwayForExport = SavedPathway & {
@@ -22,6 +23,8 @@ export type PathwayForExport = SavedPathway & {
 		reason: string | null;
 		note: string | null;
 	}[];
+	/** Its dated reminders; missing: none */
+	reminders?: PathwayReminder[];
 };
 
 /** A movement of the user (a movements row fits) */
@@ -249,6 +252,7 @@ export function exportPathways(
 						note: transition.note,
 					});
 				}),
+			reminders: exportReminders(pathway.reminders ?? []),
 		});
 	});
 }

@@ -37,11 +37,13 @@ import {
 	draftFromIndicator,
 	emptyDraft,
 	groupIndicators,
+	inWindow,
 	INDICATOR_TEMPLATES,
 	MAX_PINNED,
 	moveInOrder,
 	pinnedIndicators,
 	validateDraft,
+	windowText,
 	type Indicator,
 } from "./indicators.ts";
 import {
@@ -1219,6 +1221,154 @@ test("a condition reads in words, one at most kept by the form", () => {
 	assert.ok(
 		single.ok && !single.values.multiple,
 		"only a choice takes several",
+	);
+});
+
+// Indicators asked during a period, or on session days ---------------------------------------------
+
+const windowed = indicator({
+	id: "windowed",
+	name: "Indicateur E",
+	ask_from: "2026-12-07",
+	ask_until: "2026-12-13",
+});
+const onSessionDay = indicator({
+	id: "session-day",
+	name: "Indicateur F",
+	ask_on_session_day: true,
+});
+
+test("an indicator with a period is asked only between its two days, both included", () => {
+	const asked = (day: string, entries: Entry[] = []) =>
+		askedIndicators([note, windowed], day, { sessions: [], entries }).map(
+			(item) => item.id,
+		);
+	assert.deepEqual(asked("2026-12-06"), ["note"]);
+	assert.deepEqual(asked("2026-12-07"), ["note", "windowed"]);
+	assert.deepEqual(asked("2026-12-13"), ["note", "windowed"]);
+	assert.deepEqual(asked("2026-12-14"), ["note"]);
+	// A value noted outside the period keeps it shown, so it can be read and cleared
+	assert.deepEqual(
+		asked("2026-12-14", [numberEntry("windowed", "2026-12-14", 2)]),
+		["note", "windowed"],
+	);
+	// One end only
+	const from = { ...windowed, ask_until: null };
+	const until = { ...windowed, ask_from: null };
+	assert.equal(inWindow(from, "2027-06-01"), true);
+	assert.equal(inWindow(from, "2026-12-06"), false);
+	assert.equal(inWindow(until, "2026-01-01"), true);
+	assert.equal(inWindow(until, "2026-12-14"), false);
+	assert.equal(inWindow(note, "2026-12-14"), true);
+});
+
+test("outside its period an indicator is not missing: the day's counter leaves it out", () => {
+	const day = "2026-12-20";
+	const entries = [numberEntry("note", day, 3)];
+	const asked = askedIndicators([note, windowed], day, {
+		sessions: [],
+		entries,
+	});
+	assert.deepEqual(journalProgress(asked, entries, day), {
+		filled: 1,
+		total: 1,
+	});
+	const inside = askedIndicators([note, windowed], "2026-12-08", {
+		sessions: [],
+		entries: [numberEntry("note", "2026-12-08", 3)],
+	});
+	assert.deepEqual(
+		journalProgress(
+			inside,
+			[numberEntry("note", "2026-12-08", 3)],
+			"2026-12-08",
+		),
+		{ filled: 1, total: 2 },
+	);
+});
+
+test("an indicator on session days is asked once a session is on that day, done or not", () => {
+	const day = "2026-12-07";
+	const asked = (sessions: ReturnType<typeof session>[]) =>
+		askedIndicators([note, onSessionDay], day, { sessions, entries: [] }).map(
+			(item) => item.id,
+		);
+	assert.deepEqual(asked([]), ["note"]);
+	assert.deepEqual(asked([session("2026-12-06", true)]), ["note"]);
+	assert.deepEqual(asked([session(day, false, "day-2")]), [
+		"note",
+		"session-day",
+	]);
+	assert.deepEqual(asked([session(day, true)]), ["note", "session-day"]);
+	// A weekly one: a session of its week, up to the day shown
+	const weekly = { ...onSessionDay, cadence: "weekly" as const };
+	const weeklyAsked = (sessions: ReturnType<typeof session>[]) =>
+		askedIndicators([weekly], "2026-12-09", { sessions, entries: [] }).length;
+	assert.equal(weeklyAsked([session(day, true)]), 1);
+	assert.equal(weeklyAsked([session("2026-12-10", true)]), 0);
+	// With a period too: both must hold
+	const both = { ...onSessionDay, ask_until: "2026-12-06" };
+	assert.equal(
+		askedIndicators([both], day, {
+			sessions: [session(day, true)],
+			entries: [],
+		}).length,
+		0,
+	);
+});
+
+test("the form keeps one condition, a period for every cadence, and refuses a period that ends first", () => {
+	const draft = draftFromIndicator(onSessionDay);
+	assert.equal(draft.askOnSessionDay, true);
+	const kept = validateDraft(draft);
+	assert.ok(kept.ok && kept.values.ask_on_session_day);
+	const withDay = validateDraft({ ...draft, askAfterProgramDayId: "day-1" });
+	assert.ok(withDay.ok && !withDay.values.ask_on_session_day);
+	const periodic = validateDraft({ ...draft, cadence: "periodic" });
+	assert.ok(periodic.ok && !periodic.values.ask_on_session_day);
+
+	const period = validateDraft({
+		...draftFromIndicator(windowed),
+		cadence: "periodic",
+	});
+	assert.ok(period.ok);
+	if (period.ok) {
+		assert.equal(period.values.ask_from, "2026-12-07");
+		assert.equal(period.values.ask_until, "2026-12-13");
+	}
+	const reversed = validateDraft({
+		...draftFromIndicator(windowed),
+		askFrom: "2026-12-14",
+	});
+	assert.deepEqual(reversed, {
+		ok: false,
+		message: "La fin de la période vient après son début.",
+		field: "window",
+	});
+	const plain = validateDraft(draftFromIndicator(note));
+	assert.ok(plain.ok);
+	if (plain.ok) {
+		assert.equal(plain.values.ask_from, null);
+		assert.equal(plain.values.ask_until, null);
+		assert.equal(plain.values.ask_on_session_day, false);
+	}
+});
+
+test("a period and a session day read in words", () => {
+	const format = (day: string) => day.slice(5);
+	assert.equal(windowText(windowed, format), "du 12-07 au 12-13");
+	assert.equal(
+		windowText({ ask_from: "2026-12-07", ask_until: null }, format),
+		"à partir du 12-07",
+	);
+	assert.equal(
+		windowText({ ask_from: null, ask_until: "2026-12-13" }, format),
+		"jusqu’au 12-13",
+	);
+	assert.equal(windowText(note, format), null);
+	assert.equal(
+		conditionText(onSessionDay, { days: [], indicators: [] }),
+		"les jours de séance",
 	);
 });
 

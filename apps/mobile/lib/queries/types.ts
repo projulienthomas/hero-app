@@ -166,6 +166,7 @@ export type StageRow = Tables<"pathway_stages">;
 export type CriterionRow = Tables<"pathway_criteria">;
 export type CriterionGroupRow = Tables<"pathway_criterion_groups">;
 export type TransitionRow = Tables<"pathway_transitions">;
+export type ReminderRow = Tables<"pathway_reminders">;
 export type TransitionKind = Enums<"transition_kind">;
 
 // A pathway with everything the screens read: its stages in order with their program days, the
@@ -176,6 +177,8 @@ export type PathwayDetail = PathwayRow & {
 	/** With the name of a performance criterion's movement */
 	criteria: (CriterionRow & { movement: { name: string } | null })[];
 	transitions: TransitionRow[];
+	/** By day after the start */
+	reminders: ReminderRow[];
 };
 
 // Plans and goals (ADR-0011)

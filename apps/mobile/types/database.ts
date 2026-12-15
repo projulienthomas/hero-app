@@ -190,7 +190,10 @@ export type Database = {
 				Row: {
 					archived_at: string | null;
 					ask_after_program_day_id: string | null;
+					ask_from: string | null;
 					ask_if_indicator_id: string | null;
+					ask_on_session_day: boolean;
+					ask_until: string | null;
 					cadence: Database["public"]["Enums"]["indicator_cadence"];
 					choices: string[];
 					created_at: string;
@@ -215,7 +218,10 @@ export type Database = {
 				Insert: {
 					archived_at?: string | null;
 					ask_after_program_day_id?: string | null;
+					ask_from?: string | null;
 					ask_if_indicator_id?: string | null;
+					ask_on_session_day?: boolean;
+					ask_until?: string | null;
 					cadence?: Database["public"]["Enums"]["indicator_cadence"];
 					choices?: string[];
 					created_at?: string;
@@ -239,7 +245,10 @@ export type Database = {
 				Update: {
 					archived_at?: string | null;
 					ask_after_program_day_id?: string | null;
+					ask_from?: string | null;
 					ask_if_indicator_id?: string | null;
+					ask_on_session_day?: boolean;
+					ask_until?: string | null;
 					cadence?: Database["public"]["Enums"]["indicator_cadence"];
 					choices?: string[];
 					created_at?: string;
@@ -837,6 +846,58 @@ export type Database = {
 						columns: ["stage_id"];
 						isOneToOne: false;
 						referencedRelation: "pathway_stages";
+						referencedColumns: ["id"];
+					},
+				];
+			};
+			pathway_reminders: {
+				Row: {
+					after_days: number;
+					created_at: string;
+					done_on: string | null;
+					id: string;
+					label: string;
+					note: string | null;
+					owner_id: string;
+					pathway_id: string;
+					updated_at: string;
+				};
+				ComputedFields: never;
+				Insert: {
+					after_days: number;
+					created_at?: string;
+					done_on?: string | null;
+					id?: string;
+					label: string;
+					note?: string | null;
+					owner_id?: string;
+					pathway_id: string;
+					updated_at?: string;
+				};
+				Update: {
+					after_days?: number;
+					created_at?: string;
+					done_on?: string | null;
+					id?: string;
+					label?: string;
+					note?: string | null;
+					owner_id?: string;
+					pathway_id?: string;
+					updated_at?: string;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "pathway_reminders_owner_id_fkey";
+						columns: ["owner_id"];
+						isOneToOne: false;
+						referencedRelation: "profiles";
+						referencedColumns: ["id"];
+					},
+					{
+						foreignKeyName: "pathway_reminders_pathway_id_fkey";
+						columns: ["pathway_id"];
+						isOneToOne: false;
+						referencedRelation: "pathways";
 						referencedColumns: ["id"];
 					},
 				];

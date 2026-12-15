@@ -13,6 +13,7 @@ import { Chip } from "@/components/chip";
 import { Screen } from "@/components/screen";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
+import { shortDay } from "@/lib/pathway/explain";
 import {
 	activeIndicators,
 	archiveChanges,
@@ -23,6 +24,7 @@ import {
 	KIND_LABELS,
 	moveInOrder,
 	pinnedIndicators,
+	windowText,
 	type Indicator,
 } from "@/lib/journal/indicators";
 import {
@@ -48,6 +50,7 @@ function summary(
 					: KIND_LABELS[indicator.kind],
 		indicator.cadence === "daily" ? null : cadenceText(indicator),
 		conditionText(indicator, names),
+		windowText(indicator, shortDay),
 		indicator.group_name,
 	]
 		.filter(Boolean)

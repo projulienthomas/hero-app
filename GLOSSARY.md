@@ -290,8 +290,12 @@ An indicator noted every n days (2 to 365), such as a measure taken once a month
 _Avoid_: test, assessment, late, overdue
 
 **Conditional indicator**:
-An indicator asked only on the days a session of a given program day was done, or when a given yes / no indicator is « oui ». Elsewhere it is neither shown nor missing: the day's journal is complete without it. UI: "Demander après une séance de « Jour 1 »", "Demander quand « Indicateur A » vaut oui".
+An indicator asked only on the days a session of a given program day was done, on the days with any session (done or in progress), or when a given yes / no indicator is « oui ». Elsewhere it is neither shown nor missing: the day's journal is complete without it. In code: `ask_after_program_day_id`, `ask_on_session_day`, `ask_if_indicator_id`, one at most. UI: "Demander après une séance de « Jour 1 »", "Jours de séance", "Demander quand « Indicateur A » vaut oui".
 _Avoid_: optional indicator, sub-question
+
+**Indicator period**:
+The days an indicator is asked between, both included, either end optional: for an observation of a few days. Before or after it the indicator is neither shown nor missing; its values stay in the history. It combines with a condition. In code: `indicators.ask_from`, `ask_until`. UI: "Période", "À partir d’un jour", "Jusqu’à un jour", "du 3 déc. au 10 déc.".
+_Avoid_: window, campaign, temporary indicator
 
 **Multiple choice**:
 A choice indicator where several of its boxes can be ticked the same day; each ticked option counts in the statistics. In code: `indicators.multiple`, `indicator_entries.value_choices`. UI: "Plusieurs réponses possibles".
@@ -386,6 +390,10 @@ _Avoid_: block, rule set
 **Watch rule**:
 A criterion read the other way: when it holds, the app shows the user's own message and either raises an alert or proposes to step back to the previous stage; nothing moves on while one holds. It applies to one stage or to every stage of the pathway. UI: "Point de vigilance".
 _Avoid_: warning, red flag, alarm, symptom
+
+**Pathway reminder**:
+A checkpoint the user writes on a pathway, due a given day of it counted from its start (« Jour 43 »): from that day on it stands on the pathway screen and in « Mon parcours » on the home screen until the user says it is done. Never read to decide anything. In code: `pathway_reminders`, `lib/pathway/reminders.ts`. UI: "Rappels", "Nouveau rappel", "Jour du parcours", "Fait".
+_Avoid_: alarm, notification (a **reminder** of ADR-0005 is a local notification), milestone (the history's transitions)
 
 **Transition**:
 A dated change of stage the user confirmed: start, move on, step back, jump to another stage, or finish. It keeps the stage's name and, when the app had proposed it, the reasons shown then. The last transition can be undone. UI: "Passage", "Commencer le parcours", "Passer à Étape 2", "Annuler le dernier passage".

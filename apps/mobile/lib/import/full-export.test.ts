@@ -234,6 +234,7 @@ function savedPathway(
 			...document.watch.map((c, i) => row(c, null, i + 1)),
 		],
 		transitions: before?.transitions ?? [],
+		reminders: before?.reminders ?? [],
 	};
 }
 
@@ -322,6 +323,13 @@ function apply(source: Account, steps: ImportStep[]): Account {
 				];
 				break;
 			}
+			case "pathway_reminders":
+				for (const row of step.rows) {
+					const pathway = account.pathways.find((p) => p.id === row.pathway_id);
+					assert.ok(pathway, "a reminder goes to a pathway already written");
+					pathway.reminders = [...(pathway.reminders ?? []), row];
+				}
+				break;
 			case "history": {
 				const pathway = account.pathways.find((p) => p.id === step.pathwayId);
 				assert.ok(pathway);
@@ -572,9 +580,21 @@ const SEED = {
 			pinned: true,
 			plan: "Plan A",
 		},
-		{ name: "Indicateur B", type: "number", unit: "h", cadence: "weekly" },
+		{
+			name: "Indicateur B",
+			type: "number",
+			unit: "h",
+			cadence: "weekly",
+			ask_from: "2026-11-02",
+			ask_until: "2026-12-27",
+		},
 		{ name: "Indicateur C", type: "yes_no", help: "Aide de l’indicateur C" },
-		{ name: "Indicateur D", type: "choice", choices: ["Choix 1", "Choix 2"] },
+		{
+			name: "Indicateur D",
+			type: "choice",
+			choices: ["Choix 1", "Choix 2"],
+			ask_on_session_day: true,
+		},
 	],
 	journal: [
 		{
@@ -656,6 +676,10 @@ const SEED = {
 				{ kind: "advance", stage: "Étape 2", effective_on: "2026-11-11" },
 				{ kind: "retreat", stage: "Étape 1", effective_on: "2026-11-20" },
 				{ kind: "jump", stage: "Étape 3", effective_on: "2026-11-25" },
+			],
+			reminders: [
+				{ after_days: 13, label: "Rappel A", done_on: "2026-11-15" },
+				{ after_days: 41, label: "Rappel B", note: "Note du rappel B." },
 			],
 		},
 	],
@@ -832,6 +856,19 @@ test("a full export imported into an empty account restores everything, then not
 		"Aide de l’indicateur C",
 	);
 	assert.equal(data.indicators[0].help, undefined);
+	// A period, the session days and a pathway's reminders go out and come back too
+	assert.equal(data.indicators[1].ask_from, "2026-11-02");
+	assert.equal(data.indicators[1].ask_until, "2026-12-27");
+	assert.equal(data.indicators[3].ask_on_session_day, true);
+	assert.equal(data.indicators[0].ask_on_session_day, undefined);
+	assert.deepEqual(data.pathways[0].reminders, [
+		{ after_days: 13, label: "Rappel A", done_on: "2026-11-15" },
+		{ after_days: 41, label: "Rappel B", note: "Note du rappel B." },
+	]);
+	assert.equal(
+		copy.indicators.find((i) => i.name === "Indicateur D")?.ask_on_session_day,
+		true,
+	);
 	const back = exportOf(copy);
 	// The same file, but for the transitions to the deleted stage
 	const expected = structuredClone(data);

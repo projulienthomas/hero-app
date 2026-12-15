@@ -54,6 +54,7 @@ import {
 	type ImportWatchRule,
 } from "./import.ts";
 import type { Cadence, DayKey, TransitionKind } from "./model.ts";
+import { planReminders, type ReminderInsert } from "./reminders.ts";
 import {
 	planPlans,
 	type PlansContext,
@@ -103,6 +104,8 @@ export type ExistingPathway = SavedPathway & {
 	archived_at?: string | null;
 	/** Its plan (ADR-0011); missing: in no plan */
 	plan_id?: string | null;
+	/** Its dated reminders; missing: none */
+	reminders?: { after_days: number; label: string }[];
 };
 
 export type ImportContext = PlansContext & {
@@ -347,6 +350,8 @@ export type ImportStep =
 			pathwayId: string;
 			transitions: TransitionInsert[];
 	  }
+	/** A pathway's reminders it does not have yet */
+	| { kind: "pathway_reminders"; label: string; rows: ReminderInsert[] }
 	| { kind: "movement_settings"; label: string; rows: MovementSettingInsert[] }
 	/** Places and their equipment (ADR-0013) */
 	| { kind: "places"; label: string; rows: PlaceInsert[] }
@@ -364,6 +369,8 @@ export type ImportSummary = {
 	days: { created: number; cadences: number; slots: number };
 	pathways: { created: string[]; updated: string[]; unchanged: string[] };
 	transitions: number;
+	/** Pathway reminders created; missing in a summary made before them */
+	reminders?: number;
 	movementSettings: { created: number; existing: number };
 	journal: {
 		/** Values written, replacements included */
@@ -1452,6 +1459,22 @@ export function planImport(
 					? `${unconfirmed} critères confirmés dans le fichier ne le sont pas dans « ${name} » : ils sont gardés tels quels.`
 					: `Un critère confirmé dans le fichier ne l’est pas dans « ${name} » : il est gardé tel quel.`,
 			);
+		}
+
+		// Reminders: added when the pathway does not have them, never changed
+		const reminders = planReminders(
+			pathway.reminders,
+			existing?.reminders ?? [],
+			pathwayId,
+			options.newId,
+		);
+		if (reminders.length > 0) {
+			steps.push({
+				kind: "pathway_reminders",
+				label: `Rappels de « ${name} »`,
+				rows: reminders,
+			});
+			summary.reminders = (summary.reminders ?? 0) + reminders.length;
 		}
 
 		// The history only goes to a pathway without any transition

@@ -149,6 +149,12 @@ function apply(ctx: ImportContext, steps: ImportStep[]): ImportContext {
 				];
 				break;
 			}
+			case "pathway_reminders":
+				for (const row of step.rows) {
+					const pathway = next.pathways.find((p) => p.id === row.pathway_id);
+					if (pathway) pathway.reminders = [...(pathway.reminders ?? []), row];
+				}
+				break;
 			case "history": {
 				const pathway = next.pathways.find((p) => p.id === step.pathwayId);
 				const stages = pathway?.stages ?? [];
@@ -222,6 +228,7 @@ function savedPathway(
 			...document.watch.map((c, i) => row(c, null, i + 1)),
 		],
 		transitions: before?.transitions ?? [],
+		reminders: before?.reminders ?? [],
 	} as FakePathway;
 }
 
@@ -421,6 +428,7 @@ test("an empty account gets everything, in order, with the names resolved", () =
 			"slots",
 			"day",
 			"pathway",
+			"pathway_reminders",
 			"history",
 			"pathway",
 		],
@@ -448,6 +456,7 @@ test("an empty account gets everything, in order, with the names resolved", () =
 			unchanged: [],
 		},
 		transitions: 2,
+		reminders: 2,
 		// A file written for the import has no journal, settings or sessions
 		movementSettings: { created: 0, existing: 0 },
 		journal: {
@@ -644,7 +653,16 @@ test("an import cut short is completed by the same file", () => {
 	);
 	assert.deepEqual(
 		resumed.steps.map((step) => step.kind),
-		["slots", "day", "slots", "day", "pathway", "history", "pathway"],
+		[
+			"slots",
+			"day",
+			"slots",
+			"day",
+			"pathway",
+			"pathway_reminders",
+			"history",
+			"pathway",
+		],
 	);
 	const done = apply(partial, resumed.steps);
 	assert.deepEqual(
@@ -1332,6 +1350,183 @@ test("an indicator's help is checked: 500 characters at most", () => {
 	);
 	assert.equal(result.ok, false);
 	if (!result.ok) assert.equal(result.errors[0].path, "indicators[0].help");
+});
+
+test("an indicator's period and session days are imported on the indicators it creates", () => {
+	const plan = planned(
+		planImport(
+			parsed(
+				JSON.stringify({
+					format: "hero-app.pathway",
+					version: 1,
+					indicators: [
+						{
+							name: "Indicateur A",
+							type: "scale",
+							ask_on_session_day: true,
+							ask_from: "2026-12-01",
+							ask_until: "2026-12-07",
+						},
+						{ name: "Indicateur B", type: "yes_no", ask_from: "2026-12-01" },
+						{ name: "Indicateur C", type: "yes_no" },
+					],
+				}),
+			),
+			emptyContext(),
+			{ today: TODAY, now: NOW, newId: ids() },
+		),
+	);
+	assert.deepEqual(
+		plan.steps.map(
+			(step) =>
+				step.kind === "indicator" && [
+					step.row.ask_on_session_day,
+					step.row.ask_from,
+					step.row.ask_until,
+				],
+		),
+		[
+			[true, "2026-12-01", "2026-12-07"],
+			[false, "2026-12-01", null],
+			[false, null, null],
+		],
+	);
+});
+
+test("an indicator's period and session days are checked", () => {
+	const errors = (indicator: Record<string, unknown>) => {
+		const result = parseImport(
+			JSON.stringify({
+				format: "hero-app.pathway",
+				version: 1,
+				indicators: [indicator],
+			}),
+		);
+		return result.ok ? [] : result.errors.map(errorText);
+	};
+	assert.deepEqual(
+		errors({
+			name: "Indicateur A",
+			type: "yes_no",
+			ask_from: "2026-12-08",
+			ask_until: "2026-12-07",
+		}),
+		["indicators[0].ask_until : La fin de la période vient après son début."],
+	);
+	assert.deepEqual(
+		errors({ name: "Indicateur A", type: "yes_no", ask_from: "8 déc." }),
+		["indicators[0].ask_from : jour attendu au format AAAA-MM-JJ"],
+	);
+	assert.deepEqual(
+		errors({
+			name: "Indicateur A",
+			type: "yes_no",
+			ask_after: { program: "Routine A", day: "Jour 1" },
+			ask_on_session_day: true,
+		}),
+		[
+			"indicators[0].ask_on_session_day : un indicateur a une seule condition : « ask_after », « ask_on_session_day » ou « ask_if »",
+		],
+	);
+	assert.deepEqual(
+		errors({
+			name: "Indicateur A",
+			type: "yes_no",
+			cadence: "periodic",
+			interval_days: 28,
+			ask_on_session_day: true,
+		}),
+		[
+			"indicators[0].ask_on_session_day : un indicateur « periodic » n’a pas de condition",
+		],
+	);
+});
+
+test("a pathway's reminders are added once; those already there keep their note and state", () => {
+	const options = () => ({ today: TODAY, now: NOW, newId: ids() });
+	const file = (reminders: unknown[]) =>
+		parsed(
+			JSON.stringify({
+				format: "hero-app.pathway",
+				version: 1,
+				pathways: [
+					{ name: "Parcours A", stages: [{ name: "Étape 1" }], reminders },
+				],
+			}),
+		);
+	const first = planned(
+		planImport(
+			file([{ after_days: 41, label: "Rappel A" }]),
+			emptyContext(),
+			options(),
+		),
+	);
+	const account = apply(emptyContext(), first.steps);
+	const reminders = (account.pathways[0] as FakePathway).reminders ?? [];
+	assert.equal(reminders.length, 1);
+	reminders[0].done_on = "2026-12-04";
+
+	const second = planned(
+		planImport(
+			file([
+				{ after_days: 41, label: "Rappel A", note: "Autre note" },
+				{ after_days: 83, label: "Rappel B", note: "Note B" },
+			]),
+			account,
+			options(),
+		),
+	);
+	assert.deepEqual(
+		second.steps.map((step) => step.kind),
+		["pathway_reminders"],
+	);
+	assert.equal(second.summary.reminders, 1);
+	const step = second.steps[0];
+	assert.ok(step.kind === "pathway_reminders");
+	assert.deepEqual(
+		step.rows.map((row) => [
+			row.pathway_id,
+			row.after_days,
+			row.label,
+			row.note,
+		]),
+		[[account.pathways[0].id, 83, "Rappel B", "Note B"]],
+	);
+	const after = apply(account, second.steps);
+	assert.equal(after.pathways[0].reminders?.[0].label, "Rappel A");
+	assert.deepEqual(
+		planned(
+			planImport(
+				file([{ after_days: 83, label: "Rappel B" }]),
+				after,
+				options(),
+			),
+		).steps,
+		[],
+	);
+});
+
+test("a pathway's reminders are checked", () => {
+	const result = parseImport(
+		JSON.stringify({
+			format: "hero-app.pathway",
+			version: 1,
+			pathways: [
+				{
+					name: "Parcours A",
+					stages: [{ name: "Étape 1" }],
+					reminders: [{ after_days: -1, label: "" }],
+				},
+			],
+		}),
+	);
+	assert.equal(result.ok, false);
+	if (!result.ok) {
+		assert.deepEqual(
+			result.errors.map((error) => error.path),
+			["pathways[0].reminders[0].after_days", "pathways[0].reminders[0].label"],
+		);
+	}
 });
 
 // Export and back ---------------------------------------------------------------------------------

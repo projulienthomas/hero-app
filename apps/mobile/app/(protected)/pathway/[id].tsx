@@ -16,6 +16,7 @@ import { useState } from "react";
 import { Alert, Pressable, View } from "react-native";
 
 import { CopyForClaude } from "@/components/copy-for-claude";
+import { PathwayReminders } from "@/components/pathway-reminders";
 import { positionText } from "@/components/pathway-summary";
 import { PathwayTimeline, StageDots } from "@/components/pathway-timeline";
 import { ProgressRing } from "@/components/progress-ring";
@@ -520,6 +521,12 @@ export default function PathwayScreen() {
 						</View>
 					</View>
 				)}
+
+				<PathwayReminders
+					pathway={pathway}
+					startedOn={state.startedOn}
+					today={today}
+				/>
 
 				{milestones.length > 0 && (
 					<View className="gap-1">
