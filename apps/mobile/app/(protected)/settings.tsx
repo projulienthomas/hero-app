@@ -22,6 +22,7 @@ import { Fragment, type ReactNode } from "react";
 import { Alert, View } from "react-native";
 
 import { Screen } from "@/components/screen";
+import { SectionTitle } from "@/components/section-title";
 import { SettingsAppearance } from "@/components/settings-appearance";
 import { Text } from "@/components/ui/text";
 import { useAuth } from "@/context/supabase-provider";
@@ -89,7 +90,7 @@ const ACCOUNT_AFTER_APPEARANCE: Link[] = [
 function Section(props: { title: string; children: ReactNode }) {
 	return (
 		<View className="gap-2">
-			<Text className="px-1 text-sm font-medium text-muted">{props.title}</Text>
+			<SectionTitle title={props.title} />
 			<ListGroup>{props.children}</ListGroup>
 		</View>
 	);

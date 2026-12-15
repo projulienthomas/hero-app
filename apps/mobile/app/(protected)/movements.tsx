@@ -74,6 +74,7 @@ export default function Movements() {
 					<View className="gap-4 mb-2">
 						<Pressable
 							onPress={handleCreateExercise}
+							accessibilityRole="button"
 							className="flex h-14 w-full flex-row items-center justify-center gap-1 rounded-lg border-2 border-border border-dotted bg-default"
 						>
 							<PlusIcon size={20} color={themeColors.foreground} />

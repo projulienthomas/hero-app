@@ -361,6 +361,13 @@ export default function NewLoggedExercise() {
 					) : (
 						<Pressable
 							onPress={() => setIsPickerOpen(true)}
+							accessibilityRole="button"
+							accessibilityLabel={
+								movement
+									? `Exercice : ${movement.name}`
+									: "Choisir un exercice"
+							}
+							accessibilityHint="Ouvre la liste des exercices"
 							className="flex-row items-center w-full bg-default rounded-md justify-between p-4"
 						>
 							<Text className="text-foreground">
@@ -557,6 +564,8 @@ export default function NewLoggedExercise() {
 
 							<View className="flex-row flex-wrap justify-center gap-x-6 gap-y-2 mt-4">
 								<TouchableOpacity
+									accessibilityRole="button"
+									accessibilityLabel="Ajouter une série"
 									onPress={() =>
 										setSets((prev) => [
 											...prev,
@@ -574,6 +583,8 @@ export default function NewLoggedExercise() {
 								</TouchableOpacity>
 								{sets.length > 1 && (
 									<TouchableOpacity
+										accessibilityRole="button"
+										accessibilityLabel="Retirer une série"
 										onPress={() => {
 											setProblem(null);
 											setSets((prev) => prev.slice(0, -1));
