@@ -1,112 +1,133 @@
-import { ChevronRightIcon } from "lucide-react-native";
+import { ListGroup } from "heroui-native";
+import {
+	ChevronRightIcon,
+	CheckCircleIcon,
+	CircleDotIcon,
+	CircleIcon,
+} from "lucide-react-native";
 import { Pressable, View } from "react-native";
 
+import { Sheet } from "@/components/sheet";
 import { Text } from "@/components/ui/text";
-import { formatNumber } from "@/lib/journal/values";
-import { numberedWorkingSets } from "@/lib/logged-sets";
-import { distanceText, durationText } from "@/lib/program/dose-text";
-import type { LoggedExercise } from "@/lib/queries/types";
-import { effortText, feelText } from "@/lib/session/feel";
+import type { SessionRow } from "@/lib/session/session-list";
 import { useThemeColors } from "@/lib/theme";
 
-const OTHER_KINDS = [
-	["warmup", "échauffement"],
-	["drop", "drop"],
-	["cheat", "reps trichées"],
-	["switch", "switch"],
-	["mini", "mini-série"],
-] as const;
+const STATE_WORDS: Record<SessionRow["kind"], string> = {
+	logged: "fait",
+	started: "en cours dans la séance guidée",
+	todo: "à faire",
+};
 
-// An exercise logged in the session: its working sets (with their hold and distance), how many of the
-// other kinds, its effort and ressenti, its note
-export function SessionExerciseCard(props: {
-	exercise: LoggedExercise;
+function rowDetail(row: SessionRow): string {
+	if (row.kind === "logged") return row.summary;
+	if (row.kind === "started")
+		return "Séries sur le téléphone · à reprendre en séance guidée";
+	if (row.alternatives === 0) return row.dose;
+	return `${row.dose} · ${row.alternatives} alternative${row.alternatives > 1 ? "s" : ""}`;
+}
+
+// One row of the session's exercises: done (a check and its sets), in progress in the guided session,
+// or to do (an empty circle and its dose). The state is said by the icon and in words, never by the
+// color alone. A logged row opens the exercise, a row to do logs it by hand, a row in progress
+// resumes the guided session.
+export function SessionExerciseRow(props: {
+	row: SessionRow;
 	onPress: () => void;
 }) {
 	const colors = useThemeColors();
-	const exercise = props.exercise;
-	// Sets saved without reps are left out before numbering; both sides of a set carry its number
-	const workingSets = numberedWorkingSets(exercise.logged_sets);
-	const others = OTHER_KINDS.map(([kind, label]) => {
-		const count = exercise.logged_sets.filter(
-			(set) => set.kind === kind,
-		).length;
-		return count > 0 ? `${count} × ${label}` : null;
-	}).filter(Boolean);
-	const felt = [effortText(exercise.effort), feelText(exercise.feel)]
-		.filter(Boolean)
-		.join(" · ");
+	const row = props.row;
+	const detail = rowDetail(row);
+	const isNext = row.kind !== "logged" && row.isNext;
+	const Icon =
+		row.kind === "logged"
+			? CheckCircleIcon
+			: row.kind === "started"
+				? CircleDotIcon
+				: CircleIcon;
 
 	return (
-		<Pressable
+		<ListGroup.Item
 			onPress={props.onPress}
-			className="mb-4 overflow-hidden rounded-xl border border-default/20 bg-background shadow-sm"
+			accessibilityRole="button"
+			accessibilityLabel={[
+				row.name,
+				STATE_WORDS[row.kind],
+				isNext ? "suivant" : null,
+				detail,
+			]
+				.filter(Boolean)
+				.join(", ")}
+			accessibilityHint={
+				row.kind === "logged"
+					? "Ouvre l’exercice"
+					: row.kind === "started"
+						? "Reprend la séance guidée"
+						: "Saisit cet exercice à la main"
+			}
+			className="active:opacity-70"
 		>
-			<View className="mb-3 flex-row items-center justify-between">
-				<View className="flex-1">
-					<Text className="text-lg font-bold">{exercise.movement.name}</Text>
+			<ListGroup.ItemPrefix>
+				<Icon
+					size={22}
+					color={row.kind === "todo" ? colors.mutedForeground : colors.brand}
+				/>
+			</ListGroup.ItemPrefix>
+			<ListGroup.ItemContent>
+				<ListGroup.ItemTitle numberOfLines={2}>{row.name}</ListGroup.ItemTitle>
+				<ListGroup.ItemDescription numberOfLines={2}>
+					{detail}
+				</ListGroup.ItemDescription>
+			</ListGroup.ItemContent>
+			<ListGroup.ItemSuffix>
+				<View className="flex-row items-center gap-1">
+					{isNext && (
+						<Text className="text-sm font-medium text-accent">Suivant</Text>
+					)}
+					<ChevronRightIcon size={18} color={colors.mutedForeground} />
 				</View>
-				<ChevronRightIcon size={20} color={colors.mutedForeground} />
+			</ListGroup.ItemSuffix>
+		</ListGroup.Item>
+	);
+}
+
+/** A movement a slot can be logged with: its own, or one of its alternatives */
+export type SlotChoice = { id: string; name: string; label?: string | null };
+
+// Before logging by hand a slot that has alternatives: which movement was done
+export function SlotMovementSheet(props: {
+	isOpen: boolean;
+	title: string;
+	choices: SlotChoice[];
+	onChoose: (movementId: string) => void;
+	onClose: () => void;
+}) {
+	const colors = useThemeColors();
+	return (
+		<Sheet isOpen={props.isOpen} onClose={props.onClose} title={props.title}>
+			<View className="gap-2">
+				<Text className="text-sm text-muted">Quel mouvement as-tu fait ?</Text>
+				{props.choices.map((choice, index) => (
+					<Pressable
+						key={choice.id}
+						onPress={() => props.onChoose(choice.id)}
+						accessibilityRole="button"
+						accessibilityLabel={
+							index === 0 ? `${choice.name}, prévu au programme` : choice.name
+						}
+						className="flex-row items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3 active:opacity-70"
+					>
+						<View className="flex-1">
+							<Text className="text-base font-medium">{choice.name}</Text>
+							<Text className="text-sm text-muted">
+								{index === 0
+									? "Prévu au programme"
+									: choice.label || "Alternative"}
+							</Text>
+						</View>
+						<ChevronRightIcon size={18} color={colors.mutedForeground} />
+					</Pressable>
+				))}
 			</View>
-
-			<View className="mb-3">
-				<View className="w-full flex-row gap-2">
-					{workingSets.map((set, index) => {
-						return (
-							<View
-								key={index}
-								className="flex-1 rounded-lg border border-foreground/10 bg-foreground/5 px-3 py-2"
-							>
-								<Text className="text-xs font-medium">
-									Série {set.number}
-									{set.side === "left"
-										? " · G"
-										: set.side === "right"
-											? " · D"
-											: ""}
-								</Text>
-								<Text className="text-sm font-bold">
-									{set.duration_seconds != null
-										? `${set.duration_seconds} s`
-										: `${set.reps} reps`}
-								</Text>
-								{set.hold_seconds ? (
-									<Text className="text-xs text-muted">
-										tenue {durationText(set.hold_seconds)}
-									</Text>
-								) : null}
-								{set.distance_m ? (
-									<Text className="text-xs text-muted">
-										{distanceText(set.distance_m)}
-									</Text>
-								) : null}
-								{/* Nothing to show for a set done without a load */}
-								{set.weight > 0 && (
-									<Text className="text-xs text-muted">
-										{formatNumber(set.weight)} kg
-									</Text>
-								)}
-							</View>
-						);
-					})}
-				</View>
-			</View>
-
-			{felt !== "" && (
-				<Text className="mb-3 text-xs text-muted">
-					{felt.replace(/^./, (c) => c.toUpperCase())}
-				</Text>
-			)}
-
-			{others.length > 0 && (
-				<Text className="mb-3 text-xs text-muted">{others.join(" · ")}</Text>
-			)}
-
-			{exercise.comment && (
-				<View className="mb-4 rounded-lg bg-default/20">
-					<Text className="text-sm">{exercise.comment}</Text>
-				</View>
-			)}
-		</Pressable>
+		</Sheet>
 	);
 }
