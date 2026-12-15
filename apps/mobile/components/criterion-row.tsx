@@ -143,7 +143,7 @@ export function CriterionRow(props: {
 						className={cn(
 							"text-sm",
 							watch && result.status === "met"
-								? "font-medium text-warning"
+								? "font-medium text-warning-text"
 								: isDone(result.status)
 									? "text-accent"
 									: "text-muted",

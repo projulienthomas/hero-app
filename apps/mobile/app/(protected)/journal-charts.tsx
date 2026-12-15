@@ -186,7 +186,7 @@ function Comparison(props: {
 					<Text
 						className={
 							trend.tone === "good"
-								? "text-sm font-medium text-success"
+								? "text-sm font-medium text-success-text"
 								: trend.tone === "bad"
 									? "text-sm font-medium text-danger"
 									: "text-sm font-medium text-muted"

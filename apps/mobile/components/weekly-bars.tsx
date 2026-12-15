@@ -53,7 +53,7 @@ export function WeeklyBars(props: {
 									}}
 								/>
 							</View>
-							<Text className="text-[10px] text-muted">
+							<Text className="text-xs text-muted">
 								{format(dateOfDayKey(week.week), "d/MM")}
 							</Text>
 						</View>

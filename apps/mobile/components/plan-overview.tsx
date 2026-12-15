@@ -323,7 +323,7 @@ export function PlanOverview(props: Props) {
 								<Text className="text-sm text-muted">
 									{rule.pathway}
 									{rule.holds ? (
-										<Text className="text-sm font-medium text-warning">
+										<Text className="text-sm font-medium text-warning-text">
 											{" "}
 											· en ce moment
 										</Text>
