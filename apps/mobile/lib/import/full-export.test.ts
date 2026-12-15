@@ -253,6 +253,13 @@ function apply(source: Account, steps: ImportStep[]): Account {
 					if (indicator.id === step.id) Object.assign(indicator, step.changes);
 				}
 				break;
+			case "indicator_help":
+				for (const indicator of account.indicators) {
+					if (indicator.id === step.id && indicator.help == null) {
+						indicator.help = step.help;
+					}
+				}
+				break;
 			case "movement":
 				account.movements.push({ ...step.row, aliases: [] });
 				break;
@@ -566,7 +573,7 @@ const SEED = {
 			plan: "Plan A",
 		},
 		{ name: "Indicateur B", type: "number", unit: "h", cadence: "weekly" },
-		{ name: "Indicateur C", type: "yes_no" },
+		{ name: "Indicateur C", type: "yes_no", help: "Aide de l’indicateur C" },
 		{ name: "Indicateur D", type: "choice", choices: ["Choix 1", "Choix 2"] },
 	],
 	journal: [
@@ -818,6 +825,13 @@ test("a full export imported into an empty account restores everything, then not
 	);
 
 	const copy = apply(emptyAccount(), first.steps);
+	// An indicator's help goes out and comes back with it
+	assert.equal(data.indicators[2].help, "Aide de l’indicateur C");
+	assert.equal(
+		copy.indicators.find((i) => i.name === "Indicateur C")?.help,
+		"Aide de l’indicateur C",
+	);
+	assert.equal(data.indicators[0].help, undefined);
 	const back = exportOf(copy);
 	// The same file, but for the transitions to the deleted stage
 	const expected = structuredClone(data);

@@ -1,6 +1,6 @@
 import { Host, Switch } from "@expo/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Button, Input } from "heroui-native";
+import { Button, Input, TextArea } from "heroui-native";
 import { Archive, ArchiveRestore, Minus, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { ActivityIndicator, Alert, Pressable, View } from "react-native";
@@ -18,6 +18,7 @@ import {
 	draftFromIndicator,
 	emptyDraft,
 	GROUP_MAX_LENGTH,
+	HELP_MAX_LENGTH,
 	INDICATOR_TEMPLATES,
 	KIND_LABELS,
 	MAX_CHOICES,
@@ -245,6 +246,24 @@ function IndicatorForm(props: {
 					returnKeyType="done"
 				/>
 				<FormError message={errorFor("name")} />
+			</View>
+
+			<View ref={scroll.field("help")} className="gap-2">
+				<Text className="text-lg font-semibold">Aide</Text>
+				<Text className="text-sm text-muted">
+					Facultatif : explique le nom avec tes mots, par exemple un mot
+					technique. Elle s’ouvre avec le bouton « i » à côté du nom, dans le
+					journal et dans Progrès.
+				</Text>
+				<TextArea
+					ref={scroll.input("help")}
+					isInvalid={errorFor("help") !== null}
+					value={draft.help}
+					onChangeText={(help) => setDraft({ ...draft, help })}
+					placeholder="Ce que veut dire ce nom"
+					maxLength={HELP_MAX_LENGTH}
+				/>
+				<FormError message={errorFor("help")} />
 			</View>
 
 			<View className="gap-2">

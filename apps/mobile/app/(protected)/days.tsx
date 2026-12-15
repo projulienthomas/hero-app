@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight, NotebookPen } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
+import { IndicatorName } from "@/components/indicator-help";
 import { MonthGrid } from "@/components/month-grid";
 import { Screen, ScreenLoading, ScreenMessage } from "@/components/screen";
 import { Text } from "@/components/ui/text";
@@ -323,7 +324,10 @@ export default function Days() {
 										key={indicator.id}
 										className="flex-row items-baseline justify-between gap-4"
 									>
-										<Text className="flex-1 text-base">{indicator.name}</Text>
+										<IndicatorName
+											indicator={indicator}
+											className="text-base"
+										/>
 										<Text className="text-base font-medium">
 											{entry ? displayValue(indicator, entry) : "–"}
 										</Text>

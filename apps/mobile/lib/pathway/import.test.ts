@@ -86,6 +86,13 @@ function apply(ctx: ImportContext, steps: ImportStep[]): ImportContext {
 			case "indicator":
 				next.indicators.push({ ...step.row } as Indicator);
 				break;
+			case "indicator_help":
+				for (const indicator of next.indicators) {
+					if (indicator.id === step.id && indicator.help == null) {
+						indicator.help = step.help;
+					}
+				}
+				break;
 			case "movement":
 				next.movements.push({
 					id: step.row.id,
@@ -1258,6 +1265,73 @@ test("an indicator already in the account with other settings keeps them, with a
 		"« Indicateur C » existe déjà avec d’autres réglages (choix) : ceux de ton compte sont gardés.",
 		"« Indicateur E » existe déjà avec d’autres réglages (unité) : ceux de ton compte sont gardés. Vérifie les seuils des critères qui le lisent.",
 	]);
+});
+
+test("an indicator's help is imported, fills an indicator without one and never replaces the user's", () => {
+	const options = () => ({ today: TODAY, now: NOW, newId: ids() });
+	const first = parsed(
+		JSON.stringify({
+			format: "hero-app.pathway",
+			version: 1,
+			indicators: [
+				{ name: "Indicateur A", type: "yes_no", help: "  Aide A  " },
+				{ name: "Indicateur B", type: "yes_no" },
+				{ name: "Indicateur C", type: "yes_no", help: "Aide C" },
+				{ name: "Indicateur D", type: "yes_no", help: "" },
+			],
+		}),
+	);
+	const created = planned(planImport(first, emptyContext(), options()));
+	assert.deepEqual(
+		created.steps.map((step) => step.kind === "indicator" && step.row.help),
+		["Aide A", null, "Aide C", null],
+	);
+	const ctx = apply(emptyContext(), created.steps);
+
+	const second = parsed(
+		JSON.stringify({
+			format: "hero-app.pathway",
+			version: 1,
+			indicators: [
+				{ name: "Indicateur A", type: "yes_no", help: "Aide A" },
+				{ name: "Indicateur B", type: "yes_no", help: "Aide B" },
+				{ name: "Indicateur C", type: "yes_no", help: "Autre aide" },
+				{ name: "Indicateur D", type: "yes_no" },
+			],
+		}),
+	);
+	const plan = planned(planImport(second, ctx, options()));
+	const b = ctx.indicators.find((i) => i.name === "Indicateur B");
+	assert.deepEqual(plan.steps, [
+		{
+			kind: "indicator_help",
+			label: "Aide de « Indicateur B »",
+			id: b?.id,
+			help: "Aide B",
+		},
+	]);
+	assert.deepEqual(plan.warnings, [
+		"« Indicateur C » a déjà une aide, différente de celle du fichier : la tienne est gardée.",
+	]);
+
+	// Once given, the same file plans nothing more
+	const again = planned(planImport(second, apply(ctx, plan.steps), options()));
+	assert.deepEqual(again.steps, []);
+	assert.equal(again.warnings.length, 1);
+});
+
+test("an indicator's help is checked: 500 characters at most", () => {
+	const result = parseImport(
+		JSON.stringify({
+			format: "hero-app.pathway",
+			version: 1,
+			indicators: [
+				{ name: "Indicateur A", type: "yes_no", help: "a".repeat(501) },
+			],
+		}),
+	);
+	assert.equal(result.ok, false);
+	if (!result.ok) assert.equal(result.errors[0].path, "indicators[0].help");
 });
 
 // Export and back ---------------------------------------------------------------------------------

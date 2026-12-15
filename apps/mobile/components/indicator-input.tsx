@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 
 import { Chip } from "@/components/chip";
+import { IndicatorName } from "@/components/indicator-help";
 import { Text } from "@/components/ui/text";
 import type { Indicator } from "@/lib/journal/indicators";
 import {
@@ -93,7 +94,10 @@ export function IndicatorInput(props: InputProps & { error?: string }) {
 		return (
 			<View className="gap-1">
 				<View className="flex-row items-center justify-between gap-4">
-					<Text className="flex-1 text-base font-medium">{indicator.name}</Text>
+					<IndicatorName
+						indicator={indicator}
+						className="text-base font-medium"
+					/>
 					<NumberField
 						key={`${indicator.id}:${current?.value_number ?? ""}`}
 						indicator={indicator}
@@ -112,7 +116,10 @@ export function IndicatorInput(props: InputProps & { error?: string }) {
 	return (
 		<View className="gap-2">
 			<View className="flex-row items-baseline justify-between gap-4">
-				<Text className="flex-1 text-base font-medium">{indicator.name}</Text>
+				<IndicatorName
+					indicator={indicator}
+					className="text-base font-medium"
+				/>
 				{indicator.kind === "scale" && (
 					<Text className="text-sm text-muted">
 						{current

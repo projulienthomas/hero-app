@@ -10,6 +10,7 @@ import { isDayKey } from "../journal/dates.ts";
 import {
 	draftFromIndicator,
 	GROUP_MAX_LENGTH,
+	HELP_MAX_LENGTH,
 	MAX_INTERVAL_DAYS,
 	MIN_INTERVAL_DAYS,
 	NAME_MAX_LENGTH,
@@ -110,6 +111,8 @@ const indicatorObject = z
 			.nullish(),
 		/** Asked only on the days this yes / no indicator is « oui », by name */
 		ask_if: text(NAME_MAX_LENGTH).nullish(),
+		/** The user's own explanation of the name, behind the « i » */
+		help: z.string().trim().max(HELP_MAX_LENGTH).nullish(),
 	})
 	.strict();
 
@@ -186,6 +189,7 @@ export function indicatorValues(value: ImportIndicator) {
 			value.type === "choice" ? null : (value.lower_is_better ?? null),
 		pinned: value.pinned ?? false,
 		multiple: value.type === "choice" && value.multiple === true,
+		help: value.help?.trim() || null,
 	};
 }
 

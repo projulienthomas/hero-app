@@ -297,6 +297,10 @@ _Avoid_: optional indicator, sub-question
 A choice indicator where several of its boxes can be ticked the same day; each ticked option counts in the statistics. In code: `indicators.multiple`, `indicator_entries.value_choices`. UI: "Plusieurs réponses possibles".
 _Avoid_: tags, checklist
 
+**Indicator help**:
+A short text, 500 characters at most, the user writes to explain an indicator's name in their own words (a technical word, how to measure it). It opens from a discreet « i » next to the name in the journal, Progrès → Synthèse, the charts and the day-by-day view; no help, no button. The app ships no text of its own. In code: `indicators.help`, `components/indicator-help.tsx`. UI: "Aide", "Aide sur « Indicateur A »".
+_Avoid_: tooltip, description, definition
+
 **Pinned indicator**:
 An indicator shown first in Progrès → Synthèse, with its latest value and compared to its beginning; two at most. UI: "Épingler", "Indicateurs épinglés".
 _Avoid_: favorite, key metric

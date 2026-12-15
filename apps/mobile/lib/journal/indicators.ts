@@ -37,6 +37,8 @@ export type Indicator = {
 	ask_after_program_day_id?: string | null;
 	/** Asked only on the days this yes / no indicator is « oui » (missing: always asked) */
 	ask_if_indicator_id?: string | null;
+	/** The user's own explanation of the name, behind the « i » (missing or null: no help) */
+	help?: string | null;
 };
 
 /** What the user decides about an indicator: everything but its id, position and archive state */
@@ -56,6 +58,7 @@ export type IndicatorValues = Pick<
 	| "multiple"
 	| "ask_after_program_day_id"
 	| "ask_if_indicator_id"
+	| "help"
 >;
 
 /** The form of an indicator: every field as typed */
@@ -77,6 +80,8 @@ export type IndicatorDraft = {
 	/** Asked only after a session of this program day, or when this yes / no indicator is « oui » */
 	askAfterProgramDayId: string | null;
 	askIfIndicatorId: string | null;
+	/** The help shown behind the « i », as typed */
+	help: string;
 };
 
 export const KIND_LABELS: Record<IndicatorKind, string> = {
@@ -89,6 +94,7 @@ export const KIND_LABELS: Record<IndicatorKind, string> = {
 export const NAME_MAX_LENGTH = 60;
 export const UNIT_MAX_LENGTH = 12;
 export const GROUP_MAX_LENGTH = 40;
+export const HELP_MAX_LENGTH = 500;
 export const MAX_CHOICES = 12;
 /** A scale is entered as one row of values: at most 21 of them (0 to 20) */
 export const MAX_SCALE_SPAN = 20;
@@ -111,6 +117,7 @@ export function emptyDraft(kind: IndicatorKind = "scale"): IndicatorDraft {
 		multiple: false,
 		askAfterProgramDayId: null,
 		askIfIndicatorId: null,
+		help: "",
 	};
 }
 
@@ -152,6 +159,7 @@ export function draftFromIndicator(indicator: Indicator): IndicatorDraft {
 		multiple: indicator.kind === "choice" && indicator.multiple === true,
 		askAfterProgramDayId: indicator.ask_after_program_day_id ?? null,
 		askIfIndicatorId: indicator.ask_if_indicator_id ?? null,
+		help: indicator.help ?? "",
 	};
 }
 
@@ -170,7 +178,8 @@ export type DraftField =
 	| "unit"
 	| "choices"
 	| "groupName"
-	| "interval";
+	| "interval"
+	| "help";
 
 export type DraftResult =
 	| { ok: true; values: IndicatorValues }
@@ -195,6 +204,11 @@ export function validateDraft(draft: IndicatorDraft): DraftResult {
 			`Le groupe fait au plus ${GROUP_MAX_LENGTH} caractères.`,
 			"groupName",
 		);
+	}
+
+	const help = draft.help.trim();
+	if (help.length > HELP_MAX_LENGTH) {
+		return fail(`L’aide fait au plus ${HELP_MAX_LENGTH} caractères.`, "help");
 	}
 
 	let intervalDays: number | null = null;
@@ -233,6 +247,7 @@ export function validateDraft(draft: IndicatorDraft): DraftResult {
 			draft.cadence === "periodic" || draft.askAfterProgramDayId
 				? null
 				: draft.askIfIndicatorId,
+		help: help === "" ? null : help,
 	};
 
 	if (draft.kind === "scale") {
@@ -300,6 +315,14 @@ export function validateDraft(draft: IndicatorDraft): DraftResult {
 	}
 
 	return { ok: true, values };
+}
+
+/** The help to show behind the « i » of an indicator, or null when there is none */
+export function indicatorHelp(
+	indicator: Pick<Indicator, "help">,
+): string | null {
+	const help = indicator.help?.trim() ?? "";
+	return help === "" ? null : help;
 }
 
 /** Indicators still entered in the journal, in their order */

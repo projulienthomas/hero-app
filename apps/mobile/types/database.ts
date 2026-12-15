@@ -195,6 +195,7 @@ export type Database = {
 					choices: string[];
 					created_at: string;
 					group_name: string | null;
+					help: string | null;
 					id: string;
 					interval_days: number | null;
 					kind: Database["public"]["Enums"]["indicator_kind"];
@@ -219,6 +220,7 @@ export type Database = {
 					choices?: string[];
 					created_at?: string;
 					group_name?: string | null;
+					help?: string | null;
 					id?: string;
 					interval_days?: number | null;
 					kind: Database["public"]["Enums"]["indicator_kind"];
@@ -242,6 +244,7 @@ export type Database = {
 					choices?: string[];
 					created_at?: string;
 					group_name?: string | null;
+					help?: string | null;
 					id?: string;
 					interval_days?: number | null;
 					kind?: Database["public"]["Enums"]["indicator_kind"];
