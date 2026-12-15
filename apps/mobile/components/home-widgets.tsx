@@ -169,7 +169,7 @@ function PinnedIndicators(props: WidgetProps) {
 							<Text
 								className={cn(
 									"text-sm text-muted",
-									tone?.tone === "good" && "text-success",
+									tone?.tone === "good" && "text-success-text",
 								)}
 							>
 								{line}

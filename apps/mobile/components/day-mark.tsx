@@ -50,12 +50,12 @@ export function DayMark(props: {
 					</Text>
 				</ProgressRing>
 			</View>
-			<View className="h-3 flex-row items-center gap-0.5">
+			<View className="h-4 flex-row items-center gap-0.5">
 				{sessions > 0 && (
 					<View className="h-1.5 w-1.5 rounded-full bg-accent" />
 				)}
 				{sessions > 1 && (
-					<Text className="text-[10px] leading-3 text-muted">{sessions}</Text>
+					<Text className="text-xs leading-4 text-muted">{sessions}</Text>
 				)}
 			</View>
 		</View>

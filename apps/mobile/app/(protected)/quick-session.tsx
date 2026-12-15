@@ -490,7 +490,7 @@ export default function QuickSession() {
 												accessibilityLabel={`Changer d’exercice pour ${slot.movement.name}`}
 												hitSlop={6}
 											>
-												<Text className="text-xs font-medium text-accent">
+												<Text className="text-xs font-medium text-accent-soft-foreground">
 													Changer
 												</Text>
 											</Pressable>

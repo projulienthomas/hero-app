@@ -86,7 +86,7 @@ export function PathwayTimeline(props: {
 							key={segment.stageId}
 							style={{ flex: Math.max(weights[index], minimum) }}
 							className={cn(
-								"text-center text-[11px]",
+								"text-center text-xs",
 								segment.state === "current"
 									? "font-semibold text-foreground"
 									: "text-muted",
