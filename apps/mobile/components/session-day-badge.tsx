@@ -2,13 +2,14 @@ import { Text } from "react-native";
 
 import { cn } from "@/lib/utils";
 
-// The chart tokens, light and dark from global.css
+// The chart tokens, light and dark from global.css, tint the fill and the outline only: the label
+// stays in the foreground color, a chart hue on its own tint is too faint to read
 const PALETTE = [
-	"bg-chart-1/15 text-chart-1 border border-chart-1/30",
-	"bg-chart-2/15 text-chart-2 border border-chart-2/30",
-	"bg-chart-3/15 text-chart-3 border border-chart-3/30",
-	"bg-chart-4/15 text-chart-4 border border-chart-4/30",
-	"bg-chart-5/15 text-chart-5 border border-chart-5/30",
+	"bg-chart-1/15 text-foreground border border-chart-1/30",
+	"bg-chart-2/15 text-foreground border border-chart-2/30",
+	"bg-chart-3/15 text-foreground border border-chart-3/30",
+	"bg-chart-4/15 text-foreground border border-chart-4/30",
+	"bg-chart-5/15 text-foreground border border-chart-5/30",
 ];
 const NEUTRAL = "bg-default text-default-foreground border border-border";
 

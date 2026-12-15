@@ -26,19 +26,24 @@ Sign-up runs `private.setup_user` in the database: profile, default exercise typ
 flowchart TD
   home[Home] --> newSession[New session button]
   newSession --> pickType["Pick a session type<br/>3 days: Upper A · Lower · Upper B<br/>2 days: Séance A · Séance B"]
-  pickType --> session["session/[id]<br/>date · body weight (last one) · comment"]
-  session --> next["Next exercise card<br/>first program exercise not logged yet, with alternatives"]
-  session --> add[Add exercise]
-  next --> log
-  add --> log["logged-exercise/new<br/>pick exercise type · rep ranges · advice<br/>last performance prefilled · rest countdown"]
+  pickType --> kind{Program day?}
+  kind -- "guided (the default)" --> guided["guided-session<br/>set by set: target · rest countdown"]
+  kind -- Routine express --> quick[quick-session]
+  kind -- "no: free session" --> session
+  guided -- "back, or done" --> session["session/[id]: the summary<br/>one main button · Exercices · Détails"]
+  session --> resume["Commencer la séance · Reprendre · exercise"] --> guided
+  session --> todo["Tap an exercise to do<br/>(a slot with alternatives asks which movement)"] --> log
+  session --> add[Ajouter un exercice] --> log["logged-exercise/new<br/>pick exercise type · rep ranges · advice<br/>last performance prefilled · rest countdown"]
   log --> save["save_exercise RPC<br/>exercise + sets in one transaction"]
   save --> trophy{New trophies?}
   trophy -- yes --> alert[Trophy alert] --> session
   trophy -- no --> session
   session --> edit["logged-exercise/[id]: consult, then edit a logged exercise"]
-  session --> done["Terminer: sets a guided session left are sent first, then done with its end time"] --> home
+  session --> done["Terminer la séance: sets a guided session left are sent first, then done with its end time"] --> home
 ```
 
+- « Démarrer » on a program day opens the guided session directly, with the session screen under it (`lib/session/use-start-session.ts`): going back, or finishing, lands on the session screen. A free session opens the session screen.
+- The session screen is a summary, top to bottom: the day's name, its date and state (« En cours », « Terminée »); one filled button, « Commencer la séance » (with one sentence on what the guided session does), « Reprendre · <exercise> », « Ouvrir la routine », « Ajouter un exercice » for a free session, « Terminer la séance » once every slot is logged, none once the session is done; « Exercices · n sur m », one list: the exercises logged with their sets, the slots whose sets the guided session still holds on the phone (« en cours », they resume it), then the slots to do in program order with their dose, the first one « Suivant »; a slot to do logs it by hand, a slot with alternatives first asks which movement was done; « Ajouter un exercice » for one outside the program. « Détails » below: the date, the body weight (« Non renseigné » when empty) and the note, the last two opened on a tap. At the foot « Terminer la séance » (when it is not the main button) and « Supprimer la séance ». The list and the button are computed by `lib/session/session-list.ts`.
 - The exercise picker only lists exercise types tagged with the session's type.
 - Sets are typed into up to four columns of reps and weights; the prescription is shown as text (`4-6`, `Top set puis -10 %…`). The app does not compute targets.
 - Body weight is copied from the previous session and editable on the session screen (20 to 400 kg).
@@ -58,7 +63,7 @@ flowchart TD
   finish --> save["save_exercise for each ticked exercise, then the session done"] --> home[Back]
 ```
 
-- A program day's « Déroulé » is « Séance guidée » (the default) or « Routine express » (Programme, under the cadence). Starting a day whose mode is Routine express from the home screen or the new session sheet opens the checklist directly (`lib/session/use-start-session.ts`); the session screen of such a day offers « Routine express » instead of « Séance guidée ».
+- A program day's « Déroulé » is « Séance guidée » (the default) or « Routine express » (Programme, under the cadence). Starting a day whose mode is Routine express from the home screen or the new session sheet opens the checklist directly (`lib/session/use-start-session.ts`); the session screen of such a day offers « Ouvrir la routine » instead of the guided session.
 - A tick records the prescription at the low end of each range; the « Chrono » counts the hold of a rep, else a timed set's duration. Nothing is typed unless the user changes the dose.
 - « Terminer la routine » needs one exercise ticked; it saves an ordinary session, so the cadence, adherence and criteria count it. The optional ressenti goes with each exercise saved. A failure keeps the ticks on the screen and « Terminer la routine » retries without writing anything twice. The routine needs the network: it keeps no draft on the phone.
 

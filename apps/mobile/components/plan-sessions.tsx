@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { CuesSheet, type CuesSlot } from "@/components/cues-sheet";
-import { SectionLabel } from "@/components/home-section";
+import { SectionLabel, StartButton } from "@/components/home-section";
 import { Text } from "@/components/ui/text";
 import { withMovementSettings } from "@/lib/movement-settings";
 import {
@@ -25,16 +25,21 @@ import { slotDoseLine } from "@/lib/program/dose-text";
 import { useMovementSettings } from "@/lib/queries/movements";
 import { useProgramDays, type DayDetail } from "@/lib/queries/programs";
 import type { PathwayDetail } from "@/lib/queries/types";
+import { useStartSession } from "@/lib/session/use-start-session";
 import { useThemeColors } from "@/lib/theme";
 
-// One program day: its name, cadence and mode, the stages it belongs to when it is not done now, then
-// each exercise with its dose; an exercise opens its « Consignes »
+// One program day: its name, cadence and mode, the stages it belongs to when it is not done now, and
+// « Démarrer », which starts a session of this day as the home screen does; then each exercise with its
+// dose; an exercise opens its « Consignes »
 function DayCard(props: {
 	row: PlanDayRow;
 	detail: DayDetail | undefined;
 	isLoading: boolean;
 	showProgram: boolean;
 	onOpenCues: (title: string, slot: CuesSlot) => void;
+	/** The day being started on this screen; undefined when nothing is starting */
+	pendingDayId: string | null | undefined;
+	onStart: () => void;
 }) {
 	const colors = useThemeColors();
 	const movementSettings = useMovementSettings();
@@ -48,20 +53,32 @@ function DayCard(props: {
 
 	return (
 		<View className="rounded-2xl bg-surface px-4">
-			<View className="gap-0.5 py-3">
-				{props.showProgram && (
-					<Text className="text-xs font-semibold uppercase tracking-wide text-muted">
-						{day.programName}
+			<View className="flex-row items-center gap-3 py-3">
+				<View className="flex-1 gap-0.5">
+					{props.showProgram && (
+						<Text className="text-xs font-semibold uppercase tracking-wide text-muted">
+							{day.programName}
+						</Text>
+					)}
+					<Text className="text-lg font-semibold" accessibilityRole="header">
+						{day.name}
 					</Text>
-				)}
-				<Text className="text-lg font-semibold">{day.name}</Text>
-				<Text className="text-sm text-muted">{meta}</Text>
-				{props.row.stageNames.length > 0 && (
-					<Text className="text-sm text-muted">
-						{props.row.stageNames.length > 1 ? "Étapes" : "Étape"} :{" "}
-						{props.row.stageNames.join(", ")}
-					</Text>
-				)}
+					<Text className="text-sm text-muted">{meta}</Text>
+					{props.row.stageNames.length > 0 && (
+						<Text className="text-sm text-muted">
+							{props.row.stageNames.length > 1 ? "Étapes" : "Étape"} :{" "}
+							{props.row.stageNames.join(", ")}
+						</Text>
+					)}
+				</View>
+				<StartButton
+					label="Démarrer"
+					variant="secondary"
+					accessibilityLabel={`Démarrer ${day.name}`}
+					isPending={props.pendingDayId === day.id}
+					isDisabled={props.pendingDayId !== undefined}
+					onPress={props.onStart}
+				/>
 			</View>
 			{!props.detail ? (
 				<Text className="border-t border-border py-3 text-sm text-muted">
@@ -114,7 +131,7 @@ function DayCard(props: {
 }
 
 // The « Séances » view of Mon plan: the plan's program days to do now (linked to no stage, or to a
-// current one), each with its exercises and their dose. « Voir les autres étapes » shows the days of
+// current one), each with « Démarrer » and its exercises and their dose. « Voir les autres étapes » shows the days of
 // the stages that are not current, below.
 export function PlanSessions(props: {
 	programs: CadenceProgram[];
@@ -124,6 +141,7 @@ export function PlanSessions(props: {
 }) {
 	const router = useRouter();
 	const colors = useThemeColors();
+	const startSession = useStartSession();
 	const [showOthers, setShowOthers] = useState(false);
 	const [cues, setCues] = useState<{ title: string; slot: CuesSlot } | null>(
 		null,
@@ -150,6 +168,10 @@ export function PlanSessions(props: {
 			isLoading={details.isLoading}
 			showProgram={showProgram}
 			onOpenCues={(title, slot) => setCues({ title, slot })}
+			pendingDayId={startSession.pendingDayId}
+			onStart={() =>
+				startSession.start({ id: row.day.id, name: row.day.name })
+			}
 		/>
 	);
 

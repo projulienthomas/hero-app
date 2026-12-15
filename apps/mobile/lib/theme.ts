@@ -18,6 +18,8 @@ const TOKENS = {
 	destructive: "--color-danger",
 	success: "--color-success",
 	warning: "--color-warning",
+	successText: "--color-success-text",
+	warningText: "--color-warning-text",
 	chart1: "--color-chart-1",
 	chart2: "--color-chart-2",
 	chart3: "--color-chart-3",

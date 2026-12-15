@@ -16,8 +16,8 @@ export type StartDay = { id: string; name: string } | null;
 export type StartOptions = { onStarted?: () => void; placeId?: string | null };
 
 // Starts a session and opens it. The body weight starts from the last session's (editable on the
-// session screen). A day run as a « Routine express » opens its checklist instead of the session
-// screen. A user with places (ADR-0013) is asked « Où es-tu ? » first, for a program day: the sheet
+// session screen). A program day opens straight on the guided session, above the session screen; a
+// day run as a « Routine express » opens its checklist; a free session opens the session screen. A user with places (ADR-0013) is asked « Où es-tu ? » first, for a program day: the sheet
 // (app/(protected)/session-place.tsx) starts it with the place. Used by the new session button, the
 // home screen and that sheet.
 export function useStartSession() {
@@ -65,7 +65,16 @@ export function useStartSession() {
 							pathname: "/(protected)/quick-session",
 							params: { sessionId: created.id },
 						});
-					else router.push(`/session/${created.id}`);
+					else if (day === null) router.push(`/session/${created.id}`);
+					else {
+						// The session screen goes under the guided session: going back from it, or finishing
+						// it, lands there. The two pushes are applied in order (expo-router's routing queue).
+						router.push(`/session/${created.id}`);
+						router.push({
+							pathname: "/(protected)/guided-session",
+							params: { sessionId: created.id },
+						});
+					}
 				},
 				onError: (error) =>
 					Alert.alert(

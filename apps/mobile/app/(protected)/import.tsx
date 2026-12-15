@@ -407,7 +407,7 @@ export default function Import() {
 
 	return (
 		<Screen form={formScroll} contentContainerClassName="gap-4">
-			<Text className="text-muted">
+			<Text>
 				Importe un fichier JSON qui décrit tes indicateurs, tes mouvements, tes
 				programmes et tes parcours, ou un export complet de l’app, qui ramène
 				aussi ton journal et tes séances. Ce qui est déjà dans ton compte est

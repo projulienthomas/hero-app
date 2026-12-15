@@ -28,6 +28,12 @@ export default function MovementCard(props: {
 	return (
 		<Pressable
 			onPress={() => props.onPress(props.movement)}
+			accessibilityRole="button"
+			accessibilityLabel={
+				subtitle !== ""
+					? `${props.movement.name}, ${subtitle}`
+					: props.movement.name
+			}
 			className="flex flex-col border-2 border-double active:translate-y-0.5 rounded-lg border-border bg-background p-3"
 		>
 			<View className="flex flex-row items-center gap-3 px-1 py-1">

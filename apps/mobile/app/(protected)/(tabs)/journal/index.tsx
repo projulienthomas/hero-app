@@ -4,16 +4,20 @@ import * as Haptics from "expo-haptics";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Button } from "heroui-native";
 import {
+	Check,
+	ChevronDown,
 	ChevronLeft,
 	ChevronRight,
 	LineChart,
+	type LucideIcon,
 	PlusCircle,
 	SlidersHorizontal,
 } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import { Pressable, RefreshControl, View } from "react-native";
+import { Pressable, RefreshControl, View, type ViewProps } from "react-native";
 
 import { Chip } from "@/components/chip";
+import { SectionLabel } from "@/components/home-section";
 import { IndicatorInput } from "@/components/indicator-input";
 import {
 	Screen,
@@ -75,12 +79,80 @@ function dayTitle(day: string, today: string) {
 	return format(dateOfDayKey(day), "EEEE", { locale: fr });
 }
 
+// "1 sur 3": the indicators of a section with a value
+function progressText(progress: { filled: number; total: number }) {
+	return `${progress.filled} sur ${progress.total}`;
+}
+
+// A section's small uppercase label, with its progress on the right; a check once it is complete
+function SectionHeading(props: {
+	label: string;
+	progress?: { filled: number; total: number };
+}) {
+	const colors = useThemeColors();
+	const progress = props.progress;
+	if (!progress) return <SectionLabel label={props.label} />;
+	const complete = progress.total > 0 && progress.filled === progress.total;
+	return (
+		<View className="flex-row items-end justify-between gap-3">
+			<View className="flex-1">
+				<SectionLabel label={props.label} />
+			</View>
+			<View
+				className="flex-row items-center gap-1 px-1"
+				accessibilityLabel={`${progress.filled} sur ${progress.total} renseigné${progress.filled > 1 ? "s" : ""}`}
+			>
+				{complete && (
+					<Check size={14} color={colors.brand} strokeWidth={2.75} />
+				)}
+				<Text className="text-sm text-muted">{progressText(progress)}</Text>
+			</View>
+		</View>
+	);
+}
+
+// One cell of a section's card: an indicator, or the name of one of the user's groups above its
+// indicators. A line separates two cells, none above a group's first indicator.
+function Cell(props: { hasLine: boolean; children: ViewProps["children"] }) {
+	return (
+		<View className={cn("p-4", props.hasLine && "border-t border-border")}>
+			{props.children}
+		</View>
+	);
+}
+
+// A row of the links' card: an icon, a label of the same color, a chevron
+function LinkRow(props: {
+	icon: LucideIcon;
+	label: string;
+	isFirst: boolean;
+	onPress: () => void;
+}) {
+	const colors = useThemeColors();
+	const Icon = props.icon;
+	return (
+		<Pressable
+			onPress={props.onPress}
+			accessibilityRole="button"
+			className={cn(
+				"min-h-12 flex-row items-center gap-3 py-3 active:opacity-70",
+				!props.isFirst && "border-t border-border",
+			)}
+		>
+			<Icon size={18} color={colors.foreground} />
+			<Text className="flex-1 text-base text-foreground">{props.label}</Text>
+			<ChevronRight size={16} color={colors.mutedForeground} />
+		</Pressable>
+	);
+}
+
 // The journal (ADR-0003): the indicators the user defined, noted day by day. Each value is saved as
 // soon as it is entered. Weekly indicators are noted once for the week shown, on its Monday. The
 // day-by-day view opens it on a day with a `day` parameter ('yyyy-MM-dd'). A periodic indicator is
-// offered once its day has come, and otherwise says when the next one comes: never as late. No safe
-// area edge: the
-// native tab bar leaves room for itself at the bottom. An indicator with a condition shows only on the
+// offered once its day has come, and otherwise says when the next one comes: never as late. Three
+// sections, each a card: the day's indicators, the week's (folded into one line once all are noted)
+// and the open checks, under two counters, the day's and the week's. No safe area edge: the native
+// tab bar leaves room for itself at the bottom. An indicator with a condition shows only on the
 // days it is asked (after a session of its program day, or when a yes / no indicator is « oui »).
 export default function Journal() {
 	const router = useRouter();
@@ -109,6 +181,8 @@ export default function Journal() {
 	const [errors, setErrors] = useState<Record<string, string>>({});
 	// Pull to refresh, apart from the refetches that follow each saved value
 	const [refreshing, setRefreshing] = useState(false);
+	// The Monday of a week whose section stays open once complete: opened by a tap, or being filled
+	const [openWeek, setOpenWeek] = useState<string | null>(null);
 
 	const indicators = activeIndicators(indicatorsQuery.data ?? []);
 	const entries = entriesQuery.data ?? [];
@@ -130,8 +204,21 @@ export default function Journal() {
 	const periodicOpen = periodic.filter((item) => item.state.open);
 	const periodicLater = periodic.filter((item) => !item.state.open);
 	const index = indexEntries(entries);
-	// A check is never expected: it stays out of the day's progress
-	const progress = journalProgress([...daily, ...weekly], entries, day);
+	// Two counters: what is expected on the day shown, and what is noted once for its week. A check
+	// is never expected: it stays out of both.
+	const dayProgress = journalProgress(daily, entries, day);
+	const weekProgress = journalProgress(weekly, entries, day);
+	const weekComplete =
+		weekly.length > 0 && weekProgress.filled === weekProgress.total;
+	// A complete week folds into one line, unless it was opened, or filled, while on screen
+	const weekFolded = weekComplete && openWeek !== week.from;
+	const isToday = day === today;
+	const summary = [
+		daily.length > 0
+			? `${isToday ? "Aujourd’hui" : "Ce jour-là"} ${progressText(dayProgress)}`
+			: null,
+		weekly.length > 0 ? `Semaine ${progressText(weekProgress)}` : null,
+	].filter((part) => part !== null);
 
 	const refresh = async () => {
 		setRefreshing(true);
@@ -168,6 +255,8 @@ export default function Journal() {
 		}
 		setError(null);
 		Haptics.selectionAsync();
+		// The last weekly value entered does not fold the section under the finger
+		if (indicator.cadence === "weekly") setOpenWeek(week.from);
 		// A promise per value: several can be on their way, each reports its own failure
 		saveEntry
 			.mutateAsync({ indicatorId: indicator.id, date, value: result.value })
@@ -189,24 +278,53 @@ export default function Journal() {
 		);
 	};
 
+	// A section's indicators in its card, the user's groups named inside it
+	const renderCells = (list: Indicator[]) =>
+		groupIndicators(list).flatMap((group, groupIndex) => {
+			const cells = group.indicators.map((indicator, index) => (
+				<Cell
+					key={indicator.id}
+					hasLine={
+						!(group.name && index === 0) && (groupIndex > 0 || index > 0)
+					}
+				>
+					{renderIndicator(indicator)}
+				</Cell>
+			));
+			if (!group.name) return cells;
+			return [
+				<View
+					key={`group:${group.name}`}
+					className={cn(
+						"px-4 pt-4",
+						groupIndex > 0 && "border-t border-border",
+					)}
+				>
+					<Text
+						className="text-sm font-semibold text-muted"
+						accessibilityRole="header"
+					>
+						{group.name}
+					</Text>
+				</View>,
+				...cells,
+			];
+		});
+
 	const links = (
-		<View className="flex-row gap-2">
-			<Button
-				variant="secondary"
-				className="flex-1"
+		<View className="rounded-2xl bg-surface px-4">
+			<LinkRow
+				icon={LineChart}
+				label="Voir les courbes"
+				isFirst
 				onPress={() => router.push("/journal-charts")}
-			>
-				<LineChart size={16} color={themeColors.foreground} />
-				<Button.Label>Courbes</Button.Label>
-			</Button>
-			<Button
-				variant="secondary"
-				className="flex-1"
+			/>
+			<LinkRow
+				icon={SlidersHorizontal}
+				label="Gérer les indicateurs"
+				isFirst={false}
 				onPress={() => router.push("/indicators")}
-			>
-				<SlidersHorizontal size={16} color={themeColors.foreground} />
-				<Button.Label>Gérer les indicateurs</Button.Label>
-			</Button>
+			/>
 		</View>
 	);
 
@@ -336,20 +454,17 @@ export default function Journal() {
 										? themeColors.mutedForeground
 										: themeColors.foreground
 								}
-								opacity={day >= today ? 0.4 : 1}
 							/>
 						</Pressable>
 					</View>
 				</View>
 			}
 		>
-			<View className="flex-row items-center justify-between">
-				<Text className="text-sm text-muted">
-					{entriesQuery.data
-						? `${progress.filled} sur ${progress.total} renseigné${progress.filled > 1 ? "s" : ""}`
-						: " "}
+			<View className="flex-row items-center justify-between gap-3">
+				<Text className="flex-1 text-sm text-muted">
+					{entriesQuery.data && summary.length > 0 ? summary.join(" · ") : " "}
 				</Text>
-				{day !== today && (
+				{!isToday && (
 					<Pressable
 						onPress={() => goTo(today)}
 						accessibilityRole="button"
@@ -380,37 +495,51 @@ export default function Journal() {
 				/>
 			) : (
 				<>
-					{groupIndicators(daily).map((group) => (
-						<View key={group.name ?? ""} className="gap-4">
-							{group.name && (
-								<Text className="text-lg font-semibold">{group.name}</Text>
-							)}
-							{group.indicators.map(renderIndicator)}
+					{daily.length > 0 && (
+						<View className="gap-2">
+							<SectionHeading
+								label={isToday ? "Aujourd’hui" : "Ce jour-là"}
+								progress={dayProgress}
+							/>
+							<View className="rounded-2xl bg-surface">
+								{renderCells(daily)}
+							</View>
 						</View>
-					))}
+					)}
 
 					{weekly.length > 0 && (
-						<View className="gap-4 rounded-xl bg-default p-4">
-							<View>
-								<Text className="text-lg font-semibold">
-									{week.to >= today ? "Cette semaine" : "Cette semaine-là"}
-								</Text>
-								<Text className="text-sm text-muted">
-									Du {format(dateOfDayKey(week.from), "d MMMM", { locale: fr })}{" "}
-									au {format(dateOfDayKey(week.to), "d MMMM", { locale: fr })},
-									à noter une fois.
-								</Text>
-							</View>
-							{groupIndicators(weekly).map((group) => (
-								<View key={group.name ?? ""} className="gap-4">
-									{group.name && (
-										<Text className="text-sm font-medium text-muted">
-											{group.name}
-										</Text>
-									)}
-									{group.indicators.map(renderIndicator)}
+						<View className="gap-2">
+							<SectionHeading
+								label={week.to >= today ? "Cette semaine" : "Cette semaine-là"}
+								progress={weekProgress}
+							/>
+							<Text className="px-1 text-sm text-muted">
+								Du {format(dateOfDayKey(week.from), "d", { locale: fr })}
+								{week.from.slice(5, 7) === week.to.slice(5, 7)
+									? ""
+									: format(dateOfDayKey(week.from), " MMMM", {
+											locale: fr,
+										})}{" "}
+								au {format(dateOfDayKey(week.to), "d MMMM", { locale: fr })} · à
+								noter une fois
+							</Text>
+							{weekFolded ? (
+								<Pressable
+									onPress={() => setOpenWeek(week.from)}
+									accessibilityRole="button"
+									accessibilityHint="Affiche les indicateurs de la semaine pour corriger une valeur"
+									className="min-h-12 flex-row items-center gap-3 rounded-2xl bg-surface px-4 py-3 active:opacity-70"
+								>
+									<Text className="flex-1 text-base text-foreground">
+										Tout est noté pour cette semaine
+									</Text>
+									<ChevronDown size={18} color={themeColors.mutedForeground} />
+								</Pressable>
+							) : (
+								<View className="rounded-2xl bg-surface">
+									{renderCells(weekly)}
 								</View>
-							))}
+							)}
 						</View>
 					)}
 
@@ -429,23 +558,30 @@ export default function Journal() {
 						/>
 					)}
 					{periodic.length > 0 && (
-						<View className="gap-4 rounded-xl bg-default p-4">
-							<View>
-								<Text className="text-lg font-semibold">Bilans</Text>
-								<Text className="text-sm text-muted">
-									À noter de temps en temps, le jour où tu les fais.
-								</Text>
-							</View>
-							{periodicOpen.map((item) => (
-								<View key={item.indicator.id} className="gap-1">
-									{renderIndicator(item.indicator)}
-									<Text className="text-sm text-muted">
-										{periodicSubtitle(item.indicator, item.state.last)}
-									</Text>
+						<View className="gap-2">
+							<SectionLabel label="Bilans" />
+							<Text className="px-1 text-sm text-muted">
+								À noter de temps en temps, le jour où tu les fais.
+							</Text>
+							{periodicOpen.length > 0 && (
+								<View className="rounded-2xl bg-surface">
+									{periodicOpen.map((item, index) => (
+										<Cell key={item.indicator.id} hasLine={index > 0}>
+											<View className="gap-1">
+												{renderIndicator(item.indicator)}
+												<Text className="text-sm text-muted">
+													{periodicSubtitle(item.indicator, item.state.last)}
+												</Text>
+											</View>
+										</Cell>
+									))}
 								</View>
-							))}
+							)}
 							{periodicLater.map((item) => (
-								<Text key={item.indicator.id} className="text-sm text-muted">
+								<Text
+									key={item.indicator.id}
+									className="px-1 text-sm text-muted"
+								>
 									{item.indicator.name} : prochain bilan à partir du{" "}
 									{format(dateOfDayKey(item.state.next ?? day), "d MMMM", {
 										locale: fr,

@@ -114,7 +114,7 @@ function PinnedRow(props: {
 					<Text
 						className={
 							trend?.tone === "good"
-								? "text-sm font-semibold text-success"
+								? "text-sm font-semibold text-success-text"
 								: "text-sm font-semibold"
 						}
 					>

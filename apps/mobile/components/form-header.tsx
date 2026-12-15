@@ -25,7 +25,7 @@ function HeaderTextButton(props: {
 					"text-base",
 					props.isPrimary && "font-semibold",
 					props.isDisabled
-						? "text-muted opacity-60"
+						? "text-muted"
 						: props.isPrimary
 							? "text-accent"
 							: "text-foreground",

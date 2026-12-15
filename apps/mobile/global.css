@@ -6,13 +6,24 @@
 @source "../../node_modules/heroui-native/lib";
 
 /* HeroUI semantic tokens (background, surface, muted, accent, danger…) with
-   the brand teal as accent. chart-1…5: the series of a chart and the colored
-   badges, distinct hues readable on the background of each theme. */
+   the brand teal as accent. In the light theme muted, accent and danger are
+   darker than HeroUI's so that text in them reaches 4.5:1 (WCAG AA) on the
+   background, a card and a gray block, and white text on accent and danger
+   too. success and warning are fills made to carry dark text: text in their
+   color takes success-text and warning-text. chart-1…5: the series of a chart
+   and the tint of the day badges, distinct hues for marks, not for text. */
 @layer theme {
 	:root {
 		@variant light {
-			--accent: oklch(0.6 0.118 184.7);
+			--muted: oklch(0.46 0.0138 285.94);
+
+			--accent: oklch(0.5 0.105 184.7);
 			--accent-foreground: oklch(0.9911 0 0);
+
+			--danger: oklch(0.5 0.2 25.74);
+
+			--success-text: oklch(0.47 0.13 150.81);
+			--warning-text: oklch(0.49 0.11 72.33);
 
 			--chart-1: oklch(0.6 0.118 184.7);
 			--chart-2: oklch(0.56 0.2 300);
@@ -24,6 +35,10 @@
 		@variant dark {
 			--accent: oklch(0.72 0.13 181);
 			--accent-foreground: oklch(0.2103 0.0059 285.89);
+
+			/* HeroUI's dark success and warning, already readable as text */
+			--success-text: oklch(0.7329 0.1935 150.81);
+			--warning-text: oklch(0.8203 0.1388 76.34);
 
 			--chart-1: oklch(0.72 0.13 181);
 			--chart-2: oklch(0.72 0.15 300);
@@ -40,4 +55,6 @@
 	--color-chart-3: var(--chart-3);
 	--color-chart-4: var(--chart-4);
 	--color-chart-5: var(--chart-5);
+	--color-success-text: var(--success-text);
+	--color-warning-text: var(--warning-text);
 }
