@@ -20,6 +20,7 @@ import { IndicatorName } from "@/components/indicator-help";
 import { ProgressRing } from "@/components/progress-ring";
 import { Screen } from "@/components/screen";
 import { Text } from "@/components/ui/text";
+import { WeekSummaryCard } from "@/components/week-summary-card";
 import { WeeklyBars } from "@/components/weekly-bars";
 import {
 	compareToStart,
@@ -175,7 +176,7 @@ function LinkRow(props: {
 }
 
 // The « Synthèse » view of the Progrès tab: the pinned indicators first, the regularity of the last
-// weeks, the figures (sessions, trophies, body weight), and the links to the statistics and the
+// weeks, the figures (sessions, trophies, body weight), the week's summary to copy or share, and the links to the statistics and the
 // day-by-day view. `header` stays above the scrolling part (the view picker).
 export function ProgressSummary(props: { header: ViewProps["children"] }) {
 	const router = useRouter();
@@ -360,6 +361,11 @@ export function ProgressSummary(props: { header: ViewProps["children"] }) {
 					</Pressable>
 				</View>
 			)}
+
+			<View className="gap-2">
+				<SectionLabel label="Résumé de la semaine" />
+				<WeekSummaryCard />
+			</View>
 
 			<View className="rounded-2xl bg-surface px-4">
 				<LinkRow
