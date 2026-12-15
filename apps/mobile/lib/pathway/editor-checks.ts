@@ -120,7 +120,44 @@ export function expectedDaysOf(
 	return { ok: true, days };
 }
 
-export type PathwayField = "name" | "baseline" | `stage:${string}`;
+export type PathwayField =
+	| "name"
+	| "baseline"
+	| `stage:${string}`
+	/** The watch rules of every stage */
+	| "watch";
+
+/**
+ * The episodes left with nothing to read once the watch rules they listed were deleted: the stage of
+ * each (null: a watch rule of every stage) and the problem
+ */
+export function episodeIssues(
+	doc: Pick<PathwayDocument, "stages" | "watch">,
+): { stageId: string | null; message: string }[] {
+	const rules = new Set(
+		[...doc.watch, ...doc.stages.flatMap((stage) => stage.criteria)]
+			.filter((c) => c.role === "watch" && c.kind === "indicator")
+			.map((c) => c.id),
+	);
+	const located = [
+		...doc.stages.flatMap((stage) =>
+			stage.criteria.map((c) => ({ c, stageId: stage.id as string | null })),
+		),
+		...doc.watch.map((c) => ({ c, stageId: null })),
+	];
+	return located
+		.filter(
+			({ c }) =>
+				c.kind === "episode" &&
+				!c.indicator_id &&
+				!(c.episode_rule_ids ?? []).some((id) => rules.has(id)),
+		)
+		.map(({ stageId }) => ({
+			stageId,
+			message:
+				"Un épisode ne lit plus aucun point de vigilance : garde-en un, ou supprime cet épisode.",
+		}));
+}
 
 /** Every problem of a pathway's form, in the order of the screen; empty when it can be saved */
 export function pathwayIssues(
@@ -146,10 +183,20 @@ export function pathwayIssues(
 		}
 		seen.add(key);
 	}
+	for (const problem of episodeIssues(doc)) {
+		issues.push({
+			field: problem.stageId === null ? "watch" : `stage:${problem.stageId}`,
+			message: problem.message,
+		});
+	}
 	const usesBaseline = [
 		...doc.watch,
 		...doc.stages.flatMap((stage) => stage.criteria),
-	].some((c) => c.reference === "baseline" && !c.reference_days);
+	].some(
+		(c) =>
+			c.reference === "baseline" &&
+			(!c.reference_days || c.reference_cap_plus !== null),
+	);
 	if (doc.baseline_from === null && usesBaseline) {
 		issues.push({
 			field: "baseline",

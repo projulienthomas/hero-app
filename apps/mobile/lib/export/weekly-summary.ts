@@ -173,9 +173,10 @@ function referenceNote(result: CriterionResult): string {
 	return ` · référence : ${formatNumber(Math.round(result.reference * 10) / 10)}`;
 }
 
-/** A watch rule read day by day or against a rolling reference: its state is worth showing */
+/** A watch rule read day by day, against a rolling reference or on episodes: its state is worth showing */
 const showsState = (result: CriterionResult) =>
 	result.criterion.aggregate === "consecutive_days" ||
+	result.criterion.kind === "episode" ||
 	Boolean(result.criterion.reference_days);
 
 const TRANSITION_LABELS: Record<TransitionKind, string> = {

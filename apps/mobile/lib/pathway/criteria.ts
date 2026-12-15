@@ -1,11 +1,14 @@
 // Evaluating the criteria of the current stage (ADR-0004). Each criterion reads a window ending
 // today, cut at the day the stage was entered: nothing from before the stage counts. A day without a
 // value is absent, never a zero, and a window with fewer values than the criterion asks for is
-// "insufficient data", never a failure. A performance criterion reads the working sets of its movement
+// "insufficient data", never a failure. An episode criterion reads "episode days": a day on which one
+// of its watch rules (evaluated as of that day) was triggered, or its yes / no indicator was « oui »;
+// it counts them, measures the current episode, or counts the episodes that began in the window. A performance criterion reads the working sets of its movement
 // logged in the window (one session must hold them all), and with perf_within_tolerance only the
 // sessions whose feel stayed within the slot's tolerance. A manual criterion is only ever confirmed by
 // the user. The reference of a criterion is the pathway's fixed period, or the days before the window
-// (a rolling reference, its mean or median, without the days a yes / no indicator marks). Days in a row
+// (a rolling reference, its mean or median, without the days a yes / no indicator marks, possibly
+// read further back and capped at the pathway's period plus an offset). Days in a row
 // read each day: the state starts once the condition held count_min days in a row and ends once the end
 // condition held end_count days in a row (without one, as soon as the condition no longer holds). A
 // stage can be passed once each criterion outside a group is met and each "k of n" group is ("A ou B"
@@ -18,6 +21,7 @@ import {
 	aggregateText,
 	groupText,
 	consecutiveText,
+	episodeText,
 	insufficientText,
 	matchingText,
 	minDaysText,
@@ -86,6 +90,8 @@ export type EvalContext = {
 	performances?: PerformanceFact[];
 	/** The names of the movements performance criteria read */
 	movements?: { id: string; name: string }[];
+	/** Every criterion of the pathway, for the watch rules an episode reads (evaluateStage sets it) */
+	rules?: Criterion[];
 };
 
 /** A criterion counts toward passing the stage */
@@ -257,13 +263,23 @@ export function median(values: number[]): number {
 export function referenceOf(
 	c: Pick<
 		Criterion,
-		"indicator_id" | "reference_days" | "reference_stat" | "exclude_indicator_id"
+		| "indicator_id"
+		| "reference_days"
+		| "reference_stat"
+		| "exclude_indicator_id"
+		| "reference_cap_plus"
+		| "reference_offset_days"
 	>,
 	ctx: Pick<EvalContext, "entries" | "baseline">,
 	start: DayKey,
 ): number | null {
+	// A rolling reference read further back leaves reference_offset_days days between it and `start`
+	const gap = c.reference_days ? (c.reference_offset_days ?? 0) : 0;
 	const span = c.reference_days
-		? { from: addDays(start, -c.reference_days), to: addDays(start, -1) }
+		? {
+				from: addDays(start, -(c.reference_days + gap)),
+				to: addDays(start, -(1 + gap)),
+			}
 		: ctx.baseline;
 	if (!span) return null;
 	const excluded = new Set(
@@ -277,18 +293,35 @@ export function referenceOf(
 					.map((entry) => entry.entry_date)
 			: [],
 	);
-	const values = ctx.entries
-		.filter(
-			(entry) =>
-				entry.indicator_id === c.indicator_id &&
-				entry.entry_date >= span.from &&
-				entry.entry_date <= span.to &&
-				entry.value_number !== null &&
-				!excluded.has(entry.entry_date),
-		)
-		.map((entry) => entry.value_number as number);
+	const valuesIn = (period: { from: DayKey; to: DayKey }) =>
+		ctx.entries
+			.filter(
+				(entry) =>
+					entry.indicator_id === c.indicator_id &&
+					entry.entry_date >= period.from &&
+					entry.entry_date <= period.to &&
+					entry.value_number !== null &&
+					!excluded.has(entry.entry_date),
+			)
+			.map((entry) => entry.value_number as number);
+	const values = valuesIn(span);
 	if (values.length === 0) return null;
-	return c.reference_stat === "median" ? median(values) : average(values);
+	const reference =
+		c.reference_stat === "median" ? median(values) : average(values);
+	// A cap keeps a slow drift from raising the reference: the lower of the rolling reference and the
+	// pathway's period plus the offset. Without a value over that period, the rolling reference alone.
+	if (
+		c.reference_days &&
+		c.reference_cap_plus !== null &&
+		c.reference_cap_plus !== undefined &&
+		ctx.baseline
+	) {
+		const fixed = valuesIn(ctx.baseline);
+		if (fixed.length > 0) {
+			return Math.min(reference, average(fixed) + c.reference_cap_plus);
+		}
+	}
+	return reference;
 }
 
 /**
@@ -404,6 +437,163 @@ function evaluateConsecutive(
 		}),
 		since,
 		reference,
+	};
+}
+
+/** What one day reads for an episode: whether it is an episode day, whether anything was read */
+type EpisodeDay = { episode: boolean; known: boolean };
+
+/** The watch rules an episode reads: watch rules of the pathway read from an indicator */
+export function episodeRules(
+	c: Pick<Criterion, "episode_rule_ids">,
+	rules: Criterion[],
+): Criterion[] {
+	const ids = c.episode_rule_ids ?? [];
+	return rules.filter(
+		(rule) =>
+			ids.includes(rule.id) &&
+			rule.role === "watch" &&
+			rule.kind === "indicator",
+	);
+}
+
+/**
+ * Each day from `from` to the context's today, as an episode reads it: an episode day when one of its
+ * watch rules, evaluated as of that day, is triggered, or when its yes / no indicator is « oui ». A
+ * day is known when the yes / no indicator or the indicator of one of the rules has a value on it.
+ */
+function episodeDays(
+	c: Criterion,
+	ctx: EvalContext,
+	sources: Criterion[],
+	from: DayKey,
+): Map<DayKey, EpisodeDay> {
+	const days = new Map<DayKey, EpisodeDay>();
+	if (from > ctx.today) return days;
+	const read = new Set(
+		[c.indicator_id, ...sources.map((rule) => rule.indicator_id)].filter(
+			(id): id is string => id !== null,
+		),
+	);
+	const known = new Set<DayKey>();
+	const yes = new Set<DayKey>();
+	for (const entry of ctx.entries) {
+		if (
+			entry.value_number === null ||
+			entry.entry_date < from ||
+			entry.entry_date > ctx.today ||
+			!read.has(entry.indicator_id)
+		) {
+			continue;
+		}
+		known.add(entry.entry_date);
+		if (entry.indicator_id === c.indicator_id && entry.value_number === 1) {
+			yes.add(entry.entry_date);
+		}
+	}
+	for (const day of dayRange(from, ctx.today)) {
+		const episode =
+			yes.has(day) ||
+			sources.some(
+				(rule) =>
+					evaluateCriterion(rule, { ...ctx, today: day }).status === "met",
+			);
+		days.set(day, { episode, known: episode || known.has(day) });
+	}
+	return days;
+}
+
+/**
+ * An episode criterion over its window: the episode days (matching_days), the current episode
+ * (consecutive_days: the episode days in a row up to the last day with something read, so that a day
+ * not noted yet does not end it) or the episodes that began in the window (starts: an episode day
+ * after a day that was not one). Fewer known days than min_entries is "insufficient data".
+ */
+function evaluateEpisode(
+	c: Criterion,
+	ctx: EvalContext,
+	base: Pick<CriterionResult, "criterion" | "rule">,
+): CriterionResult {
+	const sources = episodeRules(c, ctx.rules ?? []);
+	const start = windowStart(c.window_days, ctx);
+	const read = episodeDays(c, ctx, sources, addDays(start, -1));
+	const days = start > ctx.today ? [] : dayRange(start, ctx.today);
+	const counted = days.filter((day) => read.get(day)?.known).length;
+	const possible = days.length;
+	const needed = c.min_entries ?? 1;
+	const insufficient = (text: string, progress: number | null) => ({
+		...base,
+		status: "insufficient_data" as const,
+		value: null,
+		target: null,
+		counted,
+		possible,
+		progress,
+		text,
+	});
+	if (sources.length === 0 && !c.indicator_id) {
+		return insufficient("Points de vigilance introuvables", null);
+	}
+	if (counted < needed) {
+		return insufficient(
+			insufficientText(counted, needed, "jour"),
+			counted / needed,
+		);
+	}
+	const isEpisode = (day: DayKey) => read.get(day)?.episode ?? false;
+
+	if (c.aggregate === "matching_days") {
+		const matching = days.filter(isEpisode).length;
+		const met =
+			(c.count_min === null || matching >= c.count_min) &&
+			(c.count_max === null || matching <= c.count_max);
+		return {
+			...base,
+			status: met ? "met" : "not_met",
+			value: matching,
+			target: c.count_min ?? c.count_max,
+			counted,
+			possible,
+			progress: c.count_min !== null ? clamp(matching / c.count_min) : null,
+			text: episodeText(c, { count: matching, possible, since: null }),
+		};
+	}
+
+	const required = c.count_min ?? 1;
+	if (c.aggregate === "starts") {
+		const starts = days.filter(
+			(day) => isEpisode(day) && !isEpisode(addDays(day, -1)),
+		).length;
+		const met = starts >= required;
+		return {
+			...base,
+			status: met ? "met" : "not_met",
+			value: starts,
+			target: required,
+			counted,
+			possible,
+			progress: clamp(starts / required),
+			text: episodeText(c, { count: starts, possible, since: null }),
+		};
+	}
+
+	// consecutive_days: the days at the end with nothing read yet are left out
+	let last = days.length - 1;
+	while (last >= 0 && !read.get(days[last])?.known) last -= 1;
+	let run = 0;
+	while (last - run >= 0 && isEpisode(days[last - run])) run += 1;
+	const since = run > 0 ? days[last - run + 1] : null;
+	const met = run >= required;
+	return {
+		...base,
+		status: met ? "met" : "not_met",
+		value: run,
+		target: required,
+		counted,
+		possible,
+		progress: met ? 1 : clamp(run / required),
+		text: episodeText(c, { count: run, possible, since: met ? since : null }),
+		since: met ? since : null,
 	};
 }
 
@@ -613,12 +803,15 @@ export function evaluateCriterion(
 			excludeName:
 				ctx.indicators.find((item) => item.id === c.exclude_indicator_id)
 					?.name ?? null,
+			ruleNames: episodeRuleNames(c, ctx.rules ?? []),
 		}),
 	};
 
 	switch (c.kind) {
 		case "indicator":
 			return evaluateIndicator(c, ctx, base);
+		case "episode":
+			return evaluateEpisode(c, ctx, base);
 		case "sessions":
 			return evaluateSessions(c, ctx, base);
 		case "performance":
@@ -696,8 +889,10 @@ export function evaluateStage(
 	stageId: string,
 	criteria: Criterion[],
 	groups: CriterionGroup[],
-	ctx: EvalContext,
+	context: EvalContext,
 ): StageEvaluation {
+	// An episode reads the pathway's watch rules: every criterion given here
+	const ctx = context.rules ? context : { ...context, rules: criteria };
 	const own = [...criteria].sort(byPosition);
 	const stageGroups = groups
 		.filter((group) => group.stage_id === stageId)
@@ -770,10 +965,24 @@ export function evaluateStage(
 export const isTriggered = (result: CriterionResult) =>
 	result.criterion.role === "watch" && result.status === "met";
 
+/**
+ * The names of the watch rules an episode reads, in its order: each one's label. A rule no longer in
+ * the pathway is left out.
+ */
+export function episodeRuleNames(
+	c: Pick<Criterion, "episode_rule_ids">,
+	rules: Criterion[],
+): string[] {
+	return (c.episode_rule_ids ?? []).flatMap((id) => {
+		const rule = rules.find((item) => item.id === id);
+		return rule ? [rule.label ?? "Point de vigilance sans nom"] : [];
+	});
+}
+
 /** A criterion of a stage that is not current: its rule only, nothing evaluated */
 export function ruleOnly(
 	c: Criterion,
-	names: Pick<EvalContext, "indicators" | "days" | "movements">,
+	names: Pick<EvalContext, "indicators" | "days" | "movements" | "rules">,
 ): CriterionResult {
 	return {
 		criterion: c,
@@ -794,6 +1003,7 @@ export function ruleOnly(
 			excludeName:
 				names.indicators.find((item) => item.id === c.exclude_indicator_id)
 					?.name ?? null,
+			ruleNames: episodeRuleNames(c, names.rules ?? []),
 		}),
 		text: "",
 	};

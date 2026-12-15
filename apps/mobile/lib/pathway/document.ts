@@ -51,6 +51,12 @@ export type CriterionDraft = {
 	end_threshold: number | null;
 	end_count: number | null;
 	perf_within_tolerance: boolean;
+	/** A rolling reference capped at the pathway's period plus this offset */
+	reference_cap_plus: number | null;
+	/** A rolling reference read this many days further back */
+	reference_offset_days: number | null;
+	/** An episode: the watch rules of the pathway it reads; null for every other kind */
+	episode_rule_ids: string[] | null;
 };
 
 export type GroupDraft = { id: string; label: string | null; min_met: number };
@@ -129,6 +135,9 @@ export function criterionDraft(c: Criterion): CriterionDraft {
 		end_threshold: c.end_threshold ?? null,
 		end_count: c.end_count ?? null,
 		perf_within_tolerance: c.perf_within_tolerance ?? false,
+		reference_cap_plus: c.reference_cap_plus ?? null,
+		reference_offset_days: c.reference_offset_days ?? null,
+		episode_rule_ids: c.episode_rule_ids ? [...c.episode_rule_ids] : null,
 	};
 }
 
@@ -221,6 +230,15 @@ export function newCriterion(
 				perf_sets: 3,
 				perf_reps: 10,
 			};
+		case "episode":
+			return {
+				...base,
+				aggregate: "matching_days",
+				count_max: 0,
+				window_days: 14,
+				min_entries: 7,
+				episode_rule_ids: [],
+			};
 	}
 }
 
@@ -246,6 +264,9 @@ function noAdvancedReference() {
 		end_comparator: null,
 		end_threshold: null,
 		end_count: null,
+		reference_cap_plus: null,
+		reference_offset_days: null,
+		episode_rule_ids: null,
 	};
 }
 
@@ -279,7 +300,9 @@ export type CriterionField =
 	| "perf_condition"
 	| "reference_days"
 	/** The end condition of days in a row */
-	| "end";
+	| "end"
+	/** What an episode reads: its watch rules and its yes / no indicator */
+	| "episode_rule_ids";
 
 /**
  * The checks of the database's pathway_criteria_shape, in French, before a criterion is kept: null
@@ -378,6 +401,29 @@ export function criterionIssue(
 							"La référence glissante va de 2 à 180 jours.",
 						);
 					}
+					if (
+						c.reference_offset_days !== null &&
+						(!Number.isInteger(c.reference_offset_days) ||
+							c.reference_offset_days < 1 ||
+							c.reference_offset_days > 180)
+					) {
+						return issue(
+							"reference_days",
+							"Le décalage de la référence va de 1 à 180 jours.",
+						);
+					}
+					if (
+						c.reference_cap_plus !== null &&
+						!Number.isFinite(c.reference_cap_plus)
+					) {
+						return issue("reference_days", "Indique la marge du plafond.");
+					}
+					if (c.reference_cap_plus !== null && !options.hasBaseline) {
+						return issue(
+							"reference",
+							"Le plafond se lit sur la période de référence : ce parcours n’en a pas.",
+						);
+					}
 				} else if (!options.hasBaseline) {
 					return issue(
 						"reference",
@@ -455,6 +501,8 @@ export function criterionIssue(
 		}
 		case "performance":
 			return performanceIssue(c, windowOk(false) ? null : windowIssue);
+		case "episode":
+			return episodeIssue(c, windowOk(true) ? null : windowIssue);
 		case "sessions": {
 			if (c.session_measure === "adherence") {
 				if (c.threshold === null || c.threshold < 1 || c.threshold > 100) {
@@ -472,6 +520,85 @@ export function criterionIssue(
 			}
 			return windowOk(false) ? null : windowIssue;
 		}
+	}
+}
+
+// The checks of an episode: something to read, a window, the days with something read, the count
+function episodeIssue(
+	c: CriterionDraft,
+	windowIssue: { field: CriterionField; message: string } | null,
+): { field: CriterionField; message: string } | null {
+	const issue = (field: CriterionField, message: string) => ({
+		field,
+		message,
+	});
+	if ((c.episode_rule_ids ?? []).length === 0 && !c.indicator_id) {
+		return issue(
+			"episode_rule_ids",
+			"Choisis au moins un point de vigilance ou un indicateur oui / non.",
+		);
+	}
+	if (windowIssue) return windowIssue;
+	const window = c.window_days as number;
+	if (
+		c.min_entries === null ||
+		!Number.isInteger(c.min_entries) ||
+		c.min_entries < 1 ||
+		c.min_entries > window
+	) {
+		return issue(
+			"min_entries",
+			"Le nombre de jours renseignés nécessaires va de 1 à la taille de la fenêtre.",
+		);
+	}
+	const within = (value: number | null, min: number) =>
+		value !== null &&
+		Number.isInteger(value) &&
+		value >= min &&
+		value <= window;
+	switch (c.aggregate) {
+		case "matching_days":
+			if (c.count_min === null && c.count_max === null) {
+				return issue(
+					"count_min",
+					"Indique un nombre de jours minimal ou maximal.",
+				);
+			}
+			if (c.count_min !== null && !within(c.count_min, 1)) {
+				return issue(
+					"count_min",
+					"Le nombre de jours minimal va de 1 à la taille de la fenêtre.",
+				);
+			}
+			if (c.count_max !== null && !within(c.count_max, 0)) {
+				return issue(
+					"count_max",
+					"Le nombre de jours maximal va de 0 à la taille de la fenêtre.",
+				);
+			}
+			if (
+				c.count_min !== null &&
+				c.count_max !== null &&
+				c.count_max < c.count_min
+			) {
+				return issue(
+					"count_max",
+					"Le maximum ne peut pas être inférieur au minimum.",
+				);
+			}
+			return null;
+		case "consecutive_days":
+		case "starts":
+			return within(c.count_min, 1)
+				? null
+				: issue(
+						"count_min",
+						c.aggregate === "starts"
+							? "Le nombre d’épisodes va de 1 à la taille de la fenêtre."
+							: "Le nombre de jours de suite va de 1 à la taille de la fenêtre.",
+					);
+		default:
+			return issue("aggregate", "Choisis ce que l’épisode compte.");
 	}
 }
 
@@ -607,6 +734,10 @@ export function cleanCriterion(c: CriterionDraft): CriterionDraft {
 				reference_mode: baseline ? c.reference_mode : "absolute",
 				reference_days: baseline ? c.reference_days : null,
 				reference_stat: baseline && c.reference_days ? c.reference_stat : null,
+				reference_cap_plus:
+					baseline && c.reference_days ? c.reference_cap_plus : null,
+				reference_offset_days:
+					baseline && c.reference_days ? c.reference_offset_days : null,
 				exclude_indicator_id: baseline ? c.exclude_indicator_id : null,
 				window_days: c.window_days,
 				min_entries: c.min_entries,
@@ -615,6 +746,20 @@ export function cleanCriterion(c: CriterionDraft): CriterionDraft {
 				end_comparator: ends ? c.end_comparator : null,
 				end_threshold: ends ? c.end_threshold : null,
 				end_count: ends ? c.end_count : null,
+			};
+		}
+		case "episode": {
+			const matching = c.aggregate === "matching_days";
+			return {
+				...cleared,
+				...none,
+				indicator_id: c.indicator_id,
+				aggregate: c.aggregate,
+				window_days: c.window_days,
+				min_entries: c.min_entries,
+				count_min: c.count_min,
+				count_max: matching ? c.count_max : null,
+				episode_rule_ids: [...(c.episode_rule_ids ?? [])],
 			};
 		}
 		case "sessions": {
@@ -630,6 +775,24 @@ export function cleanCriterion(c: CriterionDraft): CriterionDraft {
 			};
 		}
 	}
+}
+
+/**
+ * The labels of the watch rules an episode reads, in its order, from the document being edited (a
+ * rule without a label reads « Point de vigilance sans nom »)
+ */
+export function episodeRuleLabels(
+	doc: Pick<PathwayDocument, "stages" | "watch">,
+	c: Pick<CriterionDraft, "episode_rule_ids">,
+): string[] {
+	const rules = [
+		...doc.watch,
+		...doc.stages.flatMap((stage) => stage.criteria),
+	];
+	return (c.episode_rule_ids ?? []).flatMap((id) => {
+		const rule = rules.find((item) => item.id === id);
+		return rule ? [rule.label ?? "Point de vigilance sans nom"] : [];
+	});
 }
 
 /** A group must be able to be met: problems in French, or null */

@@ -495,6 +495,10 @@ const indicatorCriterion = z
 		/** A rolling reference: the days before the window (missing: the pathway's period) */
 		reference_days: integer(2, 180).nullish(),
 		reference_stat: z.enum(["mean", "median"]).nullish(),
+		/** A rolling reference read this many days further back than the days just before the window */
+		reference_offset_days: integer(1, 180).nullish(),
+		/** A rolling reference capped at the mean of the pathway's period plus baseline_plus */
+		reference_cap: z.object({ baseline_plus: z.number() }).strict().nullish(),
 		/** A yes / no indicator, by name: its « oui » days are left out of the reference */
 		exclude_indicator: text(NAME_MAX_LENGTH).nullish(),
 		/** consecutive_days: the condition that ends a triggered state, held end_count days in a row */
@@ -554,6 +558,23 @@ const performanceCriterion = z
 	})
 	.strict();
 
+const episodeCriterion = z
+	.object({
+		kind: z.literal("episode"),
+		/** Watch rules of the pathway read from an indicator, by their label: their triggered days */
+		rules: z.array(text(LABEL_MAX)).nullish(),
+		/** A yes / no indicator, by name: its « oui » days */
+		indicator: text(NAME_MAX_LENGTH).nullish(),
+		aggregate: z.enum(["matching_days", "consecutive_days", "starts"]),
+		window_days: integer(1, 180),
+		count_min: integer(1, 180).nullish(),
+		count_max: integer(0, 180).nullish(),
+		/** The days with something read needed before anything is concluded */
+		min_entries: integer(1, 180),
+		label: labelField,
+	})
+	.strict();
+
 const manualCriterion = z
 	.object({
 		kind: z.literal("manual"),
@@ -569,6 +590,7 @@ const advanceCriterion = z.discriminatedUnion("kind", [
 	minDaysCriterion,
 	manualCriterion,
 	performanceCriterion,
+	episodeCriterion,
 ]);
 
 const groupSchema = z
@@ -586,6 +608,7 @@ const stageCriterion = z.discriminatedUnion("kind", [
 	minDaysCriterion,
 	manualCriterion,
 	performanceCriterion,
+	episodeCriterion,
 	groupSchema,
 ]);
 
@@ -594,6 +617,7 @@ const watchAction = { action: z.enum(["alert", "retreat"]) };
 const watchRule = z.discriminatedUnion("kind", [
 	indicatorCriterion.extend(watchAction),
 	sessionsCriterion.extend(watchAction),
+	episodeCriterion.extend(watchAction),
 	manualCriterion.omit({ confirmed_on: true }).extend(watchAction),
 ]);
 

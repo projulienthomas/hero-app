@@ -166,6 +166,7 @@ Each criterion has a `kind`, and only the keys of its kind. `label` (up to 200 c
 | `min_days`    | `count_min` (1 to 730)                                                                                                                                                   | at least that many days in the stage (the day of entry counts as 1). Not allowed as a watch rule |
 | `performance` | `movement`, `measure`, `sets`, `reps`, `weight`, `seconds`, `window_days`, as below                                                                                      | one session holds `sets` sets of `movement` that reach the target. Not allowed as a watch rule   |
 | `manual`      | `label` (required), `confirmed_on`                                                                                                                                       | a sentence the user confirms themselves; never checked by the app                                |
+| `episode`     | `rules`, `indicator`, `aggregate`, `window_days`, `min_entries`, `count_min`, `count_max`, as below                                                                      | **episode days** over the last `window_days` days, as below                                      |
 | `group`       | `min_met` (1 to 50), `label`, `criteria` (at least `min_met` criteria, no group inside)                                                                                  | at least `min_met` of these criteria must be met (`1`: « A ou B »). Only in a stage's `criteria` |
 
 `indicator` details:
@@ -175,6 +176,8 @@ Each criterion has a `kind`, and only the keys of its kind. `label` (up to 200 c
 - `min_entries`: 1 to `window_days`, the number of values needed before anything is concluded; fewer values give "not enough data", never a result.
 - `reference`: `value` (default) or `baseline`: (average of the window) − (the reference) is compared to `threshold`; with `consecutive_days`, each day's value − the reference of that day. Needs `aggregate` `average` or `consecutive_days`, and a `baseline` on the pathway unless `reference_days` is given.
 - `reference_days` (2 to 180): a **rolling reference**, the values of the `reference_days` days before the window (before each day with `consecutive_days`) instead of the pathway's period. `reference_stat`: `mean` (default) or `median`. `exclude_indicator`: the name of a yes / no indicator; the days it is « oui » are left out of the reference. These three only with `reference: "baseline"`.
+- `reference_offset_days` (1 to 180), only with `reference_days`: the rolling reference is read that many days further back, leaving a gap before the window. With `window_days: 7`, `reference_days: 14` and `reference_offset_days: 7`, the last 7 days are compared to days 15 to 28 before today.
+- `reference_cap`: `{ "baseline_plus": 1 }`, only with `reference_days` and a `baseline` on the pathway: the reference used is the **lower** of the rolling reference and the mean of the pathway's period plus `baseline_plus`, so a slow rise does not lift the reference. Without any value over the pathway's period, the rolling reference alone. The days `exclude_indicator` marks are left out of both.
 - `end_comparator`, `end_threshold`, `end_count` (1 to 180), all three or none, only with `consecutive_days`: the state started by the days in a row lasts until this end condition held `end_count` days in a row. Without them, it ends the first day the threshold no longer holds.
 - `reference_mode`: with `reference: "baseline"` only, `absolute` (default: the difference in the indicator's unit) or `percent` (the difference divided by the baseline average, in %: `-30` with `lte` reads "30 % lower or more"). A baseline average of 0 gives "not enough data".
 - A weekly indicator is read over whole weeks: `window_days` must be a multiple of 7.
@@ -194,6 +197,14 @@ Each criterion has a `kind`, and only the keys of its kind. `label` (up to 200 c
 - `window_days` (1 to 180) is optional: missing, every session since the stage began counts.
 - `within_tolerance`: `true`, only a session whose ressenti stays within its slot's tolerance counts (every limit answered, none exceeded).
 - The app shows the best session as the current value ("Actuel : 3×18 sur 3×20"), without judging it.
+
+`episode` details:
+
+- An **episode day** is a day on which one of the watch rules named in `rules` was triggered (each evaluated as of that day, with its own window), or on which the yes / no indicator `indicator` is « oui ». At least one of `rules` and `indicator` is given.
+- `rules`: the `label` of watch rules of the **same pathway** (of a stage or of the whole pathway) that read an `indicator`; each label must match exactly one of them (any case). A rule that is itself an `episode`, or a `sessions` or `manual` rule, cannot be named.
+- `aggregate`: `matching_days` (the episode days, counted against `count_min` (1 to 180) and / or `count_max` (0 to 180); `count_max: 0` reads « no episode day »), `consecutive_days` (the current episode lasts at least `count_min` days in a row, counted up to the last day with something noted, so a day not noted yet does not end it) or `starts` (at least `count_min` episodes began in the window: an episode day after a day that was not one). `count_max` only with `matching_days`.
+- `min_entries`: 1 to `window_days`, the days with something noted (a value of `indicator` or of the indicator of a named rule) needed before anything is concluded; fewer give "not enough data".
+- As a watch rule, with `action` `retreat`: « an episode of more than 3 days » is `consecutive_days` with `count_min: 4`; « 3 episodes in 4 weeks » is `starts` with `count_min: 3` and `window_days: 28`.
 
 `confirmed_on` (a day, `manual` criteria only) is written by the export. It is applied only to a criterion the import creates; the app never confirms a criterion on its own.
 

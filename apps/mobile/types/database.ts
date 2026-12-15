@@ -614,6 +614,7 @@ export type Database = {
 						| null;
 					end_count: number | null;
 					end_threshold: number | null;
+					episode_rule_ids: string[] | null;
 					exclude_indicator_id: string | null;
 					group_id: string | null;
 					id: string;
@@ -633,8 +634,10 @@ export type Database = {
 					position: number;
 					program_day_id: string | null;
 					reference: Database["public"]["Enums"]["criterion_reference"];
+					reference_cap_plus: number | null;
 					reference_days: number | null;
 					reference_mode: Database["public"]["Enums"]["criterion_reference_mode"];
+					reference_offset_days: number | null;
 					reference_stat:
 						| Database["public"]["Enums"]["reference_statistic"]
 						| null;
@@ -663,6 +666,7 @@ export type Database = {
 						| null;
 					end_count?: number | null;
 					end_threshold?: number | null;
+					episode_rule_ids?: string[] | null;
 					exclude_indicator_id?: string | null;
 					group_id?: string | null;
 					id?: string;
@@ -684,8 +688,10 @@ export type Database = {
 					position?: number;
 					program_day_id?: string | null;
 					reference?: Database["public"]["Enums"]["criterion_reference"];
+					reference_cap_plus?: number | null;
 					reference_days?: number | null;
 					reference_mode?: Database["public"]["Enums"]["criterion_reference_mode"];
+					reference_offset_days?: number | null;
 					reference_stat?:
 						| Database["public"]["Enums"]["reference_statistic"]
 						| null;
@@ -713,6 +719,7 @@ export type Database = {
 						| null;
 					end_count?: number | null;
 					end_threshold?: number | null;
+					episode_rule_ids?: string[] | null;
 					exclude_indicator_id?: string | null;
 					group_id?: string | null;
 					id?: string;
@@ -734,8 +741,10 @@ export type Database = {
 					position?: number;
 					program_day_id?: string | null;
 					reference?: Database["public"]["Enums"]["criterion_reference"];
+					reference_cap_plus?: number | null;
 					reference_days?: number | null;
 					reference_mode?: Database["public"]["Enums"]["criterion_reference_mode"];
+					reference_offset_days?: number | null;
 					reference_stat?:
 						| Database["public"]["Enums"]["reference_statistic"]
 						| null;
@@ -1855,14 +1864,16 @@ export type Database = {
 				| "min"
 				| "max"
 				| "matching_days"
-				| "consecutive_days";
+				| "consecutive_days"
+				| "starts";
 			criterion_comparator: "lte" | "gte";
 			criterion_kind:
 				| "indicator"
 				| "sessions"
 				| "min_days"
 				| "manual"
-				| "performance";
+				| "performance"
+				| "episode";
 			criterion_reference: "value" | "baseline";
 			criterion_reference_mode: "absolute" | "percent";
 			criterion_role: "advance" | "watch";
@@ -2053,6 +2064,7 @@ export const Constants = {
 				"max",
 				"matching_days",
 				"consecutive_days",
+				"starts",
 			],
 			criterion_comparator: ["lte", "gte"],
 			criterion_kind: [
@@ -2061,6 +2073,7 @@ export const Constants = {
 				"min_days",
 				"manual",
 				"performance",
+				"episode",
 			],
 			criterion_reference: ["value", "baseline"],
 			criterion_reference_mode: ["absolute", "percent"],

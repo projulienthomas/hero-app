@@ -95,6 +95,8 @@ export function ruleText(
 		movementName?: string | null;
 		/** The yes / no indicator whose « oui » days the reference leaves out */
 		excludeName?: string | null;
+		/** An episode: the names of the watch rules it reads */
+		ruleNames?: string[];
 	},
 ): string {
 	const indicator = names.indicator;
@@ -114,7 +116,10 @@ export function ruleText(
 				const unit = indicator?.cadence === "weekly" ? "fois" : "jours";
 				return `${name} ${atThreshold(c, indicator)} ${countRange(c.count_min, c.count_max)} ${unit} sur ${window}`;
 			}
-			const label = AGGREGATE_LABELS[c.aggregate ?? "average"];
+			const label =
+				AGGREGATE_LABELS[
+					(c.aggregate ?? "average") as keyof typeof AGGREGATE_LABELS
+				];
 			if (c.reference === "baseline") {
 				const threshold =
 					c.reference_mode === "percent"
@@ -126,6 +131,8 @@ export function ruleText(
 		}
 		case "performance":
 			return performanceRule(c, names.movementName ?? null);
+		case "episode":
+			return episodeRule(c, indicator, names.ruleNames ?? []);
 		case "sessions": {
 			const of = names.dayName ? ` de ${quoted(names.dayName)}` : "";
 			const scope = scopeText(c.window_days);
@@ -145,15 +152,96 @@ export function ruleText(
  * (sans les jours « Indicateur B »)"
  */
 export function referenceRule(
-	c: Pick<Criterion, "reference_days" | "reference_stat" | "exclude_indicator_id">,
+	c: Pick<
+		Criterion,
+		| "reference_days"
+		| "reference_stat"
+		| "exclude_indicator_id"
+		| "reference_offset_days"
+		| "reference_cap_plus"
+	>,
 	excludeName: string | null,
 ): string {
 	const without = c.exclude_indicator_id
-		? ` (sans les jours « ${excludeName ?? "?"} »)`
+		? `sans les jours « ${excludeName ?? "?"} »`
 		: "";
-	if (!c.reference_days) return `la référence${without}`;
+	if (!c.reference_days) return `la référence${without ? ` (${without})` : ""}`;
 	const stat = c.reference_stat === "median" ? "la médiane" : "la moyenne";
-	return `${stat} des ${plural(c.reference_days, "jour")} précédents${without}`;
+	const offset = c.reference_offset_days
+		? `, ${plural(c.reference_offset_days, "jour")} plus tôt`
+		: "";
+	const cap =
+		c.reference_cap_plus !== null && c.reference_cap_plus !== undefined
+			? `au plus la période de référence ${c.reference_cap_plus >= 0 ? "+" : ""}${formatNumber(c.reference_cap_plus)}`
+			: "";
+	const notes = [without, cap].filter(Boolean).join(", ");
+	return `${stat} des ${plural(c.reference_days, "jour")} précédents${offset}${notes ? ` (${notes})` : ""}`;
+}
+
+/**
+ * What makes an episode day: "« Hausse A » ou « Hausse B » déclenché, ou « Indicateur B » à oui"
+ */
+function episodeSource(
+	ruleNames: string[],
+	indicator: Pick<Indicator, "name"> | null,
+	readsIndicator: boolean,
+): string {
+	const rules =
+		ruleNames.length > 0
+			? `${ruleNames.map((name) => `« ${name} »`).join(" ou ")} déclenché`
+			: "";
+	const yes = readsIndicator ? `« ${indicator?.name ?? "?"} » à oui` : "";
+	return [rules, yes].filter(Boolean).join(", ou ");
+}
+
+/**
+ * An episode's rule: "Aucun jour d’épisode sur 14 jours (« Hausse A » déclenché, ou « Indicateur B »
+ * à oui)", "Un épisode d’au moins 4 jours de suite, sur 28 jours (…)", "Au moins 3 épisodes commencés
+ * sur 28 jours (…)"
+ */
+function episodeRule(
+	c: Criterion,
+	indicator: Pick<Indicator, "name"> | null,
+	ruleNames: string[],
+): string {
+	const source = `(${episodeSource(ruleNames, indicator, c.indicator_id !== null)})`;
+	const window = plural(c.window_days ?? 0, "jour");
+	const count = c.count_min ?? 1;
+	if (c.aggregate === "starts") {
+		const what = count > 1 ? "épisodes commencés" : "épisode commencé";
+		return `Au moins ${formatNumber(count)} ${what} sur ${window} ${source}`;
+	}
+	if (c.aggregate === "consecutive_days") {
+		return `Un épisode d’au moins ${plural(count, "jour")} de suite, sur ${window} ${source}`;
+	}
+	if (c.count_min === null && c.count_max === 0) {
+		return `Aucun jour d’épisode sur ${window} ${source}`;
+	}
+	return `${countRange(c.count_min, c.count_max)} jours d’épisode sur ${c.window_days ?? 0} ${source}`.replace(
+		/^./,
+		(first) => first.toUpperCase(),
+	);
+}
+
+/**
+ * Where an episode stands: "2 jours d’épisode sur 14", "Épisode depuis le 3 déc. (5 jours)", "2 jours
+ * d’épisode de suite sur 4", "1 épisode commencé (3 requis)"
+ */
+export function episodeText(
+	c: Criterion,
+	state: { count: number; possible: number; since: DayKey | null },
+): string {
+	if (c.aggregate === "starts") {
+		const what = state.count > 1 ? "épisodes commencés" : "épisode commencé";
+		return `${formatNumber(state.count)} ${what} (${c.count_min ?? 1} requis)`;
+	}
+	if (c.aggregate === "consecutive_days") {
+		if (state.since !== null) {
+			return `Épisode depuis le ${shortDay(state.since)} (${plural(state.count, "jour")})`;
+		}
+		return `${plural(state.count, "jour")} d’épisode de suite sur ${c.count_min ?? 1}`;
+	}
+	return `${plural(state.count, "jour")} d’épisode sur ${state.possible}`;
 }
 
 /** "3 ou plus", "+2 ou plus" (a difference), "+10 % ou plus" */
@@ -229,9 +317,20 @@ export function consecutiveText(
 	return `${plural(state.run, unit)} de suite sur ${required}`;
 }
 
-/** "6 valeurs sur 10 nécessaires": a window without enough values yet */
-export function insufficientText(counted: number, needed: number): string {
-	return `${plural(counted, "valeur")} sur ${needed} ${needed > 1 ? "nécessaires" : "nécessaire"}`;
+/**
+ * "6 valeurs sur 10 nécessaires": a window without enough values yet; "6 jours renseignés sur 10
+ * nécessaires" for an episode, which counts the days with something read
+ */
+export function insufficientText(
+	counted: number,
+	needed: number,
+	unit: "valeur" | "jour" = "valeur",
+): string {
+	const what =
+		unit === "jour"
+			? plural(counted, "jour renseigné", "jours renseignés")
+			: plural(counted, "valeur");
+	return `${what} sur ${needed} ${needed > 1 ? "nécessaires" : "nécessaire"}`;
 }
 
 /** "12 jours sur 14 à 3 ou moins", "2 valeurs sur 4 à oui" */

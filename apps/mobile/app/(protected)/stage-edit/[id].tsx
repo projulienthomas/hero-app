@@ -18,6 +18,7 @@ import { activeIndicators } from "@/lib/journal/indicators";
 import { cadenceText } from "@/lib/pathway/cadence";
 import {
 	documentOf,
+	episodeRuleLabels,
 	LABEL_MAX,
 	NAME_MAX,
 	newCriterion,
@@ -27,7 +28,7 @@ import {
 	type PathwayDocument,
 	type StageDraft,
 } from "@/lib/pathway/document";
-import { expectedDaysOf } from "@/lib/pathway/editor-checks";
+import { episodeIssues, expectedDaysOf } from "@/lib/pathway/editor-checks";
 import { ruleText } from "@/lib/pathway/explain";
 import type { CriterionRole } from "@/lib/pathway/model";
 import { useIndicators } from "@/lib/queries/journal";
@@ -111,6 +112,7 @@ function StageForm(props: {
 				movementName:
 					props.movements.find((item) => item.id === c.movement_id)?.name ??
 					null,
+				ruleNames: episodeRuleLabels(props.document, c),
 			},
 		);
 
@@ -170,6 +172,14 @@ function StageForm(props: {
 		})),
 	});
 
+	// The pathway's document with this stage as edited
+	const withStage = (next: StageDraft): PathwayDocument => ({
+		...props.document,
+		stages: props.document.stages.map((item) =>
+			item.id === next.id ? next : item,
+		),
+	});
+
 	// Every problem of the form, in the order of the screen
 	const problems = (): FieldIssue[] => {
 		const found: FieldIssue[] = [];
@@ -178,6 +188,11 @@ function StageForm(props: {
 		const days = expectedDaysOf(expected);
 		if (!days.ok) found.push({ field: "expected", message: days.message });
 		if (problem && problem.field !== "name") found.push(problem);
+		// An episode of this stage left with no watch rule to read
+		const episode = episodeIssues(withStage(cleaned(null))).find(
+			(item) => item.stageId === stage.id,
+		);
+		if (episode) found.push({ field: "watch", message: episode.message });
 		return found;
 	};
 	const issues = submitted ? problems() : [];
@@ -193,17 +208,8 @@ function StageForm(props: {
 		const days = expectedDaysOf(expected);
 		// Checked by problems() above
 		if (!days.ok) return;
-		const next = cleaned(days.days);
 		savePathway.mutate(
-			{
-				id: props.pathwayId,
-				document: {
-					...props.document,
-					stages: props.document.stages.map((item) =>
-						item.id === next.id ? next : item,
-					),
-				},
-			},
+			{ id: props.pathwayId, document: withStage(cleaned(days.days)) },
 			{
 				onSuccess: () => guard.leave(() => router.back()),
 				onError: (error) =>
@@ -280,6 +286,7 @@ function StageForm(props: {
 				movements={props.movements}
 				groups={stage.groups}
 				hasBaseline={hasBaseline}
+				ruleNames={episodeRuleLabels(props.document, editing.criterion)}
 				onSave={keepCriterion}
 				onCancel={() => setEditing(null)}
 				scroll={scroll}
@@ -468,11 +475,12 @@ function StageForm(props: {
 				</Button>
 			</View>
 
-			<View className="gap-3">
+			<View ref={scroll.field("watch")} className="gap-3">
 				<SectionTitle
 					title="Points de vigilance de l’étape"
 					help="Même mécanique qu’un critère ; quand la règle se vérifie, l’application affiche ton message ou propose l’étape précédente."
 				/>
+				<FormError message={issueFor(issues, "watch")} />
 				{stage.criteria.some((c) => c.role === "watch") && (
 					<View className="rounded-2xl bg-surface px-4">
 						{criterionList("watch")}
