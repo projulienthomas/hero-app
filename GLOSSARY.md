@@ -353,6 +353,10 @@ _Avoid_: card (for the block as a whole), tile, dashboard item
 A short Markdown text of the last 7, 14 or 28 days (stage and criteria, watch rules, journal day by day, sessions with their sets) copied to the clipboard, to paste into a conversation with an assistant. Not a backup: the complete export is the JSON. UI: "Copier pour Claude", "Copier le bilan", "Copié".
 _Avoid_: report, weekly export, bilan médical
 
+**Week summary**:
+Seven days as compact plain text to copy or share with a coach: where each pathway stands, each daily indicator's average (or count of « oui ») with the days filled, the watch rules that held and on which days, the sessions of each program day against its cadence with the top load per movement and the minutes, the latest weekly or periodic values of the last 28 days, and a « Remarques : » line for the user. The last 7 days by default, or one of the 12 weeks before. UI: "Résumé de la semaine", "Copier", "Partager".
+_Avoid_: bilan, rapport
+
 ## Pathways
 
 **Pathway**:
