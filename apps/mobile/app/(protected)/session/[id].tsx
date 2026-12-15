@@ -1,18 +1,16 @@
 import { set as setDate } from "date-fns";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useRef, useState } from "react";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, RefreshControl, View } from "react-native";
 
-import { Button } from "heroui-native";
+import { Button, ListGroup, Separator } from "heroui-native";
 import { Screen } from "@/components/screen";
-import { SessionDaySheet } from "@/components/session-day-sheet";
-import { SessionExerciseCard } from "@/components/session-exercise-card";
+import {
+	SessionExerciseRow,
+	SlotMovementSheet,
+} from "@/components/session-exercise-card";
 import { SessionFields } from "@/components/session-fields";
 import { SessionHeader } from "@/components/session-header";
-import {
-	SessionNextExercise,
-	type NextExercise,
-} from "@/components/session-next-exercise";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import { bodyWeightProblem, parseSetNumber } from "@/lib/logged-sets";
@@ -26,15 +24,17 @@ import {
 } from "@/lib/queries/sessions";
 import type { Session } from "@/lib/queries/types";
 import { celebrateSession } from "@/lib/session/celebrate";
+import type { SessionDraft } from "@/lib/session/draft";
+import { loadDraft } from "@/lib/session/draft-storage";
+import {
+	primaryAction,
+	progressText,
+	sessionList,
+	type SessionRow,
+} from "@/lib/session/session-list";
 import { dropDraft, useFinishSession } from "@/lib/session/use-finish-session";
 import { useThemeColors } from "@/lib/theme";
-import {
-	ArrowLeftIcon,
-	CheckCircleIcon,
-	PlayIcon,
-	PlusIcon,
-	TrashIcon,
-} from "lucide-react-native";
+import { CheckCircleIcon, PlayIcon, PlusIcon } from "lucide-react-native";
 import { createTapGuard } from "@/lib/tap-guard";
 import { trophyTitle } from "@/lib/trophies";
 
@@ -82,6 +82,7 @@ function mergeLoaded(
 export default function SessionDetail() {
 	const params = useLocalSearchParams<{ id: string }>();
 	const router = useRouter();
+	const navigation = useNavigation();
 	const themeColors = useThemeColors();
 
 	// Opened from a list: its header shows at once, the rest when the session arrives
@@ -103,10 +104,13 @@ export default function SessionDetail() {
 			(d) => d.id === sessionQuery.data?.program_day_id,
 		) ?? null;
 	const isDeleting = deleteSession.isPending;
-	const [skippedExercises, setSkippedExercises] = useState<string[]>([]);
 	const [isCompleting, setIsCompleting] = useState(false);
 	const [refreshing, setRefreshing] = useState(false);
-	const [isDaySheetOpen, setIsDaySheetOpen] = useState(false);
+	// The guided session's draft of this session: its sets stay on the phone until each exercise is
+	// sent (ADR-0002), read again whenever the screen comes back
+	const [draft, setDraft] = useState<SessionDraft | null>(null);
+	// The slot with alternatives about to be logged by hand: which movement was done
+	const [choosingSlotId, setChoosingSlotId] = useState<string | null>(null);
 	// Why the body weight typed is not saved, once its field is left
 	const [bodyWeightError, setBodyWeightError] = useState<string | null>(null);
 	const [formState, setFormState] = useState<FormState>(EMPTY_FORM);
@@ -115,35 +119,6 @@ export default function SessionDetail() {
 	// Held from the tap on « Terminer » until the finish is cancelled, refused or done: a double tap
 	// stacks no second alert and finishes nothing twice (tap-guard.ts)
 	const completeGuard = useRef(createTapGuard()).current;
-
-	// First slot of the day not logged yet in this session (nor skipped), in program order
-	const getNextExercise = (): NextExercise | null => {
-		if (!day || !session) return null;
-
-		const loggedMovementIds = session.logged_exercises.map(
-			(exercise) => exercise.movement_id,
-		);
-		const loggedSlotIds = session.logged_exercises.map(
-			(exercise) => exercise.slot_id,
-		);
-
-		const nextSlot = day.slots.find(
-			(slot) =>
-				!loggedSlotIds.includes(slot.id) &&
-				!loggedMovementIds.includes(slot.movement_id) &&
-				!skippedExercises.includes(slot.id),
-		);
-		if (!nextSlot) return null;
-
-		return {
-			slotId: nextSlot.id,
-			movement: nextSlot.movement,
-			alternatives: nextSlot.alternatives.map(
-				(alternative) => alternative.movement,
-			),
-		};
-	};
-	const nextExercise = getNextExercise();
 
 	// Sync the form with the loaded session (also after each save that changed it), never with the
 	// preview from a list; a field being edited keeps what is typed
@@ -394,6 +369,30 @@ export default function SessionDetail() {
 			params: { sessionId: params.id, movementId, slotId },
 		});
 
+	const addExercise = () =>
+		router.push({
+			pathname: "/(protected)/logged-exercise/new",
+			params: { sessionId: params.id },
+		});
+
+	// The guided session, or the « Routine express » of a day run as one
+	const openRun = (isQuick: boolean) =>
+		router.push({
+			pathname: isQuick
+				? "/(protected)/quick-session"
+				: "/(protected)/guided-session",
+			params: { sessionId: params.id },
+		});
+
+	const refreshDraft = () => {
+		loadDraft(params.id).then(setDraft);
+	};
+
+	useEffect(() => {
+		refreshDraft();
+		return navigation.addListener("focus", refreshDraft);
+	}, [navigation, params.id]);
+
 	if (!session) {
 		// PGRST116: no such session (deleted, or not this account's); anything else is a load failure
 		const notFound =
@@ -419,10 +418,66 @@ export default function SessionDetail() {
 		);
 	}
 
-	const isGuidable = Boolean(session.program_day_id) && !session.is_done;
+	const hasDay = day !== null;
 	// A day run as a « Routine express » opens its checklist instead of the guided session
 	const isQuick = session.program_day?.execution_mode === "quick";
-	const exerciseCount = session.logged_exercises.length;
+	// The day's program is still loading: its slots are not known yet
+	const isDayLoading =
+		Boolean(session.program_day_id) && programQuery.isLoading;
+	const list = sessionList({
+		slots: day?.slots ?? null,
+		logged: session.logged_exercises,
+		draftSlotIds: draft ? Object.keys(draft.exercises) : [],
+		isDone: session.is_done,
+	});
+	const primary = primaryAction({
+		list,
+		isDone: session.is_done,
+		hasDay,
+		isQuick,
+		hasDraft: draft !== null,
+	});
+	const choosingSlot =
+		day?.slots.find((slot) => slot.id === choosingSlotId) ?? null;
+	const hasTodo = list.rows.some((row) => row.kind === "todo");
+
+	const pressRow = (row: SessionRow) => {
+		if (row.kind === "logged")
+			router.push({
+				pathname: "/logged-exercise/[id]",
+				params: { id: row.id },
+			});
+		else if (row.kind === "started") openRun(false);
+		else if (row.alternatives > 0) setChoosingSlotId(row.slotId);
+		else startExercise(row.movementId, row.slotId);
+	};
+
+	const pressPrimary = () => {
+		if (!primary) return;
+		if (primary.kind === "add") addExercise();
+		else if (primary.kind === "finish") handleCompleteSession();
+		else openRun(primary.kind === "routine");
+	};
+
+	const primaryLabel = !primary
+		? ""
+		: primary.kind === "start"
+			? "Commencer la séance"
+			: primary.kind === "resume"
+				? `Reprendre · ${primary.name}`
+				: primary.kind === "routine"
+					? "Ouvrir la routine"
+					: primary.kind === "add"
+						? "Ajouter un exercice"
+						: isCompleting
+							? "Enregistrement…"
+							: "Terminer la séance";
+	const PrimaryIcon =
+		primary?.kind === "add"
+			? PlusIcon
+			: primary?.kind === "finish"
+				? CheckCircleIcon
+				: PlayIcon;
 
 	return (
 		<>
@@ -433,163 +488,180 @@ export default function SessionDetail() {
 					<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
 				}
 			>
-				<SessionHeader
-					title={session.program_day?.name ?? session.label ?? "Séance libre"}
-					date={session.date_session}
-					isDone={session.is_done}
-					onOpenDay={
-						session.program_day_id ? () => setIsDaySheetOpen(true) : null
-					}
-				/>
+				<View className="gap-6">
+					<SessionHeader
+						title={session.program_day?.name ?? session.label ?? "Séance libre"}
+						date={formState.date_session || session.date_session}
+						isDone={session.is_done}
+					/>
 
-				{isPreview ? (
-					<View className="mt-6">
+					{isPreview || isDayLoading ? (
 						<ActivityIndicator />
-					</View>
-				) : (
-					<>
-						<SessionFields
-							day={dayKeyOf(
-								new Date(formState.date_session || session.date_session),
+					) : (
+						<>
+							{/* The one filled button of the screen (lib/session/session-list.ts primaryAction) */}
+							{primary && (
+								<View className="gap-2">
+									<Button
+										onPress={pressPrimary}
+										isDisabled={primary.kind === "finish" && isCompleting}
+									>
+										<PrimaryIcon
+											size={16}
+											color={themeColors.accentForeground}
+										/>
+										<Button.Label numberOfLines={1}>
+											{primaryLabel}
+										</Button.Label>
+									</Button>
+									{primary.kind === "start" && (
+										<Text className="px-1 text-sm text-muted">
+											Pas à pas : l’objectif de chaque série, puis le repos
+											chronométré.
+										</Text>
+									)}
+								</View>
 							)}
-							bodyWeight={formState.body_weight}
-							bodyWeightError={bodyWeightError}
-							comment={formState.comment}
-							lastComment={lastSession?.comment || null}
-							onDayChange={handleDayChange}
-							onBodyWeightChange={(value) => {
-								setBodyWeightError(null);
-								setFormState((prev) => ({ ...prev, body_weight: value }));
-							}}
-							onBodyWeightDone={handleBodyWeightDone}
-							onCommentChange={(value) =>
-								setFormState((prev) => ({ ...prev, comment: value }))
-							}
-							onCommentDone={handleCommentDone}
-						/>
 
-						<View>
-							<Text className="text-2xl font-bold">Exercices</Text>
-							<Text className="text-sm text-muted">
-								{exerciseCount} exercice{exerciseCount > 1 ? "s" : ""}{" "}
-								{exerciseCount > 1 ? "faits" : "fait"}
-							</Text>
+							<View className="gap-2">
+								<View className="flex-row items-end justify-between gap-3 px-1">
+									<Text
+										className="flex-1 text-xs font-semibold uppercase tracking-wide text-muted"
+										accessibilityRole="header"
+									>
+										Exercices
+									</Text>
+									<Text className="text-sm text-muted">
+										{progressText(list, hasDay)}
+									</Text>
+								</View>
 
-							{isGuidable && (
-								<Button
-									onPress={() =>
-										router.push({
-											pathname: isQuick
-												? "/(protected)/quick-session"
-												: "/(protected)/guided-session",
-											params: { sessionId: session.id },
-										})
-									}
-									className="mt-4"
-								>
-									<PlayIcon size={16} color={themeColors.accentForeground} />
-									<Button.Label>
-										{isQuick ? "Routine express" : "Séance guidée"}
-									</Button.Label>
-								</Button>
-							)}
-							<Button
-								variant={isGuidable ? "secondary" : "primary"}
-								onPress={() =>
-									router.push({
-										pathname: "/(protected)/logged-exercise/new",
-										params: { sessionId: session.id },
-									})
+								{list.rows.length === 0 && primary?.kind === "add" ? (
+									<Text className="px-1 text-muted">
+										Aucun exercice pour l’instant.
+									</Text>
+								) : (
+									<ListGroup>
+										{list.rows.map((row, index) => (
+											<Fragment
+												key={row.kind === "logged" ? row.id : row.slotId}
+											>
+												{index > 0 && <Separator className="mx-4" />}
+												<SessionExerciseRow
+													row={row}
+													onPress={() => pressRow(row)}
+												/>
+											</Fragment>
+										))}
+										{/* Outside the program: discreet, the main button already says it for a free session */}
+										{primary?.kind !== "add" && (
+											<>
+												{list.rows.length > 0 && <Separator className="mx-4" />}
+												<ListGroup.Item
+													onPress={addExercise}
+													accessibilityRole="button"
+													accessibilityHint="Saisit un exercice hors programme"
+													className="active:opacity-70"
+												>
+													<ListGroup.ItemPrefix>
+														<PlusIcon
+															size={22}
+															color={themeColors.mutedForeground}
+														/>
+													</ListGroup.ItemPrefix>
+													<ListGroup.ItemContent>
+														<ListGroup.ItemTitle>
+															Ajouter un exercice
+														</ListGroup.ItemTitle>
+													</ListGroup.ItemContent>
+													<ListGroup.ItemSuffix />
+												</ListGroup.Item>
+											</>
+										)}
+									</ListGroup>
+								)}
+
+								{hasTodo && (
+									<Text className="px-1 text-sm text-muted">
+										Touche un exercice pour le saisir à la main, hors{" "}
+										{isQuick ? "routine" : "séance guidée"}.
+									</Text>
+								)}
+							</View>
+
+							<SessionFields
+								day={dayKeyOf(
+									new Date(formState.date_session || session.date_session),
+								)}
+								bodyWeight={formState.body_weight}
+								bodyWeightError={bodyWeightError}
+								comment={formState.comment}
+								lastComment={lastSession?.comment || null}
+								onDayChange={handleDayChange}
+								onBodyWeightChange={(value) => {
+									setBodyWeightError(null);
+									setFormState((prev) => ({ ...prev, body_weight: value }));
+								}}
+								onBodyWeightDone={handleBodyWeightDone}
+								onCommentChange={(value) =>
+									setFormState((prev) => ({ ...prev, comment: value }))
 								}
-								className="my-4"
-							>
-								<PlusIcon
-									size={16}
-									color={
-										isGuidable
-											? themeColors.foreground
-											: themeColors.accentForeground
-									}
-								/>
-								<Button.Label>Ajouter un exercice</Button.Label>
-							</Button>
+								onCommentDone={handleCommentDone}
+							/>
 
-							{/* A session holds a handful of exercises: a plain list inside the scroll view */}
-							{session.logged_exercises.map((item) => (
-								<SessionExerciseCard
-									key={item.id}
-									exercise={item}
-									onPress={() =>
-										router.push({
-											pathname: "/logged-exercise/[id]",
-											params: { id: item.id },
-										})
-									}
-								/>
-							))}
-
-							{nextExercise && (
-								<SessionNextExercise
-									next={nextExercise}
-									onStart={(movementId) =>
-										startExercise(movementId, nextExercise.slotId)
-									}
-									onSkip={() =>
-										setSkippedExercises([
-											...skippedExercises,
-											nextExercise.slotId,
-										])
-									}
-								/>
-							)}
-						</View>
-
-						<View className="mt-4 flex-row gap-2">
-							<Button
-								variant="outline"
-								onPress={handleDeleteSession}
-								isDisabled={isDeleting}
-								className="flex-1"
-							>
-								<TrashIcon size={16} color={themeColors.destructive} />
-								<Button.Label>
-									{isDeleting ? "Suppression…" : "Supprimer"}
-								</Button.Label>
-							</Button>
-
-							{!session.is_done ? (
+							<View className="items-center gap-1">
+								{/* Finishing before every exercise is done: offered, never the main action */}
+								{!session.is_done && primary?.kind !== "finish" && (
+									<Button
+										variant="outline"
+										onPress={handleCompleteSession}
+										isDisabled={isCompleting}
+										className="self-stretch"
+									>
+										<Button.Label>
+											{isCompleting ? "Enregistrement…" : "Terminer la séance"}
+										</Button.Label>
+									</Button>
+								)}
 								<Button
-									onPress={handleCompleteSession}
-									isDisabled={isCompleting}
-									className="flex-1"
+									variant="ghost"
+									onPress={handleDeleteSession}
+									isDisabled={isDeleting}
 								>
-									<CheckCircleIcon
-										size={16}
-										color={themeColors.accentForeground}
-									/>
-									<Button.Label>
-										{isCompleting ? "Enregistrement…" : "Terminer"}
+									<Button.Label className="text-danger">
+										{isDeleting ? "Suppression…" : "Supprimer la séance"}
 									</Button.Label>
 								</Button>
-							) : (
-								<Button onPress={leave} className="flex-1">
-									<ArrowLeftIcon
-										size={16}
-										color={themeColors.accentForeground}
-									/>
-									<Button.Label>Retour</Button.Label>
-								</Button>
-							)}
-						</View>
-					</>
-				)}
+							</View>
+						</>
+					)}
+				</View>
 			</Screen>
 
-			<SessionDaySheet
-				isOpen={isDaySheetOpen}
-				title={day?.name ?? session.label ?? "Séance libre"}
-				slots={day?.slots ?? null}
-				onClose={() => setIsDaySheetOpen(false)}
+			<SlotMovementSheet
+				isOpen={choosingSlot !== null}
+				title={choosingSlot?.movement.name ?? ""}
+				choices={
+					choosingSlot
+						? [
+								{
+									id: choosingSlot.movement.id,
+									name: choosingSlot.movement.name,
+								},
+								...choosingSlot.alternatives.map((alternative) => ({
+									id: alternative.movement.id,
+									name: alternative.movement.name,
+									label: alternative.label,
+								})),
+							]
+						: []
+				}
+				onChoose={(movementId) => {
+					if (!choosingSlot) return;
+					setChoosingSlotId(null);
+					startExercise(movementId, choosingSlot.id);
+				}}
+				onClose={() => setChoosingSlotId(null)}
 			/>
 		</>
 	);
