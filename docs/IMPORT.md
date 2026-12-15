@@ -65,9 +65,11 @@ What the user notes in the journal ([ADR-0003](adr/0003-journal-indicators.md)).
 | `multiple`        | no                                       | choice only: `true`, several choices can be noted the same day (a list in the `journal`)                          |
 | `ask_after`       | no                                       | `{ "program": "…", "day": "…" }`: asked only on the days a session of that program day was done                    |
 | `ask_if`          | no                                       | the name of a yes / no indicator: asked only on the days it is « oui ». Never with `ask_after`, never itself      |
+| `ask_on_session_day` | no                                    | `true`: asked only on the days with a session, done or in progress. One condition at most; never `periodic`       |
+| `ask_from`, `ask_until` | no                                 | days, each optional, `ask_until` not before `ask_from`: asked only between them, both included                   |
 | `help`            | no                                       | up to 500 characters: the user's own explanation of the name, opened by the « i » next to it. Empty: no help     |
 
-A conditional indicator (`ask_after` or `ask_if`) is neither shown nor missing on the other days. Its condition is only set on an indicator the import creates; an existing indicator keeps its own.
+A conditional indicator (`ask_after`, `ask_on_session_day` or `ask_if`) is neither shown nor missing on the other days. An indicator with a period (`ask_from`, `ask_until`) is neither shown nor missing before or after it, whatever its cadence (a weekly one: the day shown is compared, not its Monday); its values stay in the history, and a value noted outside the period keeps it shown on that day. A condition and a period combine: both must hold. They are only set on an indicator the import creates; an existing indicator keeps its own.
 
 ### `movements`
 
@@ -140,6 +142,7 @@ A pathway and its stages ([ADR-0004](adr/0004-pathways.md)). Pathways are create
 | `stages`   | yes      | the stages, in order (may be empty)                                                                                   |
 | `watch`    | no       | watch rules of **every** stage                                                                                        |
 | `history`  | no       | the transitions already made, in the order they happened                                                              |
+| `reminders` | no      | dated reminders (below)                                                                                               |
 
 A **stage**:
 
@@ -213,6 +216,17 @@ Same kinds as criteria except `min_days` and `group`, plus **`action`** (require
 
 The current stage is the stage of the last transition. The history is applied **only to a pathway without any transition** (a new one, or one never started); otherwise it is left out with a warning.
 
+#### Reminders
+
+A checkpoint the user wants shown at the right time ("Bilan"), counted from the pathway's start (its first transition). From its day on, it stands on the pathway screen and in « Mon parcours » on the home screen until the user marks it done; the pathway screen also lists those to come. A reminder is never read to decide anything.
+
+| Key          | Required | Values                                                                                  |
+| ------------ | -------- | --------------------------------------------------------------------------------------- |
+| `after_days` | yes      | 0 to 3650: due that many days after the start (0: the start day, « Jour 1 » on screen) |
+| `label`      | yes      | 1 to 80 characters                                                                      |
+| `note`       | no       | up to 1000 characters                                                                   |
+| `done_on`    | no       | a day (written by the export): the day the user marked it done                          |
+
 **A transition to a deleted stage.** The database keeps a transition whose stage was deleted, with the stage's name, but refuses to write one without its stage. Such a transition is **left out**, with a warning ("Historique de « Parcours A » : 2 passages vers une étape supprimée (« Étape 2 ») ne sont pas repris."), and the next one comes from no stage, as in the account the export came from; the others are written, so the current stage is the same. When the current stage itself was the deleted one, the warning says where the pathway will stand instead (the stage before, or not started). A transition is taken as going to a deleted stage when it says `stage_deleted: true`, or when the file is an export (`format: "hero-app.export"`, also of version 1, which did not mark them) and its stage matches no stage of the pathway. In a file written for the import (`hero-app.pathway`), a stage that matches nothing stays an error: there it is a typo, not a deletion.
 
 ### `plans`
@@ -272,7 +286,7 @@ Importing the same file twice creates nothing the second time ("Rien à importer
 - **Indicator** that exists: left as it is, except its `help`: an indicator without help gets the file's; a help already written is never replaced, and a warning says so when it differs from the file's. A different `type` is an error that stops the import (a type never changes).
 - **Movement** that exists (own or library): reused, left as it is.
 - **Program** that exists: reused, archived or not; the import never archives, unarchives or makes it active. Its **days** that exist are left as they are, except their **cadence** and their **mode**, set to the file's when the file gives them. A day of the file missing from the program is created with its slots. A day that exists but has no exercise (an import cut short) gets the file's slots. A day with as many exercises as the file is compared with it: configured as the file says, nothing is said; holding the file's movements still as `save_program_day` left them (3 default sets, no setting, superset or reason: an import cut before `save_slot`), its slots get the file's settings, supersets, sets and reasons; otherwise, as for a day with another number of exercises, it keeps them and a warning says so.
-- **Pathway** that exists: same id and position. Its name, note and baseline become the file's. **Stages are matched by name**: a matched stage keeps its id and takes the file's length, note, days, groups and criteria. **Criteria are replaced** by the file's; a criterion identical to a saved one keeps its id, so a confirmed manual criterion stays confirmed as long as its words do not change. Stages saved but missing from the file are **kept**, after the file's (a warning lists them): the import never deletes a stage. **Transitions are never changed.** Its archive and its confirmed manual criteria are the account's: when the file archives it or confirms a criterion it already has and the account does not (the user's change, or an import cut right after `save_pathway`), they are kept and a warning says so; a manual criterion the import adds to it gets the file's confirmation.
+- **Pathway** that exists: same id and position. Its name, note and baseline become the file's. **Stages are matched by name**: a matched stage keeps its id and takes the file's length, note, days, groups and criteria. **Criteria are replaced** by the file's; a criterion identical to a saved one keeps its id, so a confirmed manual criterion stays confirmed as long as its words do not change. Stages saved but missing from the file are **kept**, after the file's (a warning lists them): the import never deletes a stage. **Transitions are never changed.** **Reminders** are matched by `after_days` and `label` (any case): one the pathway lacks is added, one it has is left as it is (its note and whether it is done are the account's). Its archive and its confirmed manual criteria are the account's: when the file archives it or confirms a criterion it already has and the account does not (the user's change, or an import cut right after `save_pathway`), they are kept and a warning says so; a manual criterion the import adds to it gets the file's confirmation.
 - **Place** that exists, by name: left as it is (its equipment is the account's). A session of the file goes to the place of its `place` name.
 - **Alternative** that a day already has: its dose is compared with the file's as its reason is; a day configured as the file says is left as it is.
 - **Plan** that exists, by name: reused as it is (note, archive). A **goal** that its plan has, by title: left as it is. An indicator, a program or a pathway already in another plan stays there (a warning says so); one in no plan, or created by the import, goes to the file's plan. `active` only makes a plan followed in an account that follows none.
@@ -339,7 +353,7 @@ Exercises are written with `save_exercise`, as when they are logged, with an id 
 
 ## The export reads back
 
-The complete JSON export (Réglages → Exporter mes données) writes `format: "hero-app.export"`, `version: 4`: `places`, `plans` with their goals, `indicators`, `journal`, `movements` (the user's own), `movement_settings`, `programs`, `pathways` (with their `history`) and `sessions` with the keys above. Imported into an empty account, it gives the same plans (the active one followed) and goals, indicators, journal, movements and their settings, programs, pathways, history and sessions with their sets, and the trophies follow; imported again, or into the account it came from, it plans nothing.
+The complete JSON export (Réglages → Exporter mes données) writes `format: "hero-app.export"`, `version: 4`: `places`, `plans` with their goals, `indicators`, `journal`, `movements` (the user's own), `movement_settings`, `programs`, `pathways` (with their `history` and `reminders`) and `sessions` with the keys above. Imported into an empty account, it gives the same plans (the active one followed) and goals, indicators, journal, movements and their settings, programs, pathways, history and sessions with their sets, and the trophies follow; imported again, or into the account it came from, it plans nothing.
 
 What it does not bring back, on purpose:
 

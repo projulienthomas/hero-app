@@ -37,6 +37,11 @@ export type Indicator = {
 	ask_after_program_day_id?: string | null;
 	/** Asked only on the days this yes / no indicator is « oui » (missing: always asked) */
 	ask_if_indicator_id?: string | null;
+	/** Asked only on the days with a session (missing: always asked) */
+	ask_on_session_day?: boolean;
+	/** Asked only from this local day on, and up to that one (missing or null: no limit) */
+	ask_from?: string | null;
+	ask_until?: string | null;
 	/** The user's own explanation of the name, behind the « i » (missing or null: no help) */
 	help?: string | null;
 };
@@ -58,6 +63,9 @@ export type IndicatorValues = Pick<
 	| "multiple"
 	| "ask_after_program_day_id"
 	| "ask_if_indicator_id"
+	| "ask_on_session_day"
+	| "ask_from"
+	| "ask_until"
 	| "help"
 >;
 
@@ -80,6 +88,11 @@ export type IndicatorDraft = {
 	/** Asked only after a session of this program day, or when this yes / no indicator is « oui » */
 	askAfterProgramDayId: string | null;
 	askIfIndicatorId: string | null;
+	/** Asked only on the days with a session */
+	askOnSessionDay: boolean;
+	/** Asked only between these local days, each optional */
+	askFrom: string | null;
+	askUntil: string | null;
 	/** The help shown behind the « i », as typed */
 	help: string;
 };
@@ -117,6 +130,9 @@ export function emptyDraft(kind: IndicatorKind = "scale"): IndicatorDraft {
 		multiple: false,
 		askAfterProgramDayId: null,
 		askIfIndicatorId: null,
+		askOnSessionDay: false,
+		askFrom: null,
+		askUntil: null,
 		help: "",
 	};
 }
@@ -159,6 +175,9 @@ export function draftFromIndicator(indicator: Indicator): IndicatorDraft {
 		multiple: indicator.kind === "choice" && indicator.multiple === true,
 		askAfterProgramDayId: indicator.ask_after_program_day_id ?? null,
 		askIfIndicatorId: indicator.ask_if_indicator_id ?? null,
+		askOnSessionDay: indicator.ask_on_session_day === true,
+		askFrom: indicator.ask_from ?? null,
+		askUntil: indicator.ask_until ?? null,
 		help: indicator.help ?? "",
 	};
 }
@@ -179,6 +198,7 @@ export type DraftField =
 	| "choices"
 	| "groupName"
 	| "interval"
+	| "window"
 	| "help";
 
 export type DraftResult =
@@ -209,6 +229,10 @@ export function validateDraft(draft: IndicatorDraft): DraftResult {
 	const help = draft.help.trim();
 	if (help.length > HELP_MAX_LENGTH) {
 		return fail(`L’aide fait au plus ${HELP_MAX_LENGTH} caractères.`, "help");
+	}
+
+	if (draft.askFrom && draft.askUntil && draft.askUntil < draft.askFrom) {
+		return fail("La fin de la période vient après son début.", "window");
 	}
 
 	let intervalDays: number | null = null;
@@ -247,6 +271,14 @@ export function validateDraft(draft: IndicatorDraft): DraftResult {
 			draft.cadence === "periodic" || draft.askAfterProgramDayId
 				? null
 				: draft.askIfIndicatorId,
+		ask_on_session_day:
+			draft.cadence !== "periodic" &&
+			!draft.askAfterProgramDayId &&
+			!draft.askIfIndicatorId &&
+			draft.askOnSessionDay,
+		// A period applies to every cadence
+		ask_from: draft.askFrom,
+		ask_until: draft.askUntil,
 		help: help === "" ? null : help,
 	};
 
@@ -342,11 +374,21 @@ export function routineIndicators<T extends Pick<Indicator, "cadence">>(
 	return indicators.filter((indicator) => indicator.cadence !== "periodic");
 }
 
-/** The columns of an indicator its condition reads */
+/** The columns of an indicator its condition and its period read */
 export type AskShape = Pick<Indicator, "id" | "cadence"> &
-	Pick<Partial<Indicator>, "ask_after_program_day_id" | "ask_if_indicator_id">;
+	Pick<
+		Partial<Indicator>,
+		| "ask_after_program_day_id"
+		| "ask_if_indicator_id"
+		| "ask_on_session_day"
+		| "ask_from"
+		| "ask_until"
+	>;
 
-/** What a condition reads on a day: the sessions (SessionFact fits) and the journal's entries */
+/**
+ * What a condition reads on a day: the sessions (SessionFact fits; a session on the day, done or in
+ * progress, makes it a session day) and the journal's entries
+ */
 export type AskContext = {
 	sessions: { programDayId: string | null; day: string; done: boolean }[];
 	entries: {
@@ -358,11 +400,32 @@ export type AskContext = {
 
 /** Whether an indicator has a condition: asked only on some days */
 export const isConditional = (indicator: AskShape) =>
-	Boolean(indicator.ask_after_program_day_id || indicator.ask_if_indicator_id);
+	Boolean(
+		indicator.ask_after_program_day_id ||
+			indicator.ask_if_indicator_id ||
+			indicator.ask_on_session_day,
+	);
+
+/** Whether an indicator is only asked during a period */
+export const hasWindow = (
+	indicator: Pick<AskShape, "ask_from" | "ask_until">,
+) => Boolean(indicator.ask_from || indicator.ask_until);
+
+/** Whether a day is inside an indicator's period, both ends included (no period: every day) */
+export function inWindow(
+	indicator: Pick<AskShape, "ask_from" | "ask_until">,
+	day: string,
+): boolean {
+	if (indicator.ask_from && day < indicator.ask_from) return false;
+	if (indicator.ask_until && day > indicator.ask_until) return false;
+	return true;
+}
 
 /**
- * Whether an indicator is asked on a day. Without a condition, always. After a program day: once a
- * session of that day is done on that day (a weekly indicator: on a day of its week up to that day).
+ * Whether an indicator is asked on a day. Without a condition nor a period, always. Outside its
+ * period, never (a weekly indicator: the day shown is compared, not its Monday). After a program day:
+ * once a session of that day is done on that day (a weekly indicator: on a day of its week up to that
+ * day). On a session day: once a session, done or in progress, is on that day (or its week up to it).
  * After a yes / no indicator: once it is « oui » for that day; not answered yet, not asked. A value
  * already noted keeps the indicator shown. Elsewhere it is neither shown nor missing.
  */
@@ -371,7 +434,7 @@ export function isAsked(
 	day: string,
 	ctx: AskContext,
 ): boolean {
-	if (!isConditional(indicator)) return true;
+	if (!isConditional(indicator) && !hasWindow(indicator)) return true;
 	const weekly = indicator.cadence === "weekly";
 	const own = weekly ? mondayOf(day) : day;
 	if (
@@ -382,9 +445,14 @@ export function isAsked(
 	) {
 		return true;
 	}
+	if (!inWindow(indicator, day)) return false;
+	if (!isConditional(indicator)) return true;
 	// The days the condition can hold on: the day, or its week up to it
 	const inScope = (key: string) =>
 		weekly ? key >= own && key <= day : key === day;
+	if (indicator.ask_on_session_day) {
+		return ctx.sessions.some((session) => inScope(session.day));
+	}
 	if (indicator.ask_after_program_day_id) {
 		return ctx.sessions.some(
 			(session) =>
@@ -410,7 +478,10 @@ export function askedIndicators<T extends AskShape>(
 	return indicators.filter((indicator) => isAsked(indicator, day, ctx));
 }
 
-/** "après une séance de « Jour 1 »", "quand « Indicateur A » vaut oui"; null without a condition */
+/**
+ * "après une séance de « Jour 1 »", "les jours de séance", "quand « Indicateur A » vaut oui"; null
+ * without a condition
+ */
 export function conditionText(
 	indicator: AskShape,
 	names: {
@@ -424,12 +495,29 @@ export function conditionText(
 				?.name ?? "?";
 		return `après une séance de « ${name} »`;
 	}
+	if (indicator.ask_on_session_day) return "les jours de séance";
 	if (indicator.ask_if_indicator_id) {
 		const name =
 			names.indicators.find((item) => item.id === indicator.ask_if_indicator_id)
 				?.name ?? "?";
 		return `quand « ${name} » vaut oui`;
 	}
+	return null;
+}
+
+/**
+ * "du 3 déc. au 10 déc.", "à partir du 3 déc.", "jusqu’au 10 déc."; null without a period. `format`
+ * writes a day (shortDay of lib/pathway/explain.ts on screen).
+ */
+export function windowText(
+	indicator: Pick<AskShape, "ask_from" | "ask_until">,
+	format: (day: string) => string,
+): string | null {
+	const from = indicator.ask_from;
+	const until = indicator.ask_until;
+	if (from && until) return `du ${format(from)} au ${format(until)}`;
+	if (from) return `à partir du ${format(from)}`;
+	if (until) return `jusqu’au ${format(until)}`;
 	return null;
 }
 

@@ -3,9 +3,12 @@ import { AlertTriangle, ChevronRight, Flag } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 
 import { HomeSection } from "@/components/home-section";
+import { DueReminderRow } from "@/components/pathway-reminders";
 import { Text } from "@/components/ui/text";
+import { dayKeyOf } from "@/lib/journal/dates";
 import { stageLineText } from "@/lib/pathway/home";
 import type { PathwayOverview } from "@/lib/pathway/overview";
+import { dueReminders } from "@/lib/pathway/reminders";
 import type { PathwayDetail } from "@/lib/queries/types";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -122,6 +125,21 @@ export function PathwayCard(props: {
 	};
 	const mainProposal = shownProposal(main);
 	const remaining = props.remaining ?? [];
+	const today = dayKeyOf(new Date());
+	// The reminders due of a pathway, under it until the user says they are done
+	const dueOf = (item: PathwayWithOverview, withName: boolean) =>
+		dueReminders(
+			item.pathway.reminders,
+			item.overview.state.startedOn,
+			today,
+		).map((reminder) => (
+			<DueReminderRow
+				key={reminder.reminder.id}
+				state={reminder}
+				today={today}
+				pathwayName={withName ? item.pathway.name : undefined}
+			/>
+		));
 
 	return (
 		<HomeSection label="Mon parcours">
@@ -185,6 +203,7 @@ export function PathwayCard(props: {
 				</View>
 			)}
 			{mainProposal && <ProposalRow item={main} text={mainProposal} />}
+			{dueOf(main, false)}
 
 			{props.tracks.map((track) => {
 				const trackState = track.overview.state;
@@ -210,6 +229,7 @@ export function PathwayCard(props: {
 							<ChevronRight size={15} color={colors.mutedForeground} />
 						</Pressable>
 						{proposal && <ProposalRow item={track} text={proposal} />}
+						{dueOf(track, true)}
 					</View>
 				);
 			})}

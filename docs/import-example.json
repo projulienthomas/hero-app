@@ -31,7 +31,8 @@
       "name": "Indicateur D",
       "type": "choice",
       "choices": ["Choix 1", "Choix 2", "Choix 3"],
-      "cadence": "daily"
+      "cadence": "daily",
+      "ask_on_session_day": true
     },
     {
       "name": "Indicateur E",
@@ -39,7 +40,9 @@
       "min": 1,
       "max": 5,
       "cadence": "weekly",
-      "lower_is_better": false
+      "lower_is_better": false,
+      "ask_from": "2026-10-15",
+      "ask_until": "2026-11-15"
     }
   ],
   "movements": [
@@ -263,6 +266,10 @@
           "effective_on": "2026-11-05",
           "note": "Note du passage."
         }
+      ],
+      "reminders": [
+        { "after_days": 41, "label": "Rappel 1", "note": "Note du rappel." },
+        { "after_days": 83, "label": "Rappel 2" }
       ]
     },
     {

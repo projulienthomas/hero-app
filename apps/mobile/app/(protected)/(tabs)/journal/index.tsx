@@ -40,6 +40,7 @@ import {
 	cadenceText,
 	groupIndicators,
 	INDICATOR_TEMPLATES,
+	inWindow,
 	type Indicator,
 } from "@/lib/journal/indicators";
 import {
@@ -199,7 +200,12 @@ export default function Journal() {
 	const periodicQuery = usePeriodicDays(periodicIds);
 	// Until their history is read, no check is offered: none would look open by mistake
 	const periodic = periodicQuery.isSuccess
-		? periodicStates(indicators, periodicQuery.data, day)
+		? periodicStates(
+				// Outside its period a check is not offered
+				indicators.filter((indicator) => inWindow(indicator, day)),
+				periodicQuery.data,
+				day,
+			)
 		: [];
 	const periodicOpen = periodic.filter((item) => item.state.open);
 	const periodicLater = periodic.filter((item) => !item.state.open);

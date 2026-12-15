@@ -394,6 +394,9 @@ async function runStep(client: Client, step: ImportStep) {
 				unwrap(await client.from("pathway_transitions").insert(transition));
 			}
 			return;
+		case "pathway_reminders":
+			unwrap(await client.from("pathway_reminders").insert(step.rows));
+			return;
 		case "movement_settings":
 			unwrap(await client.from("movement_settings").insert(step.rows));
 			return;

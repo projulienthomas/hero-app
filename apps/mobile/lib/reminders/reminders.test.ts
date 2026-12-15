@@ -503,3 +503,23 @@ test("an indicator with a condition is reminded only on the days it is asked", (
 	);
 	assert.equal(withSession[0].day, "2026-12-07");
 });
+
+test("an indicator with a period is reminded only inside it", () => {
+	const indicators = [
+		{
+			id: "indicator-a",
+			cadence: "daily" as const,
+			ask_from: "2026-12-09",
+			ask_until: "2026-12-10",
+		},
+	];
+	const plan = planReminders(
+		settings(false, true),
+		state({ indicators }),
+		MONDAY_7AM(),
+	);
+	assert.deepEqual(
+		plan.map((reminder) => reminder.day),
+		["2026-12-09", "2026-12-10"],
+	);
+});

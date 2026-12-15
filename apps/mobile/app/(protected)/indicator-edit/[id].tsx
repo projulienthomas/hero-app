@@ -6,6 +6,7 @@ import { useState } from "react";
 import { ActivityIndicator, Alert, Pressable, View } from "react-native";
 
 import { Chip } from "@/components/chip";
+import { DayField } from "@/components/day-field";
 import { FormError } from "@/components/form-error";
 import { useUnsavedChangesGuard } from "@/components/form-guard";
 import { CloseHeader, FormHeader } from "@/components/form-header";
@@ -13,6 +14,7 @@ import { FormScreen, useFormScroll } from "@/components/form-screen";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import { isSameForm } from "@/lib/form";
+import { addDays, dayKeyOf } from "@/lib/journal/dates";
 import {
 	archiveChanges,
 	draftFromIndicator,
@@ -66,7 +68,7 @@ const CADENCES: { value: IndicatorCadence; label: string; help: string }[] = [
 	},
 ];
 
-type AskMode = "always" | "day" | "indicator";
+type AskMode = "always" | "day" | "session" | "indicator";
 
 const ASK_MODES: { value: AskMode; label: string; help: string }[] = [
 	{ value: "always", label: "Toujours", help: "Demandé à chaque fois." },
@@ -74,6 +76,11 @@ const ASK_MODES: { value: AskMode; label: string; help: string }[] = [
 		value: "day",
 		label: "Après une séance",
 		help: "Demandé seulement les jours où une séance de ce jour de programme est faite. Ailleurs, il n’apparaît pas et ne manque pas.",
+	},
+	{
+		value: "session",
+		label: "Jours de séance",
+		help: "Demandé seulement les jours où tu fais une séance, quelle qu’elle soit, finie ou en cours. Ailleurs, il n’apparaît pas et ne manque pas.",
 	},
 	{
 		value: "indicator",
@@ -122,6 +129,7 @@ function IndicatorForm(props: {
 	const [pickedMode, setPickedMode] = useState<AskMode | null>(null);
 	const scroll = useFormScroll();
 
+	const today = dayKeyOf(new Date());
 	const existing = props.indicator;
 	const isDirty = !isSameForm(draft, props.initial);
 	const guard = useUnsavedChangesGuard(isDirty);
@@ -135,7 +143,9 @@ function IndicatorForm(props: {
 		? "day"
 		: draft.askIfIndicatorId
 			? "indicator"
-			: (pickedMode ?? "always");
+			: draft.askOnSessionDay
+				? "session"
+				: (pickedMode ?? "always");
 	const askHelp = ASK_MODES.find((option) => option.value === askMode);
 
 	const showError = (fallback: string) => (error: unknown) =>
@@ -469,6 +479,7 @@ function IndicatorForm(props: {
 										...draft,
 										askAfterProgramDayId: null,
 										askIfIndicatorId: null,
+										askOnSessionDay: option.value === "session",
 									});
 								}}
 							/>
@@ -494,6 +505,7 @@ function IndicatorForm(props: {
 												...draft,
 												askAfterProgramDayId: day.id,
 												askIfIndicatorId: null,
+												askOnSessionDay: false,
 											})
 										}
 									/>
@@ -517,6 +529,7 @@ function IndicatorForm(props: {
 												...draft,
 												askAfterProgramDayId: null,
 												askIfIndicatorId: item.id,
+												askOnSessionDay: false,
 											})
 										}
 									/>
@@ -525,6 +538,59 @@ function IndicatorForm(props: {
 						))}
 				</View>
 			)}
+
+			<View ref={scroll.field("window")} className="gap-2">
+				<Text className="text-lg font-semibold">Période</Text>
+				<Text className="text-sm text-muted">
+					Facultatif : pour une observation de quelques jours. Avant le début ou
+					après la fin, il n’apparaît pas et ne manque pas ; les valeurs déjà
+					notées restent dans l’historique.
+				</Text>
+				<View className="flex-row items-center justify-between gap-4">
+					<Text className="flex-1 font-medium">À partir d’un jour</Text>
+					<Host matchContents>
+						<Switch
+							value={draft.askFrom !== null}
+							onValueChange={(on) =>
+								setDraft({
+									...draft,
+									askFrom: on ? (draft.askUntil ?? today) : null,
+								})
+							}
+						/>
+					</Host>
+				</View>
+				{draft.askFrom !== null && (
+					<DayField
+						label="Début"
+						value={draft.askFrom}
+						onChange={(askFrom) => setDraft({ ...draft, askFrom })}
+					/>
+				)}
+				<View className="flex-row items-center justify-between gap-4">
+					<Text className="flex-1 font-medium">Jusqu’à un jour</Text>
+					<Host matchContents>
+						<Switch
+							value={draft.askUntil !== null}
+							onValueChange={(on) =>
+								setDraft({
+									...draft,
+									askUntil: on ? addDays(draft.askFrom ?? today, 6) : null,
+								})
+							}
+						/>
+					</Host>
+				</View>
+				{draft.askUntil !== null && (
+					<DayField
+						label="Fin"
+						value={draft.askUntil}
+						min={draft.askFrom}
+						onChange={(askUntil) => setDraft({ ...draft, askUntil })}
+					/>
+				)}
+				<FormError message={errorFor("window")} />
+			</View>
 
 			{(draft.kind === "scale" || draft.kind === "number") && (
 				<View className="gap-2">
