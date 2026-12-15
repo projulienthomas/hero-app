@@ -45,6 +45,8 @@ import {
 	type Indicator,
 } from "./indicators.ts";
 import {
+	choiceLayout,
+	choiceRows,
 	choicesOf,
 	displayValue,
 	entryDateFor,
@@ -54,6 +56,7 @@ import {
 	journalProgress,
 	latestEntry,
 	normalizeValue,
+	numberPlaceholder,
 	parseNumberInput,
 	scaleSteps,
 	type Entry,
@@ -319,6 +322,48 @@ test("a weekly indicator is noted on the Monday of the week shown", () => {
 	assert.equal(entryDateFor(weekly, "2026-03-05"), "2026-03-02");
 	assert.equal(entryDateFor(weekly, "2026-03-02"), "2026-03-02");
 	assert.equal(entryDateFor(note, "2026-03-05"), "2026-03-05");
+});
+
+test("choices are laid out in equal boxes, a grid or a list", () => {
+	assert.deepEqual(choiceLayout(["Choix 1", "Choix 2", "Choix 3"]), {
+		kind: "row",
+	});
+	assert.deepEqual(choiceLayout(["A", "B", "C", "D"]), { kind: "row" });
+	// Five short choices: three columns, never a box at its natural width
+	assert.deepEqual(choiceLayout(["A", "B", "C", "D", "E"]), {
+		kind: "grid",
+		columns: 3,
+	});
+	// A choice over 10 characters: two columns
+	assert.deepEqual(choiceLayout(["Choix numéro 1", "Choix 2"]), {
+		kind: "grid",
+		columns: 2,
+	});
+	// More than six, or one over 18 characters: a list with a tick
+	assert.deepEqual(choiceLayout(["1", "2", "3", "4", "5", "6", "7"]), {
+		kind: "list",
+	});
+	assert.deepEqual(choiceLayout(["Un choix très très long", "B"]), {
+		kind: "list",
+	});
+	assert.deepEqual(choiceLayout([]), { kind: "row" });
+	assert.deepEqual(choiceRows(["A", "B", "C", "D", "E"], 3), [
+		["A", "B", "C"],
+		["D", "E"],
+	]);
+});
+
+test("an empty number field shows its bounds, else asks to type", () => {
+	assert.equal(numberPlaceholder({ min_value: 0, max_value: 100 }), "0 à 100");
+	assert.equal(
+		numberPlaceholder({ min_value: -2.5, max_value: 3 }),
+		"-2,5 à 3",
+	);
+	assert.equal(numberPlaceholder({ min_value: 0, max_value: null }), "Saisir");
+	assert.equal(
+		numberPlaceholder({ min_value: null, max_value: null }),
+		"Saisir",
+	);
 });
 
 test("progress counts the indicators that have a value for the day", () => {

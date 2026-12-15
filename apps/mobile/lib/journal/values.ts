@@ -219,3 +219,45 @@ export function exportValue(
 	if (indicator.kind === "yes_no") return value.value_number === 1;
 	return value.value_number;
 }
+
+/**
+ * How the choices of an indicator are laid out, every box the same width: one row for 2 to 4 short
+ * choices, a grid of 3 or 2 columns, or a vertical list with a tick when there are more than 6 or one
+ * is long. A choice no longer offered but still stored counts too: it is shown, to be cleared.
+ */
+export type ChoiceLayout =
+	| { kind: "row" }
+	| { kind: "grid"; columns: 2 | 3 }
+	| { kind: "list" };
+
+const SHORT_CHOICE = 10;
+const LONG_CHOICE = 18;
+const MAX_BOXES = 6;
+
+export function choiceLayout(choices: string[]): ChoiceLayout {
+	const longest = Math.max(0, ...choices.map((choice) => choice.length));
+	if (choices.length > MAX_BOXES || longest > LONG_CHOICE) {
+		return { kind: "list" };
+	}
+	if (choices.length <= 4 && longest <= SHORT_CHOICE) return { kind: "row" };
+	return { kind: "grid", columns: longest <= SHORT_CHOICE ? 3 : 2 };
+}
+
+/** The choices in rows of `columns` boxes; the last row is shorter, its boxes keep their width */
+export function choiceRows<T>(choices: T[], columns: number): T[][] {
+	const rows: T[][] = [];
+	for (let start = 0; start < choices.length; start += columns) {
+		rows.push(choices.slice(start, start + columns));
+	}
+	return rows;
+}
+
+/** The hint of an empty number field: its bounds when both are known ("0 à 100"), else "Saisir" */
+export function numberPlaceholder(
+	indicator: Pick<Indicator, "min_value" | "max_value">,
+): string {
+	if (indicator.min_value === null || indicator.max_value === null) {
+		return "Saisir";
+	}
+	return `${formatNumber(indicator.min_value)} à ${formatNumber(indicator.max_value)}`;
+}
