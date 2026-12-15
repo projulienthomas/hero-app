@@ -693,9 +693,16 @@ export function sameDocument(a: PathwayDocument, b: PathwayDocument) {
 	return canonical(a) === canonical(b);
 }
 
-// What identifies a criterion apart from its id: its columns and the place of its group in the stage
+// What identifies a criterion apart from its id: its columns and the place of its group in the stage.
+// The rules of an episode are left out: they are resolved once every rule of the pathway has its id.
 function signature(c: CriterionDraft, groupSlot: number) {
-	return JSON.stringify({ ...c, id: null, group_id: null, groupSlot });
+	return JSON.stringify({
+		...c,
+		id: null,
+		group_id: null,
+		episode_rule_ids: null,
+		groupSlot,
+	});
 }
 
 /** Plans the import of a checked file into an account */
@@ -1246,6 +1253,9 @@ export function planImport(
 		const confirmations: { criterionId: string; confirmedOn: DayKey }[] = [];
 		let unconfirmed = 0;
 		const saved = existing ? documentOf(existing) : null;
+		// Episodes of the file, their rules still as labels until every watch rule has its id
+		const episodes: { draft: CriterionDraft; path: string }[] = [];
+		const failedRules = new Set<string>();
 
 		// A criterion of the file as the document holds it, reusing the id of an identical saved one
 		const criterion = (
@@ -1278,7 +1288,12 @@ export function planImport(
 				movement: movementId,
 				fail,
 			});
-			if (!draft) return null;
+			// A watch rule in error already has its message: an episode reading it says nothing more
+			const refused = () => {
+				if (role === "watch" && item.label) failedRules.add(key(item.label));
+				return null;
+			};
+			if (!draft) return refused();
 			const indicator = draft.indicator_id
 				? [...indicators.values()].find((i) => i.id === draft.indicator_id)
 				: undefined;
@@ -1286,7 +1301,10 @@ export function planImport(
 				weekly: indicator?.cadence === "weekly",
 				hasBaseline,
 			});
-			if (problem) return fail(path, problem);
+			if (problem) {
+				fail(path, problem);
+				return refused();
+			}
 			const withGroup = { ...draft, group_id: groupId };
 			const match = pool.find(
 				(candidate) =>
@@ -1315,7 +1333,9 @@ export function planImport(
 					unconfirmed += 1;
 				}
 			}
-			return { ...withGroup, id };
+			const result = { ...withGroup, id };
+			if (result.kind === "episode") episodes.push({ draft: result, path });
+			return result;
 		};
 
 		const stages: StageDraft[] = pathway.stages.map((stage, s) => {
@@ -1418,6 +1438,41 @@ export function planImport(
 				),
 			)
 			.filter((c): c is CriterionDraft => c !== null);
+
+		// The watch rules each episode reads, found by their label among the pathway's
+		const watchRules = [
+			...stages.flatMap((stage) => stage.criteria),
+			...watch,
+		].filter((c) => c.role === "watch");
+		for (const episode of episodes) {
+			const ids: string[] = [];
+			(episode.draft.episode_rule_ids ?? []).forEach((label, r) => {
+				const at = `${episode.path}.rules[${r}]`;
+				const found = watchRules.filter(
+					(c) => c.label !== null && key(c.label) === key(label),
+				);
+				if (found.length === 0) {
+					if (failedRules.has(key(label))) return;
+					fail(
+						at,
+						`aucun point de vigilance « ${label} » dans ce parcours : un épisode lit un point de vigilance par son « label »`,
+					);
+				} else if (found.length > 1) {
+					fail(
+						at,
+						`plusieurs points de vigilance s’appellent « ${label} » : donne-leur des « label » différents`,
+					);
+				} else if (found[0].kind !== "indicator") {
+					fail(
+						at,
+						`« ${label} » ne lit pas un indicateur : un épisode ne peut pas le lire`,
+					);
+				} else if (!ids.includes(found[0].id)) {
+					ids.push(found[0].id);
+				}
+			});
+			episode.draft.episode_rule_ids = ids;
+		}
 
 		pathwayStages.set(key(name), { id: pathwayId, stages });
 		const document: PathwayDocument = {
@@ -1733,8 +1788,53 @@ function criterionFromFile(
 		end_threshold: null,
 		end_count: null,
 		perf_within_tolerance: false,
+		reference_cap_plus: null,
+		reference_offset_days: null,
+		episode_rule_ids: null,
 	};
 	switch (item.kind) {
+		case "episode": {
+			if (item.aggregate !== "matching_days" && item.count_max != null) {
+				return resolve.fail(
+					`${path}.count_max`,
+					"« count_max » ne sert qu’avec l’agrégat matching_days",
+				);
+			}
+			if (item.aggregate !== "matching_days" && item.count_min == null) {
+				return resolve.fail(
+					`${path}.count_min`,
+					item.aggregate === "starts"
+						? "indique combien d’épisodes (« count_min »)"
+						: "indique combien de jours de suite (« count_min »)",
+				);
+			}
+			let yes: string | null = null;
+			if (item.indicator) {
+				const indicator = resolve.indicator(
+					item.indicator,
+					`${path}.indicator`,
+				);
+				if (!indicator) return null;
+				if (indicator.kind !== "yes_no") {
+					return resolve.fail(
+						`${path}.indicator`,
+						"un épisode se lit sur un indicateur oui / non",
+					);
+				}
+				yes = indicator.id;
+			}
+			return cleanCriterion({
+				...base,
+				indicator_id: yes,
+				aggregate: item.aggregate,
+				window_days: item.window_days,
+				count_min: item.count_min ?? null,
+				count_max: item.count_max ?? null,
+				min_entries: item.min_entries,
+				// The labels stand in for the ids until every watch rule of the pathway has one
+				episode_rule_ids: (item.rules ?? []).map((label) => label.trim()),
+			});
+		}
 		case "performance": {
 			const movement = resolve.movement(item.movement, `${path}.movement`);
 			if (!movement) return null;
@@ -1828,6 +1928,15 @@ function criterionFromFile(
 					);
 				}
 			}
+			if (
+				item.reference_days == null &&
+				(item.reference_offset_days != null || item.reference_cap != null)
+			) {
+				return resolve.fail(
+					path,
+					"« reference_offset_days » et « reference_cap » ne servent qu’avec « reference_days »",
+				);
+			}
 			const baseline = item.reference === "baseline";
 			if (
 				!baseline &&
@@ -1865,6 +1974,8 @@ function criterionFromFile(
 				reference_mode: item.reference_mode ?? "absolute",
 				reference_days: item.reference_days ?? null,
 				reference_stat: item.reference_stat ?? null,
+				reference_offset_days: item.reference_offset_days ?? null,
+				reference_cap_plus: item.reference_cap?.baseline_plus ?? null,
 				exclude_indicator_id: exclude,
 				end_comparator: item.end_comparator ?? null,
 				end_threshold: item.end_threshold ?? null,

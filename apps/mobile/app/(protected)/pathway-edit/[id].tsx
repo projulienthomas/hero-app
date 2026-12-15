@@ -29,6 +29,7 @@ import { activeIndicators } from "@/lib/journal/indicators";
 import {
 	documentOf,
 	emptyDocument,
+	episodeRuleLabels,
 	NAME_MAX,
 	newCriterion,
 	NOTE_MAX,
@@ -391,7 +392,7 @@ function PathwayForm(props: {
 				</Button>
 			</View>
 
-			<View className="gap-3">
+			<View ref={scroll.field("watch")} className="gap-3">
 				<View className="gap-0.5">
 					<Text className="text-lg font-semibold">
 						Points de vigilance du parcours
@@ -399,6 +400,7 @@ function PathwayForm(props: {
 					<Text className="text-sm text-muted">
 						Valent pour toutes les étapes.
 					</Text>
+					<FormError message={issueFor(issues, "watch")} />
 				</View>
 				{doc.watch.length > 0 && (
 					<View className="rounded-2xl bg-surface px-4">
@@ -428,6 +430,7 @@ function PathwayForm(props: {
 													dayName:
 														allDays.find((day) => day.id === c.program_day_id)
 															?.name ?? null,
+													ruleNames: episodeRuleLabels(doc, c),
 												},
 											)}
 										</Text>
@@ -477,6 +480,7 @@ function PathwayForm(props: {
 						days={allDays}
 						groups={[]}
 						hasBaseline={hasBaseline}
+						ruleNames={episodeRuleLabels(doc, editing.criterion)}
 						onSave={keepWatch}
 						onCancel={() => setEditing(null)}
 						scroll={scroll}

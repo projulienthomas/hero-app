@@ -303,7 +303,7 @@ test("shape errors carry their path, in French", () => {
 		"pathways[0].stages[0] : clé inconnue : « extra »",
 		"pathways[0].stages[0].criteria[0].window_days : doit être supérieur ou égal à 1",
 		"pathways[0].stages[1].criteria[0].min_met : le groupe demande 4 critères remplis mais n’en contient que 3",
-		"pathways[0].stages[2].criteria[0].kind : « kind » doit valoir indicator, sessions, min_days, manual, performance, group",
+		"pathways[0].stages[2].criteria[0].kind : « kind » doit valoir indicator, sessions, min_days, manual, performance, episode, group",
 		"pathways[1].history[1].effective_on : les passages sont dans l’ordre où ils ont eu lieu : ce jour précède le passage d’avant",
 		"pathways[1].stages[1].name : L’étape « étape 1 » apparaît deux fois",
 		"programs[0].days[0].cadence.count : « count » va de 1 à 12 séances par jour",
@@ -395,7 +395,7 @@ test("a watch rule needs its action, a duration cannot be one", () => {
 	if (!result.ok) {
 		assert.deepEqual(result.errors.map(errorText), [
 			"pathways[0].stages[0].watch[0].action : valeur obligatoire",
-			"pathways[0].stages[0].watch[1].kind : « kind » doit valoir indicator, sessions, manual",
+			"pathways[0].stages[0].watch[1].kind : « kind » doit valoir indicator, sessions, episode, manual",
 		]);
 	}
 });
@@ -1837,7 +1837,7 @@ test("the keys of a periodic indicator, a performance criterion and a progressio
 		assert.deepEqual(shape.errors.map(errorText).sort(), [
 			"indicators[0].interval_days : un indicateur « periodic » dit tous les combien de jours il se note (« interval_days »)",
 			"indicators[1].interval_days : « interval_days » ne sert qu’avec la cadence periodic",
-			"pathways[0].stages[0].watch[0].kind : « kind » doit valoir indicator, sessions, manual",
+			"pathways[0].stages[0].watch[0].kind : « kind » doit valoir indicator, sessions, episode, manual",
 			"programs[0].days[0].slots[1].progression_step : « progression_step » ne sert qu’avec la règle duration",
 		]);
 	}

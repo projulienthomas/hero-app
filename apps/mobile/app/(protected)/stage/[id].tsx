@@ -174,6 +174,7 @@ export default function StageScreen() {
 		indicators,
 		days: programDays,
 		movements: criterionMovements(pathway.criteria),
+		rules: pathway.criteria,
 	};
 	const stageName = (id: string | null) =>
 		id === null

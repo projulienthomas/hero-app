@@ -383,7 +383,7 @@ _Avoid_: test, max, record (a **trophy** is a record)
 Criteria of a stage of which at least k must be met ("k of n"). A stage can be passed when every criterion outside a group and every group are met. With k = 1 it reads « A ou B », each with its state. UI: "Au moins 2 sur 3", "2 sur 3 remplis, 2 requis", "Un au choix : rempli".
 
 **Reference**:
-What a criterion compared to a reference reads its value against: the pathway's fixed period, or a **rolling reference**, the mean or the median of the n days before (before the window, or before each day for **days in a row**), without the days a chosen yes / no indicator is « oui ». UI: "Écart avec la référence", "la médiane des 14 jours précédents (sans les jours « Indicateur B »)".
+What a criterion compared to a reference reads its value against: the pathway's fixed period, or a **rolling reference**, the mean or the median of the n days before (before the window, or before each day for **days in a row**), without the days a chosen yes / no indicator is « oui ». A rolling reference can be read further back, leaving a gap before the window, and **capped** at the fixed period's mean plus a margin, so a slow rise cannot lift it. UI: "Écart avec la référence", "la médiane des 14 jours précédents (sans les jours « Indicateur B »)", "la moyenne des 14 jours précédents, 7 jours plus tôt (au plus la période de référence +1)".
 _Avoid_: baseline in the UI, normal, average day
 
 **Days in a row**:
@@ -398,6 +398,10 @@ _Avoid_: warning, red flag, alarm, symptom
 **Pathway reminder**:
 A checkpoint the user writes on a pathway, due a given day of it counted from its start (« Jour 43 »): from that day on it stands on the pathway screen and in « Mon parcours » on the home screen until the user says it is done. Never read to decide anything. In code: `pathway_reminders`, `lib/pathway/reminders.ts`. UI: "Rappels", "Nouveau rappel", "Jour du parcours", "Fait".
 _Avoid_: alarm, notification (a **reminder** of ADR-0005 is a local notification), milestone (the history's transitions)
+
+**Episode**:
+A run of **episode days**: days on which one of the watch rules a criterion names was triggered, or a chosen yes / no indicator was « oui ». An episode criterion or watch rule counts the episode days of a window, measures the current episode, or counts the episodes that began in a window; it needs enough days with something noted before it concludes. UI: "Aucun jour d’épisode sur 14 jours (« Hausse A » déclenché, ou « Indicateur B » à oui)", "Épisode depuis le 27 juin (3 jours)", "3 épisodes commencés (3 requis)".
+_Avoid_: flare, crisis, relapse (the app names no condition)
 
 **Transition**:
 A dated change of stage the user confirmed: start, move on, step back, jump to another stage, or finish. It keeps the stage's name and, when the app had proposed it, the reasons shown then. The last transition can be undone. UI: "Passage", "Commencer le parcours", "Passer à Étape 2", "Annuler le dernier passage".

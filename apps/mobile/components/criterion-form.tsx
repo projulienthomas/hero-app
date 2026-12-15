@@ -163,6 +163,8 @@ export function CriterionForm(props: {
 	movements?: Movement[];
 	groups: GroupDraft[];
 	hasBaseline: boolean;
+	/** An episode: the names of the watch rules it reads, for its sentence */
+	ruleNames?: string[];
 	onSave: (criterion: CriterionDraft) => void;
 	onCancel: () => void;
 	/** The screen's fields, to scroll to a problem; this form's are named `criterion:<field>` */
@@ -758,6 +760,13 @@ export function CriterionForm(props: {
 				</View>
 			)}
 
+			{draft.kind === "episode" && (
+				<Text className="text-sm text-muted">
+					Un épisode se règle dans un fichier d’import (Réglages → Importer des
+					données) : ici, tu peux changer son message et son action.
+				</Text>
+			)}
+
 			{draft.kind === "min_days" && (
 				<View ref={fieldAt("count_min")} className="gap-1">
 					<View className="flex-row">
@@ -850,6 +859,7 @@ export function CriterionForm(props: {
 								excludeName:
 									yesNo.find((item) => item.id === preview.exclude_indicator_id)
 										?.name ?? null,
+								ruleNames: props.ruleNames,
 							},
 						) || "…"}
 					</Text>

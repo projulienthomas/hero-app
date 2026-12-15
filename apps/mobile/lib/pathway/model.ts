@@ -305,7 +305,9 @@ export type CriterionKind =
 	| "sessions"
 	| "min_days"
 	| "manual"
-	| "performance";
+	| "performance"
+	/** Episode days: a listed watch rule triggered, or a yes / no indicator at « oui » */
+	| "episode";
 /** What the target of a performance criterion is about */
 export type PerformanceMetric = "reps" | "duration" | "weight";
 /** How a criterion compared to the baseline reads the difference: in the indicator's unit, or in % */
@@ -317,7 +319,9 @@ export type CriterionAggregate =
 	| "max"
 	| "matching_days"
 	/** The condition holds count_min days in a row */
-	| "consecutive_days";
+	| "consecutive_days"
+	/** An episode: the episodes that began in the window */
+	| "starts";
 /** How a rolling reference sums up its days */
 export type ReferenceStat = "mean" | "median";
 export type CriterionComparator = "lte" | "gte";
@@ -370,6 +374,12 @@ export type Criterion = {
 	reference_stat?: ReferenceStat | null;
 	/** A yes / no indicator: the days it is « oui » are left out of the reference */
 	exclude_indicator_id?: string | null;
+	/** A rolling reference capped at the mean of the pathway's period plus this offset */
+	reference_cap_plus?: number | null;
+	/** A rolling reference read this many days further back than the days just before the window */
+	reference_offset_days?: number | null;
+	/** An episode: the watch rules of the pathway whose triggered days are episode days */
+	episode_rule_ids?: string[] | null;
 	/** Days in a row: the condition that ends a triggered state, held end_count days in a row */
 	end_comparator?: CriterionComparator | null;
 	end_threshold?: number | null;

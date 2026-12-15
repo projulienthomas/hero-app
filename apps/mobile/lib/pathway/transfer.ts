@@ -80,7 +80,11 @@ export function exportMovements(movements: MovementForExport[]) {
 		);
 }
 
-function exportCriterion(c: Criterion, names: ExportNames) {
+/**
+ * A criterion as the import reads it. `rules`: every criterion of its pathway, for the labels of the
+ * watch rules an episode reads.
+ */
+function exportCriterion(c: Criterion, names: ExportNames, rules: Criterion[]) {
 	const common = {
 		label: c.label,
 		action: c.role === "watch" ? c.watch_action : null,
@@ -100,6 +104,15 @@ function exportCriterion(c: Criterion, names: ExportNames) {
 						: null,
 				reference_days: c.reference_days ?? null,
 				reference_stat: c.reference_days ? (c.reference_stat ?? null) : null,
+				reference_offset_days: c.reference_days
+					? (c.reference_offset_days ?? null)
+					: null,
+				reference_cap:
+					c.reference_days &&
+					c.reference_cap_plus !== null &&
+					c.reference_cap_plus !== undefined
+						? { baseline_plus: c.reference_cap_plus }
+						: null,
 				exclude_indicator: c.exclude_indicator_id
 					? names.indicators.get(c.exclude_indicator_id)
 					: null,
@@ -124,6 +137,22 @@ function exportCriterion(c: Criterion, names: ExportNames) {
 			});
 		case "min_days":
 			return compact({ kind: c.kind, count_min: c.count_min, ...common });
+		case "episode":
+			return compact({
+				kind: c.kind,
+				// The import finds them by their label among the pathway's watch rules
+				rules: (c.episode_rule_ids ?? []).flatMap((id) => {
+					const rule = rules.find((item) => item.id === id);
+					return rule?.label ? [rule.label] : [];
+				}),
+				indicator: c.indicator_id ? names.indicators.get(c.indicator_id) : null,
+				aggregate: c.aggregate,
+				window_days: c.window_days,
+				count_min: c.count_min,
+				count_max: c.count_max,
+				min_entries: c.min_entries,
+				...common,
+			});
 		case "performance":
 			return compact({
 				kind: c.kind,
@@ -161,7 +190,7 @@ function exportStageCriteria(
 	const items: Record<string, unknown>[] = [];
 	for (const c of criteria) {
 		if (c.group_id === null) {
-			items.push(exportCriterion(c, names));
+			items.push(exportCriterion(c, names, pathway.criteria));
 			continue;
 		}
 		if (written.has(c.group_id)) continue;
@@ -174,7 +203,7 @@ function exportStageCriteria(
 				label: group?.label ?? null,
 				criteria: criteria
 					.filter((member) => member.group_id === c.group_id)
-					.map((member) => exportCriterion(member, names)),
+					.map((member) => exportCriterion(member, names, pathway.criteria)),
 			}),
 		);
 	}
@@ -189,7 +218,7 @@ const watchOf = (
 	pathway.criteria
 		.filter((c) => c.stage_id === stageId && c.role === "watch")
 		.sort(byPosition)
-		.map((c) => exportCriterion(c, names));
+		.map((c) => exportCriterion(c, names, pathway.criteria));
 
 /** The pathways in their order, with their stages, rules and history, as the import reads them */
 export function exportPathways(
