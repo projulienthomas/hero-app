@@ -21,7 +21,12 @@
       "cadence": "daily",
       "lower_is_better": false
     },
-    { "name": "Indicateur C", "type": "yes_no", "cadence": "daily" },
+    {
+      "name": "Indicateur C",
+      "type": "yes_no",
+      "cadence": "daily",
+      "help": "Ce que veut dire le nom de l’indicateur, avec tes mots."
+    },
     {
       "name": "Indicateur D",
       "type": "choice",

@@ -16,6 +16,7 @@ import {
 	RecordList,
 	RegularityLines,
 } from "@/components/motivation";
+import { IndicatorName } from "@/components/indicator-help";
 import { ProgressRing } from "@/components/progress-ring";
 import { Screen } from "@/components/screen";
 import { Text } from "@/components/ui/text";
@@ -93,7 +94,10 @@ function PinnedRow(props: {
 	return (
 		<View className="gap-0.5">
 			<View className="flex-row items-baseline justify-between gap-3">
-				<Text className="flex-1 text-base font-medium">{indicator.name}</Text>
+				<IndicatorName
+					indicator={indicator}
+					className="text-base font-medium"
+				/>
 				{props.latest ? (
 					<Text className="text-base font-semibold">
 						{displayValue(indicator, props.latest)}

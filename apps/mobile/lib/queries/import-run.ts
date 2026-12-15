@@ -315,6 +315,16 @@ async function runStep(client: Client, step: ImportStep) {
 				await client.from("indicators").update(step.changes).eq("id", step.id),
 			);
 			return;
+		case "indicator_help":
+			// Only an indicator still without help: the user's own is never replaced
+			unwrap(
+				await client
+					.from("indicators")
+					.update({ help: step.help })
+					.eq("id", step.id)
+					.is("help", null),
+			);
+			return;
 		case "movement":
 			unwrap(await client.from("movements").insert(step.row));
 			return;

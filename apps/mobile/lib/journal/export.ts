@@ -18,7 +18,7 @@ import {
 } from "../plan/transfer.ts";
 import { readTolerance } from "../session/tolerance.ts";
 import { dayKeyOf } from "./dates.ts";
-import { byPosition, type Indicator } from "./indicators.ts";
+import { byPosition, indicatorHelp, type Indicator } from "./indicators.ts";
 import { exportValue, type Entry } from "./values.ts";
 
 type Named = { name: string } | null;
@@ -157,7 +157,7 @@ const DESCRIPTION = [
 	"Export complet des données d’un utilisateur de Hero App (carnet de musculation et journal quotidien).",
 	"Les clés absentes n’ont pas de valeur. Les dates sont des jours civils locaux (AAAA-MM-JJ) ; les charges sont en kilos, les repos et durées en secondes.",
 	"`plans` : ce que l’utilisateur suit, chacun avec ses objectifs (`goals`) ; `active` : le plan suivi. Un indicateur, un programme ou un parcours dit son plan dans `plan` ; sans `plan`, il apparaît avec tous les plans. Un objectif a un `horizon` (short : court terme, medium : moyen terme, long : long terme), une `target_date` facultative (affichée, jamais lue pour décider), `achieved_at` quand l’utilisateur l’a dit atteint, et une `target` : absente, il le confirme lui-même ; indicator, sessions (mêmes clés qu’un critère de parcours, sur les `window_days` derniers jours) ou stage (une étape `stage` du parcours `pathway` atteinte). L’application montre où en est un objectif, elle ne le coche jamais.",
-	"`indicators` : ce que l’utilisateur note dans son journal. `type` vaut scale (note entière de `min` à `max`), number (nombre libre, avec `unit`), yes_no (true / false) ou choice (une valeur parmi `choices` ; avec `multiple`, une liste de plusieurs d’entre elles). `cadence` vaut daily, weekly ou periodic ; un indicateur weekly est noté une fois par semaine, à la date du lundi ; un indicateur periodic (un bilan) est noté tous les `interval_days` jours, sans jamais être en retard. `lower_is_better` dit dans quel sens une évolution est une amélioration ; absent, aucun sens n’est meilleur. `archived` : l’indicateur n’est plus saisi, son historique reste. `pinned` : l’indicateur est épinglé, en tête de l’écran Progression. `ask_after` (`program`, `day`) : demandé seulement les jours où une séance de ce jour de programme a été faite ; `ask_if` : demandé seulement les jours où cet indicateur oui / non vaut oui ; ailleurs il n’est ni demandé ni manquant.",
+	"`indicators` : ce que l’utilisateur note dans son journal. `type` vaut scale (note entière de `min` à `max`), number (nombre libre, avec `unit`), yes_no (true / false) ou choice (une valeur parmi `choices` ; avec `multiple`, une liste de plusieurs d’entre elles). `cadence` vaut daily, weekly ou periodic ; un indicateur weekly est noté une fois par semaine, à la date du lundi ; un indicateur periodic (un bilan) est noté tous les `interval_days` jours, sans jamais être en retard. `lower_is_better` dit dans quel sens une évolution est une amélioration ; absent, aucun sens n’est meilleur. `archived` : l’indicateur n’est plus saisi, son historique reste. `pinned` : l’indicateur est épinglé, en tête de l’écran Progression. `ask_after` (`program`, `day`) : demandé seulement les jours où une séance de ce jour de programme a été faite ; `ask_if` : demandé seulement les jours où cet indicateur oui / non vaut oui ; ailleurs il n’est ni demandé ni manquant. `help` : l’aide que l’utilisateur a écrite pour expliquer le nom, avec ses mots.",
 	"`journal` : un élément par jour ayant au moins une valeur, du plus ancien au plus récent ; `values` associe le nom de chaque indicateur à sa valeur ce jour-là. Un jour ou un indicateur absent signifie « non renseigné », pas zéro.",
 	"`format` et `version` identifient le fichier : il se réimporte dans l’application (Réglages, Importer un parcours), qui en reprend tout ce qui n’est pas déjà dans le compte : indicateurs, journal, mouvements et leurs réglages, programmes, parcours et leur historique, séances avec leurs séries.",
 	"`movements` : les mouvements créés par l’utilisateur (la bibliothèque partagée n’y est pas). `measure` vaut reps (répétitions) ou duration (secondes) ; `load_type` external (charge ajoutée), bodyweight_plus (poids du corps plus une charge), assisted (poids du corps avec assistance) ou none (sans charge) ; `unilateral` : fait un côté à la fois ; `increment_kg` : le pas de charge. `movement_settings` : les réglages que l’utilisateur a donnés à des mouvements de la bibliothèque (`movement`, son nom), mêmes clés.",
@@ -263,6 +263,7 @@ function exportIndicators(
 			ask_if: indicator.ask_if_indicator_id
 				? (names.get(indicator.ask_if_indicator_id) ?? null)
 				: null,
+			help: indicatorHelp(indicator),
 		}),
 	);
 }

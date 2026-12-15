@@ -8,7 +8,8 @@
 // planned by lib/import/records-plan.ts with the same rule: what the account has is left out.
 //
 // Idempotence, by name: an indicator, a movement, a program or a day that exists is reused and left as
-// it is (a day only gets the file's cadence, and its slots when it has none); a pathway that exists
+// it is (an indicator only gets the file's help when it has none; a day only gets the file's cadence,
+// and its slots when it has none); a pathway that exists
 // keeps its ids, its stages are matched by name, its criteria replaced by the file's (a criterion
 // identical to one saved keeps its id, so a manual criterion keeps its confirmation); its transitions
 // are never touched. Planning the same file again on the account it was imported into plans nothing.
@@ -301,6 +302,8 @@ export type ImportStep =
 				ask_if_indicator_id: string | null;
 			};
 	  }
+	/** The file's help given to an indicator of the account that has none */
+	| { kind: "indicator_help"; label: string; id: string; help: string }
 	| { kind: "movement"; label: string; row: MovementInsert }
 	| {
 			kind: "program";
@@ -771,6 +774,23 @@ export function planImport(
 						`« ${existing.name} » existe déjà avec d’autres réglages (${differences.join(", ")}) : ceux de ton compte sont gardés.${existing.kind === "choice" ? "" : " Vérifie les seuils des critères qui le lisent."}`,
 					);
 				}
+			}
+			// The file's help fills an indicator without one; the user's own help is never replaced
+			const help = indicatorValues(indicator).help;
+			const ownHelp =
+				ctx.indicators.find((row) => row.id === existing.id)?.help?.trim() ||
+				null;
+			if (help !== null && ownHelp === null) {
+				steps.push({
+					kind: "indicator_help",
+					label: `Aide de « ${existing.name} »`,
+					id: existing.id,
+					help,
+				});
+			} else if (help !== null && ownHelp !== help) {
+				warnings.push(
+					`« ${existing.name} » a déjà une aide, différente de celle du fichier : la tienne est gardée.`,
+				);
 			}
 			summary.indicators.existing.push(existing.name);
 			plannedIndicators[i] = {

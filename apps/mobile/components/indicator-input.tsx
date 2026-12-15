@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { Chip, type ChipEdge } from "@/components/chip";
+import { IndicatorName } from "@/components/indicator-help";
 import { Text } from "@/components/ui/text";
 import type { Indicator } from "@/lib/journal/indicators";
 import {
@@ -36,15 +37,6 @@ function edgeOf(index: number, count: number): ChipEdge {
 	if (count === 1) return "only";
 	if (index === 0) return "start";
 	return index === count - 1 ? "end" : "middle";
-}
-
-// The name of an indicator. Its row keeps room after the text for one more element (a help button).
-function IndicatorName(props: { name: string }) {
-	return (
-		<View className="flex-1 flex-row items-center gap-2">
-			<Text className="shrink text-base font-medium">{props.name}</Text>
-		</View>
-	);
 }
 
 // The field of a number: typed freely, saved when the keyboard is dismissed. Mounted again (by its
@@ -286,7 +278,10 @@ export function IndicatorInput(props: InputProps & { error?: string }) {
 		return (
 			<View className="gap-1">
 				<View className="flex-row items-center justify-between gap-4">
-					<IndicatorName name={indicator.name} />
+					<IndicatorName
+						indicator={indicator}
+						className="text-base font-medium"
+					/>
 					<NumberField
 						key={`${indicator.id}:${current?.value_number ?? ""}`}
 						indicator={indicator}
@@ -302,7 +297,10 @@ export function IndicatorInput(props: InputProps & { error?: string }) {
 	return (
 		<View className="gap-2">
 			<View className="flex-row items-center justify-between gap-4">
-				<IndicatorName name={indicator.name} />
+				<IndicatorName
+					indicator={indicator}
+					className="text-base font-medium"
+				/>
 				{indicator.kind === "scale" && (
 					<Text
 						className={cn(

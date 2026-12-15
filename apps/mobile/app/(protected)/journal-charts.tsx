@@ -11,6 +11,7 @@ import {
 	VictoryScatter,
 } from "victory-native";
 
+import { IndicatorName } from "@/components/indicator-help";
 import { Screen, ScreenLoading, ScreenMessage } from "@/components/screen";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
@@ -311,10 +312,11 @@ function IndicatorCard(props: {
 	return (
 		<View className="gap-3 rounded-xl border border-border bg-surface p-4">
 			<View className="flex-row items-baseline justify-between gap-2">
-				<Text className="flex-1 text-lg font-semibold">
-					{indicator.name}
-					{indicator.unit ? ` (${indicator.unit})` : ""}
-				</Text>
+				<IndicatorName
+					indicator={indicator}
+					className="text-lg font-semibold"
+					suffix={indicator.unit ? ` (${indicator.unit})` : ""}
+				/>
 				{indicator.archived_at !== null && (
 					<Text className="text-xs text-muted">archivé</Text>
 				)}
