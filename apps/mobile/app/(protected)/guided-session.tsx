@@ -90,7 +90,11 @@ function reasonLabel(
 			: null;
 	if (stagnation) return `${stagnation}${swap}`;
 	// The duration rule raises the seconds, with or without a load
-	if (step.kind === "working" && target.reason === "increase" && rule === "duration")
+	if (
+		step.kind === "working" &&
+		target.reason === "increase" &&
+		rule === "duration"
+	)
 		return increaseSentence(rule);
 	// Without a load, the progression is on the reps or the seconds only
 	if (noLoad)
@@ -401,6 +405,8 @@ export default function GuidedSession() {
 			keyboard
 			// Room for the finish button laid over the end of the list
 			contentContainerClassName="gap-4 pb-16"
+			// Typing a load or reps, the finish button would rise over the fields: it stays under the keyboard
+			footerUnderKeyboard
 			footer={
 				<View className="absolute bottom-8 left-4 right-4">
 					<View className={SCREEN_CONTENT}>

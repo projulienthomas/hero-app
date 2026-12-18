@@ -161,6 +161,12 @@ export function Screen(props: {
 	header?: Node;
 	/** Fixed after the scrolling part, inside the keyboard area (a button laid over the content) */
 	footer?: Node;
+	/**
+	 * On iOS, the footer stays at the bottom of the screen, under the keyboard, and the scroll view
+	 * brings the focused field above the keyboard, as without a footer: for a footer that would
+	 * otherwise rise over the fields
+	 */
+	footerUnderKeyboard?: boolean;
 	state?: ScreenState;
 }) {
 	const headerHeight = useHeaderHeight();
@@ -185,9 +191,13 @@ export function Screen(props: {
 	);
 	const keyboard = props.keyboard || props.form !== undefined;
 	// On iOS a scroll view without a footer leaves room for the keyboard itself and brings the
-	// focused field above it, which a smaller frame does not do; a footer needs the frame to shrink.
+	// focused field above it, which a smaller frame does not do; a footer that rises with the keyboard
+	// needs the frame to shrink.
 	const scrollAvoidsKeyboard =
-		keyboard && scroll && !props.footer && Platform.OS === "ios";
+		keyboard &&
+		scroll &&
+		(!props.footer || props.footerUnderKeyboard === true) &&
+		Platform.OS === "ios";
 	const column = props.width === "full" ? "w-full" : SCREEN_CONTENT;
 	const replaced = stateContent(props.state);
 
