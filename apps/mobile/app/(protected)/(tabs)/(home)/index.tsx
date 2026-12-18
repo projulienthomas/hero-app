@@ -303,7 +303,7 @@ export default function Home() {
 		content = <HomeSkeleton />;
 	} else if (error) {
 		content = (
-			<View className="items-center gap-4 rounded-2xl bg-surface p-6">
+			<View className="items-center gap-4 rounded-card bg-surface p-6">
 				<Text className="text-center text-muted">
 					{errorMessage(error, "Impossible de charger la journée.")}
 				</Text>
@@ -376,7 +376,7 @@ export default function Home() {
 							Bonjour {profile.data.first_name}
 						</Text>
 					) : null}
-					<Text className="text-3xl font-bold tracking-tight">
+					<Text className="text-[28px] leading-[34px] font-semibold">
 						{dateTitle(now)}
 					</Text>
 				</View>

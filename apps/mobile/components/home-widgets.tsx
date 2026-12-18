@@ -196,7 +196,7 @@ function Regularity(props: WidgetProps) {
 					onPress: () => router.push("/progress"),
 				}}
 			/>
-			<View className="gap-3 rounded-2xl bg-surface p-4">
+			<View className="gap-3 rounded-card bg-surface p-4">
 				<DayStrip statuses={props.data.statuses} today={props.data.today} />
 				<RegularityLines regularity={props.data.regularity} />
 			</View>
