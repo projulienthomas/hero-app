@@ -72,8 +72,8 @@ function SessionRow(props: {
 		<View
 			className={cn(
 				"bg-surface",
-				props.isFirst && "rounded-t-3xl",
-				props.isLast && "rounded-b-3xl",
+				props.isFirst && "rounded-t-card",
+				props.isLast && "rounded-b-card",
 			)}
 		>
 			{!props.isFirst && <Separator className="mx-4" />}
@@ -137,7 +137,7 @@ export function SessionHistory(props: { header: ViewProps["children"] }) {
 		<Screen
 			scroll={false}
 			edges={[]}
-			contentContainerClassName="px-4"
+			contentContainerClassName="px-5"
 			header={props.header}
 			state={{
 				isLoading: sessionsPages.isLoading,

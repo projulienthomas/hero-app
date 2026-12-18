@@ -40,6 +40,10 @@ const SNAP_POINTS = ["50%", "90%"];
 // One series per set, as many as the chart has colors
 const MAX_SERIES = 4;
 
+// The app's font for the chart's labels (drawn by react-native-svg, which falls back to the system
+// font when the family is not in the build)
+const CHART_FONT = "Inter";
+
 const METRIC_TEXT: Record<
 	StatsMetric,
 	{ title: string; axis: string; unit: string }
@@ -202,13 +206,14 @@ export default function Stats() {
 
 				{/* Chart */}
 				{!isLoading && stats.points.length > 0 && (
-					<View className="bg-surface rounded-2xl p-4 mb-5">
+					<View className="bg-surface rounded-card p-4 mb-5">
 						<Text className="text-lg font-semibold text-center mb-4 text-foreground">
 							{text.title}
 						</Text>
 
 						<VictoryChart
-							width={width - 48}
+							// Screen padding (20) and card padding (16) on both sides
+							width={width - 72}
 							height={300}
 							theme={VictoryTheme.material}
 							domainPadding={{ x: 20 }}
@@ -223,6 +228,7 @@ export default function Stats() {
 									ticks: { stroke: themeColors.border },
 									tickLabels: {
 										fontSize: 10,
+										fontFamily: CHART_FONT,
 										angle: -45,
 										fill: themeColors.mutedForeground,
 									},
@@ -240,10 +246,12 @@ export default function Stats() {
 									axisLabel: {
 										padding: 35,
 										fontSize: 12,
+										fontFamily: CHART_FONT,
 										fill: themeColors.mutedForeground,
 									},
 									tickLabels: {
 										fontSize: 10,
+										fontFamily: CHART_FONT,
 										fill: themeColors.mutedForeground,
 									},
 								}}
@@ -281,7 +289,11 @@ export default function Stats() {
 								orientation="horizontal"
 								gutter={16}
 								style={{
-									labels: { fill: themeColors.foreground, fontSize: 11 },
+									labels: {
+										fill: themeColors.foreground,
+										fontSize: 11,
+										fontFamily: CHART_FONT,
+									},
 								}}
 								data={series.map((serie) => ({
 									name: serie.name,
@@ -303,14 +315,14 @@ export default function Stats() {
 
 				{/* Stats Summary */}
 				{!isLoading && stats.points.length > 0 && (
-					<View className="bg-surface rounded-2xl p-4">
+					<View className="bg-surface rounded-card p-4">
 						<Text className="text-lg font-semibold mb-4 text-foreground">
 							Résumé
 						</Text>
 
 						<View className="flex-row justify-between">
 							<View className="items-center">
-								<Text className="text-2xl font-bold text-foreground">
+								<Text className="text-2xl font-semibold text-foreground">
 									{stats.sessions}
 								</Text>
 								<Text className="text-sm text-muted">
@@ -319,14 +331,14 @@ export default function Stats() {
 							</View>
 
 							<View className="items-center">
-								<Text className="text-2xl font-bold text-foreground">
+								<Text className="text-2xl font-semibold text-foreground">
 									{stats.max !== null ? formatNumber(stats.max) : "–"}
 								</Text>
 								<Text className="text-sm text-muted">Max ({text.unit})</Text>
 							</View>
 
 							<View className="items-center">
-								<Text className="text-2xl font-bold text-foreground">
+								<Text className="text-2xl font-semibold text-foreground">
 									{stats.min !== null ? formatNumber(stats.min) : "–"}
 								</Text>
 								<Text className="text-sm text-muted">Min ({text.unit})</Text>

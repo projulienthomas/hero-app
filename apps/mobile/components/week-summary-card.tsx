@@ -79,7 +79,7 @@ export function WeekSummaryCard() {
 	const isLatest = weeksBack === 0;
 
 	return (
-		<View className="gap-3 rounded-2xl bg-surface p-4">
+		<View className="gap-3 rounded-card bg-surface p-4">
 			<Text className="text-sm text-muted">
 				Ta semaine en texte (parcours, journal, séances) à copier ou partager,
 				avec une ligne « Remarques » à compléter.
