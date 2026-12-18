@@ -151,7 +151,9 @@ export function MovementPicker(props: {
 			</ScrollView>
 			{props.pinned && pinned.length > 0 && (
 				<View>
-					<Text className="text-xl font-semibold mb-2">{props.pinned.title}</Text>
+					<Text className="text-xl font-semibold mb-2">
+						{props.pinned.title}
+					</Text>
 					{pinned.map(renderRow)}
 				</View>
 			)}
