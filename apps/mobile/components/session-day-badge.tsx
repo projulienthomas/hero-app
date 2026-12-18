@@ -1,5 +1,4 @@
-import { Text } from "react-native";
-
+import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 
 // The chart tokens, light and dark from global.css, tint the fill and the outline only: the label

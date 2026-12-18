@@ -47,8 +47,8 @@ const PERIOD_LABELS: Record<Period, string> = {
 // Weeks listed for a yes / no indicator, the most recent first
 const MAX_WEEKS = 13;
 // The app's font for the axis labels (drawn by react-native-svg, which falls back to the system font
-// when the family is not in the build)
-const CHART_FONT = "Inter";
+// when the face is not in the build): the face of font-normal (global.css), by its name
+const CHART_FONT = "Inter-Regular";
 
 const shortDay = (key: string) =>
 	format(dateOfDayKey(key), "d MMM", { locale: fr });

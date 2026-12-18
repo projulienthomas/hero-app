@@ -41,8 +41,8 @@ const SNAP_POINTS = ["50%", "90%"];
 const MAX_SERIES = 4;
 
 // The app's font for the chart's labels (drawn by react-native-svg, which falls back to the system
-// font when the family is not in the build)
-const CHART_FONT = "Inter";
+// font when the face is not in the build): the face of font-normal (global.css), by its name
+const CHART_FONT = "Inter-Regular";
 
 const METRIC_TEXT: Record<
 	StatsMetric,

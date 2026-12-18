@@ -15,7 +15,7 @@ export function ViewPicker<V extends string>(props: {
 }) {
 	const { isDarkColorScheme } = useColorScheme();
 	return (
-		<View className="bg-background px-4 pb-2 pt-3">
+		<View className="bg-background px-5 pb-2 pt-3">
 			<View className={cn(SCREEN_CONTENT)}>
 				<SegmentedControl
 					values={props.views.map((view) => props.labels[view])}
