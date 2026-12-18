@@ -46,6 +46,9 @@ const PERIOD_LABELS: Record<Period, string> = {
 
 // Weeks listed for a yes / no indicator, the most recent first
 const MAX_WEEKS = 13;
+// The app's font for the axis labels (drawn by react-native-svg, which falls back to the system font
+// when the family is not in the build)
+const CHART_FONT = "Inter";
 
 const shortDay = (key: string) =>
 	format(dateOfDayKey(key), "d MMM", { locale: fr });
@@ -59,8 +62,8 @@ function Curve(props: {
 	colors: ThemeColors;
 }) {
 	const dimensions = useWindowDimensions();
-	// Screen padding and card padding on both sides
-	const chartWidth = dimensions.width - 64;
+	// Screen padding (20) and card padding (16) on both sides
+	const chartWidth = dimensions.width - 72;
 	const data = props.points.map((point) => ({
 		x: dateOfDayKey(point.date),
 		y: point.value,
@@ -82,7 +85,11 @@ function Curve(props: {
 		axis: { stroke: props.colors.border },
 		grid: { stroke: props.colors.border, strokeDasharray: "2,4" },
 		ticks: { stroke: props.colors.border },
-		tickLabels: { fontSize: 10, fill: props.colors.mutedForeground },
+		tickLabels: {
+			fontSize: 10,
+			fontFamily: CHART_FONT,
+			fill: props.colors.mutedForeground,
+		},
 	};
 
 	return (
@@ -151,7 +158,7 @@ function Comparison(props: {
 
 	const color =
 		trend?.tone === "good"
-			? props.colors.success
+			? props.colors.successText
 			: trend?.tone === "bad"
 				? props.colors.destructive
 				: props.colors.mutedForeground;
@@ -167,7 +174,7 @@ function Comparison(props: {
 		<View className="flex-row items-end justify-between gap-4">
 			<View>
 				<Text className="text-xs text-muted">Moyenne {span}</Text>
-				<Text className="text-2xl font-bold">
+				<Text className="text-2xl font-semibold">
 					{formatNumber(Math.round(comparison.current * 10) / 10)}
 					{unit}
 				</Text>
@@ -310,7 +317,7 @@ function IndicatorCard(props: {
 	}
 
 	return (
-		<View className="gap-3 rounded-xl border border-border bg-surface p-4">
+		<View className="gap-3 rounded-card bg-surface p-4">
 			<View className="flex-row items-baseline justify-between gap-2">
 				<IndicatorName
 					indicator={indicator}

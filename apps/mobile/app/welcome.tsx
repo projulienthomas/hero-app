@@ -30,7 +30,7 @@ export default function WelcomeScreen() {
 						<Text
 							style={{
 								fontSize: 43.2,
-								fontWeight: "800",
+								fontWeight: "600",
 								lineHeight: 40.2,
 								marginBottom: -9,
 							}}
@@ -38,7 +38,7 @@ export default function WelcomeScreen() {
 							Hero
 						</Text>
 						<Text
-							style={{ fontSize: 43.2, fontWeight: "800", lineHeight: 40.2 }}
+							style={{ fontSize: 43.2, fontWeight: "600", lineHeight: 40.2 }}
 						>
 							App
 						</Text>

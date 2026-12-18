@@ -15,8 +15,8 @@ export function WeeklyBars(props: {
 }) {
 	const last = props.weeks[props.weeks.length - 1];
 	return (
-		<View className="gap-3 rounded-2xl bg-surface p-4">
-			<View className="flex-row items-baseline justify-between">
+		<View className="gap-3 rounded-card bg-surface p-4">
+			<View className="flex-row flex-wrap items-baseline justify-between gap-x-3">
 				<Text className="text-sm font-medium text-muted">
 					Jours actifs par semaine
 				</Text>
@@ -53,7 +53,13 @@ export function WeeklyBars(props: {
 									}}
 								/>
 							</View>
-							<Text className="text-xs text-muted">
+							{/* Eight dates side by side, about 34 pt each: kept at their size so that they stay on
+							    one line and the bars aligned (each bar's label reads the whole date) */}
+							<Text
+								className="text-xs text-muted"
+								numberOfLines={1}
+								maxFontSizeMultiplier={1}
+							>
 								{format(dateOfDayKey(week.week), "d/MM")}
 							</Text>
 						</View>

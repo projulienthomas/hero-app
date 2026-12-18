@@ -60,10 +60,11 @@ const appConfig = ({ config }: ConfigContext): ExpoConfig => ({
 			{
 				image: "./assets/splash.png",
 				resizeMode: "cover",
-				backgroundColor: "#ffffff",
+				// The app's background (global.css), so the first screen follows without a change of tint
+				backgroundColor: "#F3F4F5",
 				dark: {
 					image: "./assets/splash-dark.png",
-					backgroundColor: "#000000",
+					backgroundColor: "#0C0C0D",
 				},
 			},
 		],

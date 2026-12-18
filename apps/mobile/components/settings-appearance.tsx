@@ -38,7 +38,7 @@ export function SettingsAppearance() {
 	return (
 		<View className="gap-3 p-4">
 			<View className="flex-row items-center gap-3">
-				<SunMoon size={20} color={colors.mutedForeground} />
+				<SunMoon size={22} color={colors.foreground} />
 				<Text className="flex-1 text-base font-medium">Apparence</Text>
 			</View>
 			<SegmentedControl

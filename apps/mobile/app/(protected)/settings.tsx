@@ -107,7 +107,7 @@ function LinkRow(props: { link: Link }) {
 			className="active:opacity-70"
 		>
 			<ListGroup.ItemPrefix>
-				<Icon size={20} color={colors.mutedForeground} />
+				<Icon size={22} color={colors.foreground} />
 			</ListGroup.ItemPrefix>
 			<ListGroup.ItemContent>
 				<ListGroup.ItemTitle>{props.link.label}</ListGroup.ItemTitle>
@@ -182,7 +182,7 @@ export default function Settings() {
 					className="active:opacity-70"
 				>
 					<ListGroup.ItemPrefix>
-						<LogOut size={20} color={colors.destructive} />
+						<LogOut size={22} color={colors.destructive} />
 					</ListGroup.ItemPrefix>
 					<ListGroup.ItemContent>
 						<Text className="text-base font-medium text-danger">

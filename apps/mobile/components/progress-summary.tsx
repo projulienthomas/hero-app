@@ -140,7 +140,7 @@ function Tile(props: {
 	const colors = useThemeColors();
 	const Icon = props.icon;
 	return (
-		<View className="flex-1 justify-between gap-2 rounded-2xl bg-surface p-3">
+		<View className="flex-1 justify-between gap-2 rounded-card bg-surface p-3">
 			<View className="flex-row items-center gap-1">
 				<Icon size={15} color={colors.mutedForeground} />
 				<Text className="text-xs text-muted">{props.label}</Text>
@@ -164,11 +164,11 @@ function LinkRow(props: {
 			accessibilityRole="button"
 			className={
 				props.isFirst
-					? "flex-row items-center gap-3 py-3 active:opacity-70"
-					: "flex-row items-center gap-3 border-t border-border py-3 active:opacity-70"
+					? "min-h-14 flex-row items-center gap-3 py-3 active:opacity-70"
+					: "min-h-14 flex-row items-center gap-3 border-t border-border py-3 active:opacity-70"
 			}
 		>
-			<Icon size={18} color={colors.mutedForeground} />
+			<Icon size={22} color={colors.foreground} />
 			<Text className="flex-1 text-base">{props.label}</Text>
 			<ChevronRight size={16} color={colors.mutedForeground} />
 		</Pressable>
@@ -276,7 +276,7 @@ export function ProgressSummary(props: { header: ViewProps["children"] }) {
 			{pinned.length > 0 && (
 				<View className="gap-2">
 					<SectionLabel label="Indicateurs épinglés" />
-					<View className="gap-4 rounded-2xl bg-surface p-4">
+					<View className="gap-4 rounded-card bg-surface p-4">
 						{pinned.map((row) => (
 							<PinnedRow
 								key={row.indicator.id}
@@ -292,7 +292,7 @@ export function ProgressSummary(props: { header: ViewProps["children"] }) {
 
 			<View className="gap-2">
 				<SectionLabel label="Régularité" />
-				<View className="rounded-2xl bg-surface p-4">
+				<View className="rounded-card bg-surface p-4">
 					<RegularityLines regularity={regular} />
 				</View>
 				<WeeklyBars weeks={weeklyActiveDays(statuses, today, WEEKS_SHOWN)} />
@@ -301,7 +301,7 @@ export function ProgressSummary(props: { header: ViewProps["children"] }) {
 			{passed.length > 0 && (
 				<View className="gap-2">
 					<SectionLabel label="Jalons franchis" />
-					<View className="rounded-2xl bg-surface px-4">
+					<View className="rounded-card bg-surface px-4">
 						<MilestoneList milestones={passed} />
 					</View>
 				</View>
@@ -310,7 +310,7 @@ export function ProgressSummary(props: { header: ViewProps["children"] }) {
 			{records.length > 0 && (
 				<View className="gap-2">
 					<SectionLabel label="Records" />
-					<View className="rounded-2xl bg-surface px-4">
+					<View className="rounded-card bg-surface px-4">
 						<RecordList records={records} />
 					</View>
 				</View>
@@ -320,12 +320,12 @@ export function ProgressSummary(props: { header: ViewProps["children"] }) {
 				<SectionLabel label="En chiffres" />
 				<View className="flex-row gap-3">
 					<Tile icon={Flame} label="Séances">
-						<Text className="text-2xl font-bold">
+						<Text className="text-2xl font-semibold">
 							{sessionsCount.data ?? "–"}
 						</Text>
 					</Tile>
 					<Tile icon={Gauge} label="Poids">
-						<Text className="text-2xl font-bold">
+						<Text className="text-2xl font-semibold">
 							{weight ? formatNumber(weight) : "–"}
 							{weight ? <Text className="text-sm text-muted"> kg</Text> : null}
 						</Text>
@@ -340,7 +340,7 @@ export function ProgressSummary(props: { header: ViewProps["children"] }) {
 						onPress={() => router.push("/trophies")}
 						accessibilityRole="button"
 						accessibilityLabel={`Trophées : ${achievedTrophies} sur ${trophies.length}`}
-						className="flex-row items-center gap-3 rounded-2xl bg-surface p-4 active:opacity-70"
+						className="flex-row items-center gap-3 rounded-card bg-surface p-4 active:opacity-70"
 					>
 						<ProgressRing
 							value={
@@ -367,7 +367,7 @@ export function ProgressSummary(props: { header: ViewProps["children"] }) {
 				<WeekSummaryCard />
 			</View>
 
-			<View className="rounded-2xl bg-surface px-4">
+			<View className="rounded-card bg-surface px-4">
 				<LinkRow
 					icon={LineChart}
 					label="Statistiques"

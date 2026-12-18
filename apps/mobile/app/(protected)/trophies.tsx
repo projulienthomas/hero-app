@@ -74,12 +74,9 @@ export default function Trophies() {
 												: `Trophée verrouillé, ${trophy.reps_goal} reps minimum`
 										}
 									>
-										<View
-											className={cn(
-												"items-center rounded-xl border border-border bg-background p-3",
-												!trophy.achieved && "opacity-50",
-											)}
-										>
+										{/* A locked trophy shows its lock and a muted title, at full opacity so its text stays
+										    readable */}
+										<View className="items-center rounded-card bg-surface p-3">
 											{/* Placeholder icon for grid view */}
 											<View
 												className={cn(
@@ -93,7 +90,12 @@ export default function Trophies() {
 													<Lock size={24} color={themeColors.mutedForeground} />
 												)}
 											</View>
-											<Text className="mt-2 text-center text-base font-semibold">
+											<Text
+												className={cn(
+													"mt-2 text-center text-base font-semibold",
+													!trophy.achieved && "text-muted",
+												)}
+											>
 												{trophy.achieved
 													? trophyTitle(trophy.trophy_type)
 													: "???"}
@@ -174,7 +176,7 @@ export default function Trophies() {
 									<Text className="text-center text-sm font-medium">
 										Objectif requis
 									</Text>
-									<Text className="mt-1 text-center text-lg font-bold text-foreground">
+									<Text className="mt-1 text-center text-lg font-semibold text-foreground">
 										{selected.reps_goal} reps
 									</Text>
 									<Text className="mt-1 text-center text-xs text-muted">
