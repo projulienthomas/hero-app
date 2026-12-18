@@ -100,7 +100,7 @@ export default function Movements() {
 					</View>
 				}
 				renderSectionHeader={(info) => (
-					<Text className="text-xl font-bold mt-4 mb-2">
+					<Text className="text-xl font-semibold mt-4 mb-2">
 						{info.section.title} ({info.section.data.length})
 					</Text>
 				)}

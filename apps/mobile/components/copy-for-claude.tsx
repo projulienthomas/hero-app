@@ -62,7 +62,7 @@ export function CopyForClaude(props: { className?: string }) {
 	}, [state]);
 
 	return (
-		<View className={cn("gap-3 rounded-2xl bg-surface p-4", props.className)}>
+		<View className={cn("gap-3 rounded-card bg-surface p-4", props.className)}>
 			<View className="flex-row items-center gap-3">
 				<ClipboardCopy size={22} strokeWidth={1.5} color={colors.foreground} />
 				<Text className="flex-1 text-base font-semibold">

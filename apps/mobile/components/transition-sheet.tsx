@@ -75,7 +75,7 @@ function SheetForm(props: {
 
 	return (
 		<View className="gap-5">
-			<Text className="text-xl font-bold">{request.title}</Text>
+			<Text className="text-xl font-semibold">{request.title}</Text>
 
 			{request.summary.length > 0 && (
 				<View className="gap-1.5 rounded-xl bg-default p-3">

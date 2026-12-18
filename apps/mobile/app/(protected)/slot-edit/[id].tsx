@@ -404,7 +404,7 @@ export default function SlotSettings() {
 				onCancel={() => router.back()}
 			/>
 			<View>
-				<Text className="text-2xl font-bold">{slot.movement.name}</Text>
+				<Text className="text-2xl font-semibold">{slot.movement.name}</Text>
 				<Text className="text-sm text-muted">{day?.name}</Text>
 			</View>
 

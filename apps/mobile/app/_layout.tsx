@@ -20,7 +20,7 @@ import { startLiveActivities } from "@/lib/timer/live-activity";
 const authModalOptions = {
 	presentation: "modal",
 	headerShown: true,
-	headerShadowVisible: true,
+	headerShadowVisible: false,
 	gestureEnabled: true,
 	headerTitleStyle,
 } as const;

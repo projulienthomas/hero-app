@@ -5,7 +5,7 @@ export default function JournalStackLayout() {
 	return (
 		<Stack
 			screenOptions={{
-				headerShadowVisible: true,
+				headerShadowVisible: false,
 				headerTransparent: false,
 			}}
 		>

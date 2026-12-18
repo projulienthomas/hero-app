@@ -105,7 +105,7 @@ export default function TimerPage() {
 				<Text className="text-sm text-muted">{label}</Text>
 				<Text
 					className={cn(
-						"text-6xl font-bold",
+						"text-6xl font-semibold",
 						isDone && "text-accent",
 						isPaused && "text-muted",
 					)}

@@ -9,7 +9,7 @@ export function SectionTitle(props: { title: string; className?: string }) {
 	return (
 		<Text
 			className={cn(
-				"px-1 text-xs font-semibold uppercase tracking-wide text-muted",
+				"px-1 text-xs font-medium uppercase tracking-[0.5px] text-muted",
 				props.className,
 			)}
 			accessibilityRole="header"

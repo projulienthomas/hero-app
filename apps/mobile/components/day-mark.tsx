@@ -43,7 +43,7 @@ export function DayMark(props: {
 					<Text
 						className={cn(
 							"text-sm",
-							props.isToday ? "font-bold text-accent" : "text-foreground",
+							props.isToday ? "font-semibold text-accent" : "text-foreground",
 						)}
 					>
 						{props.label}

@@ -364,7 +364,7 @@ export default function QuickSession() {
 					<View
 						className={cn(
 							SCREEN_CONTENT,
-							"gap-3 rounded-2xl border border-border bg-background p-4",
+							"gap-3 rounded-card border border-border bg-background p-4",
 						)}
 					>
 						<FeelPicker
@@ -418,7 +418,7 @@ export default function QuickSession() {
 				return (
 					<View
 						key={slot.id}
-						className="gap-3 rounded-2xl border border-border bg-surface p-4"
+						className="gap-3 rounded-card border border-border bg-surface p-4"
 					>
 						<View className="flex-row items-center gap-3">
 							<Pressable

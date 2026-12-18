@@ -33,7 +33,7 @@ export default function ProtectedLayout() {
 			<Stack
 				screenOptions={{
 					headerShown: true,
-					headerShadowVisible: true,
+					headerShadowVisible: false,
 					headerTransparent: false,
 					headerBackButtonDisplayMode: "minimal",
 				}}

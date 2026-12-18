@@ -8,10 +8,7 @@ function H1(props: TextProps) {
 			role="heading"
 			aria-level={1}
 			{...props}
-			className={cn(
-				"text-4xl text-foreground font-extrabold tracking-tight",
-				props.className,
-			)}
+			className={cn("text-4xl text-foreground font-semibold", props.className)}
 		/>
 	);
 }

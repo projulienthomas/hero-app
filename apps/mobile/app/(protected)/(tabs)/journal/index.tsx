@@ -136,11 +136,11 @@ function LinkRow(props: {
 			onPress={props.onPress}
 			accessibilityRole="button"
 			className={cn(
-				"min-h-12 flex-row items-center gap-3 py-3 active:opacity-70",
+				"min-h-14 flex-row items-center gap-3 py-3 active:opacity-70",
 				!props.isFirst && "border-t border-border",
 			)}
 		>
-			<Icon size={18} color={colors.foreground} />
+			<Icon size={22} color={colors.foreground} />
 			<Text className="flex-1 text-base text-foreground">{props.label}</Text>
 			<ChevronRight size={16} color={colors.mutedForeground} />
 		</Pressable>
@@ -318,7 +318,7 @@ export default function Journal() {
 		});
 
 	const links = (
-		<View className="rounded-2xl bg-surface px-4">
+		<View className="rounded-card bg-surface px-4">
 			<LinkRow
 				icon={LineChart}
 				label="Voir les courbes"
@@ -507,7 +507,7 @@ export default function Journal() {
 								label={isToday ? "Aujourd’hui" : "Ce jour-là"}
 								progress={dayProgress}
 							/>
-							<View className="rounded-2xl bg-surface">
+							<View className="rounded-card bg-surface">
 								{renderCells(daily)}
 							</View>
 						</View>
@@ -534,7 +534,7 @@ export default function Journal() {
 									onPress={() => setOpenWeek(week.from)}
 									accessibilityRole="button"
 									accessibilityHint="Affiche les indicateurs de la semaine pour corriger une valeur"
-									className="min-h-12 flex-row items-center gap-3 rounded-2xl bg-surface px-4 py-3 active:opacity-70"
+									className="min-h-14 flex-row items-center gap-3 rounded-card bg-surface px-4 py-3 active:opacity-70"
 								>
 									<Text className="flex-1 text-base text-foreground">
 										Tout est noté pour cette semaine
@@ -542,7 +542,7 @@ export default function Journal() {
 									<ChevronDown size={18} color={themeColors.mutedForeground} />
 								</Pressable>
 							) : (
-								<View className="rounded-2xl bg-surface">
+								<View className="rounded-card bg-surface">
 									{renderCells(weekly)}
 								</View>
 							)}
@@ -570,7 +570,7 @@ export default function Journal() {
 								À noter de temps en temps, le jour où tu les fais.
 							</Text>
 							{periodicOpen.length > 0 && (
-								<View className="rounded-2xl bg-surface">
+								<View className="rounded-card bg-surface">
 									{periodicOpen.map((item, index) => (
 										<Cell key={item.indicator.id} hasLine={index > 0}>
 											<View className="gap-1">

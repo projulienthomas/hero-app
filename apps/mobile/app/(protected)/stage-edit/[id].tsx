@@ -381,7 +381,7 @@ function StageForm(props: {
 					help="L’application propose le passage quand tout est rempli ; tu confirmes."
 				/>
 				{stage.criteria.some((c) => c.role === "advance") && (
-					<View className="rounded-2xl bg-surface px-4">
+					<View className="rounded-card bg-surface px-4">
 						{criterionList("advance")}
 					</View>
 				)}
@@ -408,7 +408,7 @@ function StageForm(props: {
 						<View
 							key={group.id}
 							ref={scroll.field(`group:${group.id}`)}
-							className="gap-2 rounded-2xl bg-surface p-3"
+							className="gap-2 rounded-card bg-surface p-3"
 						>
 							<Input
 								variant="secondary"
@@ -482,7 +482,7 @@ function StageForm(props: {
 				/>
 				<FormError message={issueFor(issues, "watch")} />
 				{stage.criteria.some((c) => c.role === "watch") && (
-					<View className="rounded-2xl bg-surface px-4">
+					<View className="rounded-card bg-surface px-4">
 						{criterionList("watch")}
 					</View>
 				)}

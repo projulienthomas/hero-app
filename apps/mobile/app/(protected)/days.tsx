@@ -45,7 +45,7 @@ import { useThemeColors } from "@/lib/theme";
 function Figure(props: { value: number; label: string }) {
 	return (
 		<View className="flex-1 items-center gap-0.5">
-			<Text className="text-2xl font-bold">{props.value}</Text>
+			<Text className="text-2xl font-semibold">{props.value}</Text>
 			<Text className="text-center text-xs text-muted">{props.label}</Text>
 		</View>
 	);
@@ -220,7 +220,7 @@ export default function Days() {
 						}}
 					/>
 
-					<View className="gap-4 rounded-2xl bg-surface p-4">
+					<View className="gap-4 rounded-card bg-surface p-4">
 						<Text className="text-lg font-semibold capitalize">
 							{selected === today
 								? "Aujourd’hui"
@@ -362,7 +362,7 @@ export default function Days() {
 							Rien de noté ce mois-ci
 						</Text>
 					) : (
-						<View className="flex-row rounded-2xl bg-surface p-4">
+						<View className="flex-row rounded-card bg-surface p-4">
 							<Figure
 								value={activeCount}
 								label={`jour${activeCount > 1 ? "s" : ""} actif${activeCount > 1 ? "s" : ""}`}
