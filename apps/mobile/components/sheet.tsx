@@ -120,7 +120,7 @@ export function Sheet(props: SheetProps) {
 				]}
 			>
 				{shown?.title && (
-					<Text className="mb-4 text-xl font-bold">{shown.title}</Text>
+					<Text className="mb-4 text-xl font-semibold">{shown.title}</Text>
 				)}
 				{shown?.children}
 			</BottomSheetScrollView>

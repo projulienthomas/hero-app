@@ -224,7 +224,7 @@ function ExerciseForm(props: {
 				onCancel={() => router.back()}
 			/>
 			<View>
-				<Text className="text-2xl font-bold">{movement.name}</Text>
+				<Text className="text-2xl font-semibold">{movement.name}</Text>
 				{date && <Text className="text-sm text-muted">Séance du {date}</Text>}
 			</View>
 
@@ -270,7 +270,7 @@ function ExerciseForm(props: {
 			{movement.notes && <MovementNotes notes={movement.notes} />}
 
 			<View className="gap-4">
-				<Text className="text-xl font-bold">Séries</Text>
+				<Text className="text-xl font-semibold">Séries</Text>
 				{formState.sets.map((set, index) => (
 					<View
 						key={index}
@@ -341,7 +341,7 @@ function ExerciseForm(props: {
 			</View>
 
 			<View className="gap-2">
-				<Text className="text-xl font-bold">Ressenti</Text>
+				<Text className="text-xl font-semibold">Ressenti</Text>
 				<FeelPicker
 					value={feelValue}
 					onChange={setFeelValue}
@@ -351,7 +351,7 @@ function ExerciseForm(props: {
 			</View>
 
 			<View className="gap-2">
-				<Text className="text-xl font-bold">Notes</Text>
+				<Text className="text-xl font-semibold">Notes</Text>
 				<TextArea
 					value={formState.comment}
 					onChangeText={(comment) => setFormState({ ...formState, comment })}
@@ -465,14 +465,14 @@ export default function LoggedExerciseDetail() {
 				isDisabled={deleteExercise.isPending}
 			/>
 			<View>
-				<Text className="text-2xl font-bold">{movement.name}</Text>
+				<Text className="text-2xl font-semibold">{movement.name}</Text>
 				{date && <Text className="text-sm text-muted">Séance du {date}</Text>}
 			</View>
 
 			{movement.notes && <MovementNotes notes={movement.notes} />}
 
 			<View className="gap-4">
-				<Text className="text-xl font-bold">Séries</Text>
+				<Text className="text-xl font-semibold">Séries</Text>
 				<View className="w-full flex-row flex-wrap gap-2">
 					{reps.map((rep, index) => {
 						// Bodyweight sets have 0 kg: only empty sets are hidden
@@ -483,7 +483,7 @@ export default function LoggedExerciseDetail() {
 								className="min-w-[22%] flex-1 rounded-lg bg-surface px-3 py-2"
 							>
 								<Text className="text-xs font-medium">Série {index + 1}</Text>
-								<Text className="text-sm font-bold">
+								<Text className="text-sm font-semibold">
 									{rep} {movement.measure === "duration" ? "s" : "reps"}
 								</Text>
 								{loadLabel(weights[index], movement.load_type) && (
@@ -499,7 +499,7 @@ export default function LoggedExerciseDetail() {
 
 			{(feel || exceeded) && (
 				<View className="gap-2">
-					<Text className="text-xl font-bold">Ressenti</Text>
+					<Text className="text-xl font-semibold">Ressenti</Text>
 					{feel && (
 						<View className="rounded-lg bg-surface p-4">
 							<Text className="text-sm">{feel}</Text>
@@ -514,7 +514,7 @@ export default function LoggedExerciseDetail() {
 			)}
 
 			<View className="gap-4">
-				<Text className="text-xl font-bold">Notes</Text>
+				<Text className="text-xl font-semibold">Notes</Text>
 				<View className="rounded-lg bg-surface p-4">
 					<Text className="text-sm">{exercise.comment || "Aucune note."}</Text>
 				</View>

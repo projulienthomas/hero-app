@@ -446,7 +446,7 @@ export default function NewLoggedExercise() {
 							</View>
 						)}
 
-						<View className="bg-surface rounded-2xl py-4 px-2 mb-5">
+						<View className="bg-surface rounded-card py-4 px-2 mb-5">
 							<View className="flex-row justify-between gap-1 px-2 mb-2">
 								<Text
 									className="flex-1 max-w-[25%] text-sm text-muted text-center"
@@ -504,7 +504,7 @@ export default function NewLoggedExercise() {
 													returnKeyType="done"
 													blurOnSubmit
 													onSubmitEditing={Keyboard.dismiss}
-													className="min-h-12 text-center text-3xl font-black"
+													className="min-h-12 text-center text-3xl font-semibold"
 													// The big digits are already large: they keep their size so a load fits its column
 													maxFontSizeMultiplier={1}
 												/>
@@ -531,7 +531,7 @@ export default function NewLoggedExercise() {
 														returnKeyType="done"
 														blurOnSubmit
 														onSubmitEditing={Keyboard.dismiss}
-														className="min-h-12 text-center text-3xl font-black"
+														className="min-h-12 text-center text-3xl font-semibold"
 														// The big digits are already large: they keep their size so a load fits its column
 														maxFontSizeMultiplier={1}
 													/>
@@ -599,7 +599,7 @@ export default function NewLoggedExercise() {
 						</View>
 
 						{/* Notes */}
-						<View className="bg-surface rounded-2xl p-4">
+						<View className="bg-surface rounded-card p-4">
 							<View className="flex-row items-center gap-2 mb-3">
 								<EditIcon size={16} color={themeColors.mutedForeground} />
 								<Text className="text-muted">Notes</Text>

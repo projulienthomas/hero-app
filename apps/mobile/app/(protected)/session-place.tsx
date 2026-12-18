@@ -77,7 +77,7 @@ export default function SessionPlaceSheet() {
 			contentInsetAdjustmentBehavior="automatic"
 		>
 			<View className="gap-1">
-				<Text className="text-2xl font-bold">Où es-tu ?</Text>
+				<Text className="text-2xl font-semibold">Où es-tu ?</Text>
 				<Text className="text-muted">{params.dayName}</Text>
 			</View>
 			{isLoading ? (
@@ -100,7 +100,7 @@ export default function SessionPlaceSheet() {
 						/>
 					</View>
 					{slots.length > 0 && (
-						<View className="gap-2 rounded-2xl bg-surface p-4">
+						<View className="gap-2 rounded-card bg-surface p-4">
 							{slots.map((slot, i) => {
 								const choice = choices[i];
 								const movement =
@@ -136,7 +136,7 @@ export default function SessionPlaceSheet() {
 						</View>
 					)}
 					{blocked.length > 0 && (
-						<View className="flex-row gap-2 rounded-2xl bg-warning-soft p-3">
+						<View className="flex-row gap-2 rounded-card bg-warning-soft p-3">
 							<AlertTriangle size={18} color={colors.warning} />
 							<Text className="flex-1 text-sm text-warning-soft-foreground">
 								Pas de variante possible ici pour : {blocked.join(", ")}.

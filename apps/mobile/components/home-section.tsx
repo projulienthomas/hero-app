@@ -27,7 +27,7 @@ export function SectionLabel(props: {
 	return (
 		<View className="flex-row items-end justify-between gap-3 px-1">
 			<Text
-				className="flex-1 text-xs font-semibold uppercase tracking-wide text-muted"
+				className="flex-1 text-xs font-medium uppercase tracking-[0.5px] text-muted"
 				accessibilityRole="header"
 			>
 				{props.label}
@@ -58,7 +58,7 @@ export function HomeSection(props: {
 	return (
 		<View className="gap-2">
 			<SectionLabel label={props.label} link={props.link} />
-			<View className="rounded-2xl bg-surface px-4">{props.children}</View>
+			<View className="rounded-card bg-surface px-4">{props.children}</View>
 		</View>
 	);
 }
@@ -114,7 +114,7 @@ export function HomeRow(props: {
 	return (
 		<View
 			className={cn(
-				"gap-3 py-3",
+				"min-h-14 gap-3 py-3",
 				stacked ? "items-start" : "flex-row items-center",
 				!props.isFirst && "border-t border-border",
 			)}

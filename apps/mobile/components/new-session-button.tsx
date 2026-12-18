@@ -158,7 +158,7 @@ export function NewSessionSheet(props: {
 			    shrank the sheet, which fits its content, and grew it back as it closed */}
 			<View>
 				<View className="mb-1 flex-row items-center justify-between gap-3">
-					<Text className="flex-1 text-xl font-bold text-foreground">
+					<Text className="flex-1 text-xl font-semibold text-foreground">
 						Nouvelle séance
 					</Text>
 					{isLoading && (
