@@ -182,7 +182,7 @@ describe("Live Activity content", () => {
 	});
 });
 
-// global.css writes the brand teal in oklch; the activity takes hex
+// global.css writes the accent in oklch; the activity takes hex
 function oklchToHex(l: number, c: number, h: number): string {
 	const a = c * Math.cos((h * Math.PI) / 180);
 	const b = c * Math.sin((h * Math.PI) / 180);
@@ -207,7 +207,7 @@ function oklchToHex(l: number, c: number, h: number): string {
 		.join("")}`;
 }
 
-test("the activity's teal is the theme's accent, light and dark", () => {
+test("the activity's color is the theme's accent, light and dark", () => {
 	const css = readFileSync(
 		new URL("../../global.css", import.meta.url),
 		"utf8",

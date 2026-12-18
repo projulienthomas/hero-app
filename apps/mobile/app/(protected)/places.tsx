@@ -38,7 +38,7 @@ function PlaceRowItem(props: { place: PlaceRow; onPress: () => void }) {
 		<Pressable
 			onPress={props.onPress}
 			accessibilityRole="button"
-			className="flex-row items-center gap-3 rounded-2xl bg-surface p-4 active:opacity-70"
+			className="flex-row items-center gap-3 rounded-card bg-surface p-4 active:opacity-70"
 		>
 			<MapPin size={20} color={colors.brand} />
 			<View className="flex-1 gap-0.5">

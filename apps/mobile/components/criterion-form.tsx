@@ -277,7 +277,7 @@ export function CriterionForm(props: {
 	);
 
 	return (
-		<View className="gap-4 rounded-2xl border border-accent bg-surface p-4">
+		<View className="gap-4 rounded-card border border-accent bg-surface p-4">
 			<View ref={fieldAt("kind")} className="gap-1">
 				<Text className="text-base font-semibold">
 					{props.isNew

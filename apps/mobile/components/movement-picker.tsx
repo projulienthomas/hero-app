@@ -151,19 +151,21 @@ export function MovementPicker(props: {
 			</ScrollView>
 			{props.pinned && pinned.length > 0 && (
 				<View>
-					<Text className="text-xl font-bold mb-2">{props.pinned.title}</Text>
+					<Text className="text-xl font-semibold mb-2">
+						{props.pinned.title}
+					</Text>
 					{pinned.map(renderRow)}
 				</View>
 			)}
 			{own.length > 0 && (
 				<View>
-					<Text className="text-xl font-bold mb-2">Mes exercices</Text>
+					<Text className="text-xl font-semibold mb-2">Mes exercices</Text>
 					{own.map(renderRow)}
 				</View>
 			)}
 			{libraryCount > 0 && (
 				<View>
-					<Text className="text-xl font-bold mb-2">Bibliothèque</Text>
+					<Text className="text-xl font-semibold mb-2">Bibliothèque</Text>
 					{!isSearchingLibrary ? (
 						<Text className="text-sm text-muted">
 							Recherche parmi {libraryCount} exercices (nom, muscle, matériel),

@@ -105,7 +105,7 @@ export function MovementFrames(props: {
 			accessibilityLabel={`${props.movement.name}, position ${index + 1} sur ${paths.length}`}
 			accessibilityHint={canStep ? "Affiche la position suivante" : undefined}
 			className={cn(
-				"aspect-[3/2] w-full overflow-hidden rounded-2xl bg-default",
+				"aspect-[3/2] w-full overflow-hidden rounded-card bg-default",
 				props.className,
 			)}
 			style={{ backgroundColor: layout.backgroundColor }}

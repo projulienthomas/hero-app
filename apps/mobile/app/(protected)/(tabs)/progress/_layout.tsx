@@ -5,7 +5,7 @@ export default function ProgressStackLayout() {
 	return (
 		<Stack
 			screenOptions={{
-				headerShadowVisible: true,
+				headerShadowVisible: false,
 				headerTransparent: false,
 			}}
 		>

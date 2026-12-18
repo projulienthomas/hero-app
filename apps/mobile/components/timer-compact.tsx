@@ -38,7 +38,7 @@ export function TimerCompact(props: {
 	return (
 		<View
 			className={cn(
-				"mb-4 flex-row items-center gap-4 rounded-2xl px-4 py-4",
+				"mb-4 flex-row items-center gap-4 rounded-card px-4 py-4",
 				isDone ? "bg-accent-soft" : "bg-default",
 			)}
 		>
@@ -49,7 +49,7 @@ export function TimerCompact(props: {
 				accessibilityLabel={`${label}, ${digits}`}
 			>
 				<Text
-					className={cn("text-xl font-bold", isDone && "text-accent")}
+					className={cn("text-xl font-semibold", isDone && "text-accent")}
 					accessibilityLiveRegion="polite"
 				>
 					{isDone ? "0:00" : digits}

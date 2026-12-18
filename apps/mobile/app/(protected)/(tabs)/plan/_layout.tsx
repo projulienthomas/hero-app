@@ -5,7 +5,7 @@ export default function PlanStackLayout() {
 	return (
 		<Stack
 			screenOptions={{
-				headerShadowVisible: true,
+				headerShadowVisible: false,
 				headerTransparent: false,
 			}}
 		>

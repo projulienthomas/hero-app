@@ -87,7 +87,7 @@ export function HomeLayoutSheet(props: {
 					toujours en haut. Le reste s’affiche dans cet ordre, quand il y a
 					quelque chose à montrer.
 				</Text>
-				<View className="rounded-2xl bg-surface px-4">
+				<View className="rounded-card bg-surface px-4">
 					{order.map((id, index) => {
 						const widget = widgetOf(id);
 						const shown = !layout.hidden.includes(id);

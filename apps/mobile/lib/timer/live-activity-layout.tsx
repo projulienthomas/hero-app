@@ -36,7 +36,7 @@ export function countdownActivityLayout(
 	const isOver = props.state === "done" || environment.isStale === true;
 	const isPaused = !isOver && props.state === "paused";
 	const isRunning = !isOver && !isPaused;
-	// The Dynamic Island is always black: the dark teal there, the scheme's on the lock screen
+	// The Dynamic Island is always black: the dark accent there, the scheme's on the lock screen
 	const accent =
 		environment.colorScheme === "dark" ? props.accentDark : props.accent;
 	const islandAccent = props.accentDark;
