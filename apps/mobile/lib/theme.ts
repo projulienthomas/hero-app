@@ -58,6 +58,9 @@ const FONTS: Theme["fonts"] = {
  */
 export const headerTitleStyle = FONTS.bold;
 
+/** The tab bar's labels in Inter, at the system's medium weight. */
+export const tabLabelStyle = FONTS.medium;
+
 export function useNavigationTheme(): Theme {
 	const { isDarkColorScheme } = useColorScheme();
 	const palette = useThemeColors();
