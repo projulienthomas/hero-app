@@ -46,8 +46,12 @@ export function Chip(props: {
 				props.className,
 			)}
 		>
+			{/* A joined cell is narrow: its label shrinks to fit rather than being cut (« 10 » at large
+			text sizes, Inter being wider than the system font) */}
 			<Text
 				numberOfLines={shape === "joined" ? 1 : undefined}
+				adjustsFontSizeToFit={shape === "joined"}
+				minimumFontScale={0.7}
 				className={cn(
 					shape === "cell" && "text-center",
 					props.isSelected

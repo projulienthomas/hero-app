@@ -39,7 +39,7 @@ export function DayStrip(props: { statuses: DayStatus[]; today: string }) {
 						<Text
 							className={cn(
 								"text-xs capitalize",
-								isToday ? "font-bold text-accent" : "text-muted",
+								isToday ? "font-semibold text-accent" : "text-muted",
 							)}
 						>
 							{format(date, "EEEEE", { locale: fr })}
