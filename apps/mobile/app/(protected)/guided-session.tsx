@@ -433,7 +433,7 @@ export default function GuidedSession() {
 			</View>
 
 			{step && movement ? (
-				<View className="rounded-2xl border border-border bg-surface p-4 gap-3">
+				<View className="rounded-card border border-border bg-surface p-4 gap-3">
 					<View className="flex-row items-center gap-3">
 						<Pressable
 							onPress={() => setShowFrames((v) => !v)}
@@ -446,7 +446,7 @@ export default function GuidedSession() {
 							<MovementThumbnail movement={movement} />
 						</Pressable>
 						<View className="flex-1">
-							<Text className="text-xl font-bold">{movement.name}</Text>
+							<Text className="text-xl font-semibold">{movement.name}</Text>
 							{variant && (variant.badge || variant.label) && (
 								<View className="flex-row flex-wrap items-center gap-2">
 									{variant.badge && (
@@ -680,7 +680,7 @@ export default function GuidedSession() {
 					</Button>
 				</View>
 			) : (
-				<View className="rounded-2xl bg-default p-4">
+				<View className="rounded-card bg-default p-4">
 					<Text className="text-lg font-semibold">
 						Toutes les séries sont faites
 					</Text>
@@ -691,7 +691,7 @@ export default function GuidedSession() {
 			)}
 
 			{feelSlotId && guided.day.slots.some((s) => s.id === feelSlotId) && (
-				<View className="gap-3 rounded-2xl border border-border bg-surface p-4">
+				<View className="gap-3 rounded-card border border-border bg-surface p-4">
 					<Text className="font-semibold">
 						{guided.day.slots.find((s) => s.id === feelSlotId)?.movement.name} :
 						effort et ressenti (facultatif)

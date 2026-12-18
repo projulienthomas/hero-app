@@ -167,7 +167,7 @@ export function PathwayCard(props: {
 					</Text>
 					{line ? <Text className="text-sm text-muted">{line}</Text> : null}
 					{share !== null && (
-						<View className="mt-1.5 h-1 overflow-hidden rounded-full bg-default">
+						<View className="mt-1.5 h-2 overflow-hidden rounded-full bg-default">
 							<View
 								className="h-full rounded-full bg-accent"
 								style={{ width: `${share * 100}%` }}
@@ -186,7 +186,7 @@ export function PathwayCard(props: {
 					accessible
 					accessibilityLabel={`Reste pour passer : ${remaining.join(", ")}`}
 				>
-					<Text className="text-xs font-semibold uppercase tracking-wide text-muted">
+					<Text className="text-xs font-medium uppercase tracking-[0.5px] text-muted">
 						Reste pour passer
 					</Text>
 					{remaining.slice(0, 3).map((rule) => (

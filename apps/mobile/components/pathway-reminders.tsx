@@ -291,14 +291,14 @@ export function PathwayReminders(props: {
 				</Pressable>
 			</View>
 			{states.length === 0 ? (
-				<View className="rounded-2xl bg-surface p-4">
+				<View className="rounded-card bg-surface p-4">
 					<Text className="text-sm text-muted">
 						Aucun rappel. Un rappel s’affiche ici et sur l’accueil le jour du
 						parcours que tu choisis, jusqu’à ce que tu le dises fait.
 					</Text>
 				</View>
 			) : (
-				<View className="rounded-2xl bg-surface px-4 py-1">
+				<View className="rounded-card bg-surface px-4 py-1">
 					{states.map((state, index) => (
 						<Pressable
 							key={state.reminder.id}

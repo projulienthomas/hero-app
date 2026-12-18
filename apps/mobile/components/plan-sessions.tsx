@@ -52,11 +52,11 @@ function DayCard(props: {
 		.join(" · ");
 
 	return (
-		<View className="rounded-2xl bg-surface px-4">
+		<View className="rounded-card bg-surface px-4">
 			<View className="flex-row items-center gap-3 py-3">
 				<View className="flex-1 gap-0.5">
 					{props.showProgram && (
-						<Text className="text-xs font-semibold uppercase tracking-wide text-muted">
+						<Text className="text-xs font-medium uppercase tracking-[0.5px] text-muted">
 							{day.programName}
 						</Text>
 					)}
@@ -169,16 +169,14 @@ export function PlanSessions(props: {
 			showProgram={showProgram}
 			onOpenCues={(title, slot) => setCues({ title, slot })}
 			pendingDayId={startSession.pendingDayId}
-			onStart={() =>
-				startSession.start({ id: row.day.id, name: row.day.name })
-			}
+			onStart={() => startSession.start({ id: row.day.id, name: row.day.name })}
 		/>
 	);
 
 	return (
 		<>
 			{groups.current.length === 0 && groups.others.length === 0 ? (
-				<View className="gap-3 rounded-2xl bg-surface p-4">
+				<View className="gap-3 rounded-card bg-surface p-4">
 					<Text className="text-muted">
 						Ce plan n’a pas encore de jour d’entraînement.
 					</Text>
@@ -226,9 +224,9 @@ export function PlanSessions(props: {
 			<Pressable
 				onPress={() => router.push("/program")}
 				accessibilityRole="button"
-				className="flex-row items-center gap-3 rounded-2xl bg-surface px-4 py-3 active:opacity-70"
+				className="min-h-14 flex-row items-center gap-3 rounded-card bg-surface px-4 py-3 active:opacity-70"
 			>
-				<ClipboardList size={18} color={colors.mutedForeground} />
+				<ClipboardList size={22} color={colors.foreground} />
 				<Text className="flex-1 text-base">Modifier le programme</Text>
 				<ChevronRight size={16} color={colors.mutedForeground} />
 			</Pressable>

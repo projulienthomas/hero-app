@@ -33,7 +33,7 @@ export function RestPanel(props: {
 	return (
 		<View
 			className={cn(
-				"rounded-2xl px-4 py-5 items-center",
+				"rounded-card px-4 py-5 items-center",
 				phase === "done" ? "bg-accent-soft" : "bg-default",
 			)}
 		>
@@ -52,9 +52,10 @@ export function RestPanel(props: {
 			</Text>
 			<Text
 				className={cn(
-					"text-5xl font-bold my-1",
+					"text-5xl font-semibold my-1",
 					phase === "done" && "text-accent",
 				)}
+				style={{ fontVariant: ["tabular-nums"] }}
 				accessibilityLiveRegion="polite"
 			>
 				{phase === "done" ? "C'est parti" : formatRest(left)}

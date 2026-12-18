@@ -526,7 +526,7 @@ export default function SessionDetail() {
 							<View className="gap-2">
 								<View className="flex-row items-end justify-between gap-3 px-1">
 									<Text
-										className="flex-1 text-xs font-semibold uppercase tracking-wide text-muted"
+										className="flex-1 text-xs font-medium uppercase tracking-[0.5px] text-muted"
 										accessibilityRole="header"
 									>
 										Exercices

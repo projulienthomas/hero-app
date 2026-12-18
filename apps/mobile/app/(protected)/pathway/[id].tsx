@@ -275,19 +275,17 @@ export default function PathwayScreen() {
 				}}
 			/>
 			<Screen contentContainerClassName="gap-6">
-				<Text className="text-2xl font-bold">{pathway.name}</Text>
-				<View className="gap-4 rounded-2xl bg-surface p-4">
+				<Text className="text-2xl font-semibold">{pathway.name}</Text>
+				<View className="gap-4 rounded-card bg-surface p-4">
 					<View className="gap-0.5">
-						<Text className="text-xs font-semibold uppercase tracking-wide text-muted">
+						<Text className="text-xs font-medium uppercase tracking-[0.5px] text-muted">
 							{pathway.archived_at
 								? "Archivé"
 								: isMain
 									? "Parcours principal"
 									: "Piste"}
 						</Text>
-						<Text className="text-3xl font-bold tracking-tight">
-							{headline}
-						</Text>
+						<Text className="text-3xl font-semibold">{headline}</Text>
 						{subline !== "" && (
 							<Text className="text-sm text-muted">{subline}</Text>
 						)}
@@ -392,7 +390,7 @@ export default function PathwayScreen() {
 				</View>
 
 				{pathway.stages.length === 0 ? (
-					<View className="items-center gap-3 rounded-2xl bg-surface p-6">
+					<View className="items-center gap-3 rounded-card bg-surface p-6">
 						<Text className="text-center text-muted">
 							Ce parcours n’a pas encore d’étape.
 						</Text>
@@ -407,7 +405,7 @@ export default function PathwayScreen() {
 				) : (
 					<View className="gap-1">
 						<Text className="px-1 pb-1 text-lg font-semibold">Étapes</Text>
-						<View className="rounded-2xl bg-surface px-4 py-2">
+						<View className="rounded-card bg-surface px-4 py-2">
 							{overview.segments.map((segment, index) => {
 								const lines = stageLines(segment, overview);
 								const lastRow = index === overview.segments.length - 1;
@@ -485,7 +483,7 @@ export default function PathwayScreen() {
 										key={other.id}
 										onPress={() => router.push(`/pathway/${other.id}`)}
 										accessibilityRole="button"
-										className="gap-2 rounded-2xl bg-surface p-4 active:opacity-70"
+										className="gap-2 rounded-card bg-surface p-4 active:opacity-70"
 									>
 										<View className="flex-row items-center gap-2">
 											<Text
@@ -531,7 +529,7 @@ export default function PathwayScreen() {
 				{milestones.length > 0 && (
 					<View className="gap-1">
 						<Text className="px-1 pb-1 text-lg font-semibold">Jalons</Text>
-						<View className="gap-3 rounded-2xl bg-surface p-4">
+						<View className="gap-3 rounded-card bg-surface p-4">
 							{milestones.map((transition) => (
 								<View
 									key={transition.id}
