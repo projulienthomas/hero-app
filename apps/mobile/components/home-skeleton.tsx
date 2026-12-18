@@ -24,7 +24,8 @@ function Section(props: {
 	return (
 		<View className="gap-2">
 			<View className="px-1">
-				<Bar className={cn("h-3", props.labelWidth)} />
+				{/* On the screen's gray, the gray of a block barely shows: a darker one */}
+				<Bar className={cn("h-3 bg-muted/25", props.labelWidth)} />
 			</View>
 			<View className="rounded-card bg-surface px-4">{props.children}</View>
 		</View>
