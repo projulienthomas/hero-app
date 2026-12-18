@@ -1,9 +1,10 @@
 import { differenceInCalendarDays } from "date-fns";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react-native";
 import React, { useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, View } from "react-native";
 
 import { Sheet } from "@/components/sheet";
+import { Text } from "@/components/ui/text";
 import {
 	lastSessionByDay,
 	nextProgramDay,

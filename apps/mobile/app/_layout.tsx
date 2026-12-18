@@ -13,7 +13,11 @@ import { AuthProvider, useAuth } from "@/context/supabase-provider";
 import { useApplyColorSchemePreference } from "@/lib/color-scheme-preference";
 import { queryClient } from "@/lib/queries/client";
 import { persistOptions } from "@/lib/queries/persist";
-import { headerTitleStyle, useNavigationTheme } from "@/lib/theme";
+import {
+	headerTitleStyle,
+	useNavigationTheme,
+	useThemeColors,
+} from "@/lib/theme";
 import { startLiveActivities } from "@/lib/timer/live-activity";
 
 // Sign-in and sign-up open as modals over the welcome screen
@@ -69,6 +73,9 @@ export default function AppLayout() {
 // a cold start (or a deep link) lands on the right screen without passing through the other one.
 function RootStack() {
 	const { isReady, session } = useAuth();
+	const colors = useThemeColors();
+	// The header of the auth modals on the plain background of their screen (components/screen.tsx)
+	const headerStyle = { backgroundColor: colors.backgroundPlain };
 
 	if (!isReady) {
 		return null;
@@ -92,11 +99,19 @@ function RootStack() {
 				<Stack.Screen name="welcome" options={{ title: "Retour" }} />
 				<Stack.Screen
 					name="sign-up"
-					options={{ ...authModalOptions, headerTitle: "Inscription" }}
+					options={{
+						...authModalOptions,
+						headerStyle,
+						headerTitle: "Inscription",
+					}}
 				/>
 				<Stack.Screen
 					name="sign-in"
-					options={{ ...authModalOptions, headerTitle: "Connexion" }}
+					options={{
+						...authModalOptions,
+						headerStyle,
+						headerTitle: "Connexion",
+					}}
 				/>
 			</Stack.Protected>
 			{/* OAuth callback (hero-app://auth): reached signed in or signed out */}

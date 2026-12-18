@@ -6,6 +6,7 @@ import { HomeSection } from "@/components/home-section";
 import { DueReminderRow } from "@/components/pathway-reminders";
 import { Text } from "@/components/ui/text";
 import { dayKeyOf } from "@/lib/journal/dates";
+import { noOrphan } from "@/lib/no-orphan";
 import { stageLineText } from "@/lib/pathway/home";
 import type { PathwayOverview } from "@/lib/pathway/overview";
 import { dueReminders } from "@/lib/pathway/reminders";
@@ -191,7 +192,7 @@ export function PathwayCard(props: {
 					</Text>
 					{remaining.slice(0, 3).map((rule) => (
 						<Text key={rule} className="text-sm" numberOfLines={2}>
-							· {rule}
+							· {noOrphan(rule)}
 						</Text>
 					))}
 					{remaining.length > 3 && (

@@ -263,6 +263,8 @@ export default function PathwayScreen() {
 							onPress={() => router.push(`/pathway-edit/${pathway.id}`)}
 							accessibilityRole="button"
 							hitSlop={8}
+							// Room inside the header's button, as for the gear of the home screen
+							className="items-center justify-center px-1 active:opacity-70"
 						>
 							<Text
 								className="text-base text-accent"

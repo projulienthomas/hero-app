@@ -168,7 +168,11 @@ export default function SignUp() {
 
 	return (
 		// The submit button stays at the bottom, and above the keyboard while it is open
-		<Screen keyboard contentContainerClassName="flex-grow gap-4">
+		<Screen
+			keyboard
+			background="plain"
+			contentContainerClassName="flex-grow gap-4"
+		>
 			<View className="flex-1 gap-4 web:m-4">
 				<H1 className="self-start">Inscription</H1>
 

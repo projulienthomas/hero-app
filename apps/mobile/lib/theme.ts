@@ -6,6 +6,7 @@ import { useColorScheme } from "@/lib/useColorScheme";
 
 const TOKENS = {
 	background: "--color-background",
+	backgroundPlain: "--color-background-plain",
 	foreground: "--color-foreground",
 	border: "--color-border",
 	mutedForeground: "--color-muted",

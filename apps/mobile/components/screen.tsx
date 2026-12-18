@@ -27,6 +27,16 @@ import { cn } from "@/lib/utils";
  */
 export const SCREEN_CONTENT = "w-full max-w-2xl self-center";
 
+/**
+ * A screen's background: "default", the background the cards stand out on; "plain", a lighter one
+ * (the same in dark mode) for the rare screens without cards, sign-in and sign-up. Full class names,
+ * so Uniwind finds them.
+ */
+const BACKGROUND = {
+	default: "bg-background",
+	plain: "bg-background-plain",
+} as const;
+
 type MessageAction = { label: string; onPress: () => void };
 // The React types React Native is built with
 type Node = ViewProps["children"];
@@ -153,6 +163,8 @@ export function Screen(props: {
 	keyboard?: boolean;
 	/** Safe area edges to leave room for. Default: the bottom */
 	edges?: Edge[];
+	/** "default" (default), or "plain" for a screen without cards (sign-in, sign-up) */
+	background?: keyof typeof BACKGROUND;
 	/** "content" (default): at most max-w-2xl, centred. "full": charts, grids */
 	width?: "content" | "full";
 	refreshControl?: ScrollViewProps["refreshControl"];
@@ -199,6 +211,7 @@ export function Screen(props: {
 		(!props.footer || props.footerUnderKeyboard === true) &&
 		Platform.OS === "ios";
 	const column = props.width === "full" ? "w-full" : SCREEN_CONTENT;
+	const background = BACKGROUND[props.background ?? "default"];
 	const replaced = stateContent(props.state);
 
 	let body: Node;
@@ -264,12 +277,12 @@ export function Screen(props: {
 	);
 
 	if (!keyboard) {
-		return <View className="flex-1 bg-background">{content}</View>;
+		return <View className={cn("flex-1", background)}>{content}</View>;
 	}
 	return (
 		<View
 			ref={keyboardAreaRef}
-			className="flex-1 bg-background"
+			className={cn("flex-1", background)}
 			onLayout={() =>
 				keyboardAreaRef.current?.measureInWindow((_x, y) => setWindowTop(y))
 			}

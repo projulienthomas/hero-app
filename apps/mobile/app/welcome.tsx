@@ -17,6 +17,8 @@ export default function WelcomeScreen() {
 			? require("../assets/icon.png")
 			: require("../assets/icon-dark.png");
 
+	// The default background, not the plain one of sign-in and sign-up: a cold start signed out lands
+	// here straight from the splash screen, whose color is the default background (app.config.ts)
 	return (
 		<Screen
 			scroll={false}
@@ -27,18 +29,16 @@ export default function WelcomeScreen() {
 				<View className="flex flex-row items-center gap-x-2">
 					<Image source={appIcon} className="w-20 h-20 rounded-xl" />
 					<View style={{ gap: 0 }}>
+						{/* The weight by its class: a fontWeight on the default face would not pick Inter SemiBold */}
 						<Text
-							style={{
-								fontSize: 43.2,
-								fontWeight: "600",
-								lineHeight: 40.2,
-								marginBottom: -9,
-							}}
+							className="font-semibold"
+							style={{ fontSize: 43.2, lineHeight: 40.2, marginBottom: -9 }}
 						>
 							Hero
 						</Text>
 						<Text
-							style={{ fontSize: 43.2, fontWeight: "600", lineHeight: 40.2 }}
+							className="font-semibold"
+							style={{ fontSize: 43.2, lineHeight: 40.2 }}
 						>
 							App
 						</Text>
