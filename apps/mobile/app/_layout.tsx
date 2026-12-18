@@ -13,7 +13,7 @@ import { AuthProvider, useAuth } from "@/context/supabase-provider";
 import { useApplyColorSchemePreference } from "@/lib/color-scheme-preference";
 import { queryClient } from "@/lib/queries/client";
 import { persistOptions } from "@/lib/queries/persist";
-import { useNavigationTheme } from "@/lib/theme";
+import { headerTitleStyle, useNavigationTheme } from "@/lib/theme";
 import { startLiveActivities } from "@/lib/timer/live-activity";
 
 // Sign-in and sign-up open as modals over the welcome screen
@@ -22,6 +22,7 @@ const authModalOptions = {
 	headerShown: true,
 	headerShadowVisible: false,
 	gestureEnabled: true,
+	headerTitleStyle,
 } as const;
 
 export default function AppLayout() {

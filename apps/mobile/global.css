@@ -103,3 +103,20 @@
 	--color-success-text: var(--success-text);
 	--color-warning-text: var(--warning-text);
 }
+
+/* Inter 4, embedded by the expo-font plugin (app.config.ts). One face per
+   weight, named by its PostScript name: a font-* weight class selects the face
+   itself, so no numeric weight is applied (iOS would otherwise pick the wrong
+   face). HeroUI's components and the Text component take font-normal and the
+   weight classes. Only four weights are embedded: the lighter and heavier
+   classes resolve to the closest one rather than to the system font. */
+@theme {
+	--font-sans: "Inter-Regular";
+	--font-light: "Inter-Regular";
+	--font-normal: "Inter-Regular";
+	--font-medium: "Inter-Medium";
+	--font-semibold: "Inter-SemiBold";
+	--font-bold: "Inter-Bold";
+	--font-extrabold: "Inter-Bold";
+	--font-black: "Inter-Bold";
+}

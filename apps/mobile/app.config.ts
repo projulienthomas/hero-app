@@ -55,6 +55,20 @@ const appConfig = ({ config }: ConfigContext): ExpoConfig => ({
 		"expo-apple-authentication",
 		// Local notifications only (end of rest, reminders): no push
 		"expo-notifications",
+		// Inter 4 (rsms/inter, SIL OFL 1.1, license next to the files), embedded in the binary: no
+		// loading at launch. One face per weight, each reached by its PostScript name (the file name)
+		// through the --font-* variables of global.css.
+		[
+			"expo-font",
+			{
+				fonts: [
+					"./assets/fonts/Inter-Regular.ttf",
+					"./assets/fonts/Inter-Medium.ttf",
+					"./assets/fonts/Inter-SemiBold.ttf",
+					"./assets/fonts/Inter-Bold.ttf",
+				],
+			},
+		],
 		[
 			"expo-splash-screen",
 			{

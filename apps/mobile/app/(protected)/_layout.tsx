@@ -3,6 +3,7 @@ import { Stack } from "expo-router";
 import { ReminderSync } from "@/components/reminder-sync";
 import { ResumeGuidedSession } from "@/components/resume-guided-session";
 import { TimerPill } from "@/components/timer-pill";
+import { headerTitleStyle } from "@/lib/theme";
 
 export const unstable_settings = {
 	anchor: "(tabs)",
@@ -36,6 +37,7 @@ export default function ProtectedLayout() {
 					headerShadowVisible: false,
 					headerTransparent: false,
 					headerBackButtonDisplayMode: "minimal",
+					headerTitleStyle,
 				}}
 			>
 				{/* The title is what the back button above it is read as (VoiceOver, long press menu):

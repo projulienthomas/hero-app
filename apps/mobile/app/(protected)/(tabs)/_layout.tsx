@@ -2,7 +2,7 @@ import * as Haptics from "expo-haptics";
 import { NativeTabs } from "expo-router/native-tabs";
 import React from "react";
 
-import { useThemeColors } from "@/lib/theme";
+import { tabLabelStyle, useThemeColors } from "@/lib/theme";
 
 // The system tab bar (Liquid Glass on iOS 26, Material on Android): Aujourd’hui, Mon plan, Journal and
 // Progrès. Réglages is a screen pushed from the gear of Aujourd’hui. Native tabs draw no header: each
@@ -18,6 +18,7 @@ export default function TabsLayout() {
 	return (
 		<NativeTabs
 			tintColor={themeColors.foreground}
+			labelStyle={tabLabelStyle}
 			screenListeners={{
 				tabPress: handleTabPress,
 			}}
