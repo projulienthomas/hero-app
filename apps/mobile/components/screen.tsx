@@ -214,7 +214,7 @@ export function Screen(props: {
 				contentContainerClassName={
 					replaced
 						? "flex-grow"
-						: cn("p-4", column, props.contentContainerClassName)
+						: cn("p-5", column, props.contentContainerClassName)
 				}
 				contentInsetAdjustmentBehavior="automatic"
 				automaticallyAdjustKeyboardInsets={scrollAvoidsKeyboard}

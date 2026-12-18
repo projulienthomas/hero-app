@@ -5,7 +5,7 @@ export default function HomeStackLayout() {
 	return (
 		<Stack
 			screenOptions={{
-				headerShadowVisible: true,
+				headerShadowVisible: false,
 				headerTransparent: false,
 			}}
 		>

@@ -17,7 +17,7 @@ export default function TabsLayout() {
 
 	return (
 		<NativeTabs
-			tintColor={themeColors.brand}
+			tintColor={themeColors.foreground}
 			screenListeners={{
 				tabPress: handleTabPress,
 			}}

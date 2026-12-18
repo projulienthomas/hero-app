@@ -303,7 +303,7 @@ function PathwayForm(props: {
 					<View
 						key={stage.id}
 						ref={scroll.field(`stage:${stage.id}`)}
-						className="gap-2 rounded-2xl bg-surface p-3"
+						className="gap-2 rounded-card bg-surface p-3"
 					>
 						<View className="flex-row items-center gap-2">
 							<Text className="w-6 text-center text-sm text-muted">
@@ -403,7 +403,7 @@ function PathwayForm(props: {
 					<FormError message={issueFor(issues, "watch")} />
 				</View>
 				{doc.watch.length > 0 && (
-					<View className="rounded-2xl bg-surface px-4">
+					<View className="rounded-card bg-surface px-4">
 						{doc.watch.map((c, index) =>
 							editing?.criterion.id === c.id ? null : (
 								<View

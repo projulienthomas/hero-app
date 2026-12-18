@@ -85,7 +85,7 @@ export default function PlansScreen() {
 			}}
 		>
 			{view.synthetic ? (
-				<View className="gap-3 rounded-2xl bg-surface p-4">
+				<View className="gap-3 rounded-card bg-surface p-4">
 					<Text className="text-lg font-semibold">Mon plan</Text>
 					<Text className="text-muted">
 						Un plan rassemble ce que tu suis en ce moment : tes programmes, tes
@@ -99,7 +99,7 @@ export default function PlansScreen() {
 				</View>
 			) : (
 				<>
-					<View className="gap-2 rounded-2xl bg-surface p-4">
+					<View className="gap-2 rounded-card bg-surface p-4">
 						<Text className="text-xs font-medium uppercase text-muted">
 							Plan suivi
 						</Text>
@@ -125,7 +125,7 @@ export default function PlansScreen() {
 								<Text className="text-lg font-semibold">{group.label}</Text>
 								<Text className="text-sm text-muted">{group.text}</Text>
 							</View>
-							<View className="rounded-2xl bg-surface px-4">
+							<View className="rounded-card bg-surface px-4">
 								{group.goals.map((result) => (
 									<GoalRow
 										key={result.goal.id}
