@@ -58,6 +58,19 @@ export default function Credits() {
 					</View>
 				);
 			})}
+			<View className="gap-2">
+				<Text className="text-lg font-semibold text-foreground">
+					Police de caractères
+				</Text>
+				<Text className="text-sm text-muted">
+					Inter, © 2016 The Inter Project Authors, intégrée à l’app.
+				</Text>
+				<ExternalLinkRow label="Source" url="https://github.com/rsms/inter" />
+				<ExternalLinkRow
+					label="Licence : SIL Open Font License 1.1"
+					url="https://openfontlicense.org"
+				/>
+			</View>
 		</Screen>
 	);
 }

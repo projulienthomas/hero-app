@@ -43,12 +43,28 @@ export function useThemeColors(): ThemeColors {
 	) as ThemeColors;
 }
 
+// Inter's faces by PostScript name (embedded by expo-font, see the --font-* variables of global.css),
+// for the places a className doesn't reach: navigation headers and bars
+const FONTS: Theme["fonts"] = {
+	regular: { fontFamily: "Inter-Regular", fontWeight: "400" },
+	medium: { fontFamily: "Inter-Medium", fontWeight: "500" },
+	bold: { fontFamily: "Inter-SemiBold", fontWeight: "600" },
+	heavy: { fontFamily: "Inter-Bold", fontWeight: "700" },
+};
+
+/**
+ * A native header's title in Inter. With Liquid Glass (iOS 26) the header ignores the navigation
+ * theme's fonts and only takes an explicit headerTitleStyle: a stack passes this one.
+ */
+export const headerTitleStyle = FONTS.bold;
+
 export function useNavigationTheme(): Theme {
 	const { isDarkColorScheme } = useColorScheme();
 	const palette = useThemeColors();
 	const base = isDarkColorScheme ? DarkTheme : DefaultTheme;
 	return {
 		...base,
+		fonts: FONTS,
 		colors: {
 			...base.colors,
 			primary: palette.foreground,

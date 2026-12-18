@@ -18,7 +18,10 @@ function H1(props: TextProps) {
 
 function Muted(props: TextProps) {
 	return (
-		<RNText {...props} className={cn("text-sm text-muted", props.className)} />
+		<RNText
+			{...props}
+			className={cn("font-normal text-sm text-muted", props.className)}
+		/>
 	);
 }
 
