@@ -5,17 +5,12 @@ import { Stack, useNavigation, useRouter } from "expo-router";
 import { Button } from "heroui-native";
 import { Settings } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import {
-	ActivityIndicator,
-	AppState,
-	Pressable,
-	RefreshControl,
-	View,
-} from "react-native";
+import { AppState, Pressable, RefreshControl, View } from "react-native";
 
 import { CopyForClaude } from "@/components/copy-for-claude";
 import { HomeLayoutSheet } from "@/components/home-layout-sheet";
 import { HomeRow, HomeSection, RowMark } from "@/components/home-section";
+import { HomeSkeleton } from "@/components/home-skeleton";
 import {
 	WIDGET_COMPONENTS,
 	type HomeWidgetData,
@@ -305,11 +300,7 @@ export default function Home() {
 
 	let content;
 	if (isLoading) {
-		content = (
-			<View className="items-center rounded-2xl bg-surface p-8">
-				<ActivityIndicator />
-			</View>
-		);
+		content = <HomeSkeleton />;
 	} else if (error) {
 		content = (
 			<View className="items-center gap-4 rounded-2xl bg-surface p-6">
