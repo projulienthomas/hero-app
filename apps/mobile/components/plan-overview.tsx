@@ -78,11 +78,11 @@ function LinkRow(props: {
 			onPress={props.onPress}
 			accessibilityRole="button"
 			className={cn(
-				"flex-row items-center gap-3 py-3 active:opacity-70",
+				"min-h-14 flex-row items-center gap-3 py-3 active:opacity-70",
 				!props.isFirst && "border-t border-border",
 			)}
 		>
-			<Icon size={18} color={colors.mutedForeground} />
+			<Icon size={22} color={colors.foreground} />
 			<Text className="flex-1 text-base">{props.label}</Text>
 			<ChevronRight size={16} color={colors.mutedForeground} />
 		</Pressable>
@@ -108,14 +108,14 @@ function MainPathway(props: { item: PathwayWithOverview }) {
 					onPress: () => router.push(`/pathway/${item.pathway.id}`),
 				}}
 			/>
-			<View className="gap-3 rounded-2xl bg-surface p-4">
+			<View className="gap-3 rounded-card bg-surface p-4">
 				<Pressable
 					onPress={() => router.push(hrefOf(item))}
 					accessibilityRole="button"
 					accessibilityHint="Ouvre l’étape en cours"
 					className="gap-1 active:opacity-70"
 				>
-					<Text className="text-xs font-semibold uppercase tracking-wide text-muted">
+					<Text className="text-xs font-medium uppercase tracking-[0.5px] text-muted">
 						{item.pathway.name}
 					</Text>
 					<Text className="text-xl font-semibold">
@@ -191,7 +191,7 @@ function TrackCard(props: { item: PathwayWithOverview }) {
 			onPress={() => router.push(hrefOf(item))}
 			accessibilityRole="button"
 			accessibilityLabel={`${item.pathway.name}, ${stageLine(item)}`}
-			className="flex-row items-center gap-3 rounded-2xl bg-surface p-4 active:opacity-70"
+			className="flex-row items-center gap-3 rounded-card bg-surface p-4 active:opacity-70"
 		>
 			<View className="flex-1 gap-1">
 				<Text className="text-base font-medium">{item.pathway.name}</Text>
@@ -229,11 +229,11 @@ export function PlanOverview(props: Props) {
 
 	return (
 		<>
-			<View className="gap-2 rounded-2xl bg-surface p-4">
-				<Text className="text-xs font-semibold uppercase tracking-wide text-muted">
+			<View className="gap-2 rounded-card bg-surface p-4">
+				<Text className="text-xs font-medium uppercase tracking-[0.5px] text-muted">
 					Plan suivi
 				</Text>
-				<Text className="text-2xl font-bold">{view.name}</Text>
+				<Text className="text-2xl font-semibold">{view.name}</Text>
 				{headline ? (
 					<View className="flex-row items-start gap-2">
 						<Target size={16} color={colors.brand} style={{ marginTop: 3 }} />
@@ -276,12 +276,12 @@ export function PlanOverview(props: Props) {
 				props.horizons.map((group) => (
 					<View key={group.horizon} className="gap-2">
 						<View className="flex-row items-baseline justify-between px-1">
-							<Text className="text-xs font-semibold uppercase tracking-wide text-muted">
+							<Text className="text-xs font-medium uppercase tracking-[0.5px] text-muted">
 								{group.label}
 							</Text>
 							<Text className="text-xs text-muted">{group.text}</Text>
 						</View>
-						<View className="rounded-2xl bg-surface px-4">
+						<View className="rounded-card bg-surface px-4">
 							{group.goals.length === 0 ? (
 								<Pressable
 									onPress={() =>
@@ -316,7 +316,7 @@ export function PlanOverview(props: Props) {
 			{watch.length > 0 && (
 				<View className="gap-2">
 					<SectionLabel label="Règles de vigilance" />
-					<View className="gap-3 rounded-2xl bg-surface p-4">
+					<View className="gap-3 rounded-card bg-surface p-4">
 						{watch.map((rule) => (
 							<View key={rule.id} className="gap-0.5">
 								<Text className="text-base">{rule.rule}</Text>
@@ -338,7 +338,7 @@ export function PlanOverview(props: Props) {
 
 			<View className="gap-2">
 				<SectionLabel label="Gérer" />
-				<View className="rounded-2xl bg-surface px-4">
+				<View className="rounded-card bg-surface px-4">
 					<LinkRow
 						icon={Target}
 						label="Plan et objectifs"

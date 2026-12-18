@@ -29,7 +29,7 @@ function PathwayRow(props: { pathway: PathwayDetail; label: string }) {
 		<Pressable
 			onPress={() => router.push(`/pathway/${pathway.id}`)}
 			accessibilityRole="button"
-			className="flex-row items-center gap-3 rounded-2xl bg-surface p-4 active:opacity-70"
+			className="flex-row items-center gap-3 rounded-card bg-surface p-4 active:opacity-70"
 		>
 			<View className="flex-1 gap-1.5">
 				<Text className="text-xs text-muted">{props.label}</Text>

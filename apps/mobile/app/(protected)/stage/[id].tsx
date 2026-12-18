@@ -386,10 +386,10 @@ export default function StageScreen() {
 						</ProgressRing>
 					) : null}
 					<View className="flex-1 gap-0.5">
-						<Text className="text-xs font-semibold uppercase tracking-wide text-muted">
+						<Text className="text-xs font-medium uppercase tracking-[0.5px] text-muted">
 							{pathway.name}
 						</Text>
-						<Text className="text-2xl font-bold">{stage.name}</Text>
+						<Text className="text-2xl font-semibold">{stage.name}</Text>
 						<Text className="text-sm text-muted">{status}</Text>
 						{stage.expected_days !== null && (
 							<Text className="text-sm text-muted">
@@ -402,7 +402,7 @@ export default function StageScreen() {
 				</View>
 
 				{proposal?.kind === "advance" && (
-					<View className="gap-3 rounded-2xl bg-accent-soft p-4">
+					<View className="gap-3 rounded-card bg-accent-soft p-4">
 						<View className="flex-row items-center gap-2">
 							<Flag size={18} color={colors.brand} />
 							<Text className="flex-1 text-base font-semibold">
@@ -442,7 +442,7 @@ export default function StageScreen() {
 				)}
 
 				{proposal?.kind === "confirm_needed" && (
-					<View className="gap-2 rounded-2xl bg-accent-soft p-4">
+					<View className="gap-2 rounded-card bg-accent-soft p-4">
 						<Text className="text-base font-semibold">
 							Tout ce qui se mesure est rempli
 						</Text>
@@ -453,7 +453,7 @@ export default function StageScreen() {
 				)}
 
 				{(proposal?.kind === "retreat" || proposal?.kind === "alert") && (
-					<View className="gap-3 rounded-2xl bg-warning-soft p-4">
+					<View className="gap-3 rounded-card bg-warning-soft p-4">
 						<View className="flex-row items-center gap-2">
 							<AlertTriangle size={18} color={colors.warning} />
 							<Text className="flex-1 text-base font-semibold">
@@ -513,7 +513,7 @@ export default function StageScreen() {
 								: undefined
 					}
 				>
-					<View className="rounded-2xl bg-surface px-4">
+					<View className="rounded-card bg-surface px-4">
 						{ownCriteria.length === 0 ? (
 							<Text className="py-4 text-sm text-muted">
 								Aucun critère : tu passes à l’étape suivante quand tu le
@@ -582,7 +582,7 @@ export default function StageScreen() {
 
 				{evaluatedWatch.length > 0 && (
 					<Section title="Points de vigilance">
-						<View className="rounded-2xl bg-surface px-4">
+						<View className="rounded-card bg-surface px-4">
 							{evaluatedWatch.map((result) => (
 								<CriterionRow
 									key={result.criterion.id}
@@ -596,7 +596,7 @@ export default function StageScreen() {
 
 				{daysOfStage.length > 0 && (
 					<Section title="À faire pendant cette étape">
-						<View className="rounded-2xl bg-surface px-4">
+						<View className="rounded-card bg-surface px-4">
 							{daysOfStage.map((day, index) => {
 								const rate =
 									isCurrent && state.enteredOn
@@ -719,7 +719,7 @@ export default function StageScreen() {
 
 				{stage.note ? (
 					<Section title="Notes">
-						<View className="rounded-2xl bg-surface p-4">
+						<View className="rounded-card bg-surface p-4">
 							<NoteText text={stage.note} />
 						</View>
 					</Section>
@@ -727,7 +727,7 @@ export default function StageScreen() {
 
 				{history.length > 0 && (
 					<Section title="Historique">
-						<View className="gap-3 rounded-2xl bg-surface p-4">
+						<View className="gap-3 rounded-card bg-surface p-4">
 							{history.map((transition) => (
 								<View key={transition.id} className="gap-0.5">
 									<Text className="text-sm font-medium">

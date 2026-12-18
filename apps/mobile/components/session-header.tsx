@@ -16,7 +16,7 @@ export function SessionHeader(props: {
 	return (
 		<View className="gap-2">
 			<Text
-				className="text-2xl font-bold"
+				className="text-2xl font-semibold"
 				numberOfLines={2}
 				accessibilityRole="header"
 			>
