@@ -42,5 +42,5 @@ export function unfinishedText(
 ): string | null {
 	if (session.is_done) return null;
 	if (isToday(session, today)) return "En cours";
-	return exercisesOf(session) === 0 ? "Vide" : "Pas terminée";
+	return exercisesOf(session) === 0 ? "Rien de noté" : "Pas terminée";
 }

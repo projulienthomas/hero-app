@@ -24,6 +24,9 @@ export type FollowedIndicator<T extends Indicator = Indicator> = {
 	/** Averages of the first values and of the last days; null while there are not enough values */
 	start: number | null;
 	current: number | null;
+	/** How many values each average is made of */
+	startCount: number;
+	currentCount: number;
 	/** null: not enough values, or an indicator without a direction */
 	move: Move | null;
 };
@@ -82,6 +85,8 @@ function follow<T extends Indicator>(
 		indicator,
 		start,
 		current,
+		startCount: Math.min(before, count),
+		currentCount: recent,
 		move:
 			start !== null && current !== null && indicator.lower_is_better !== null
 				? moveOf(indicator, start, current)
@@ -151,7 +156,8 @@ const ANSWERS: Record<Answer, { title: string; detail: string }> = {
 	},
 	too_early: {
 		title: "Trop tôt pour le dire",
-		detail: "Note encore quelques jours et la réponse s’affichera ici.",
+		detail:
+			"Il faut quelques valeurs de tes débuts et des derniers jours pour comparer.",
 	},
 	nothing: {
 		title: "Est-ce que ça va mieux ?",

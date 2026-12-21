@@ -1,20 +1,7 @@
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect } from "react";
-
 import { ProgressSummary } from "@/components/progress-summary";
 
-// « Progrès »: is it going better? The history of the sessions is a screen above it (sessions.tsx);
-// `?view=sessions`, the address it had, still opens it.
+// The tab, as long as the tab bar shows it. The same content is the screen /summary, over the tabs:
+// that is the address to link to, as a hidden tab cannot be opened.
 export default function ProgressTab() {
-	const router = useRouter();
-	const { view } = useLocalSearchParams<{ view?: string }>();
-
-	useEffect(() => {
-		if (view !== "sessions") return;
-		// Cleared first: coming back from the history stays on Progrès
-		router.setParams({ view: undefined });
-		router.push("/progress/sessions");
-	}, [view]);
-
-	return <ProgressSummary />;
+	return <ProgressSummary isTab />;
 }

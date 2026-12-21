@@ -151,7 +151,6 @@ export function SessionHistory(props: { onNewSession: () => void }) {
 		// The list scrolls by itself; the native tab bar leaves room for itself at the bottom
 		<Screen
 			scroll={false}
-			edges={[]}
 			contentContainerClassName="px-5"
 			state={{
 				isLoading: sessionsPages.isLoading,
@@ -220,8 +219,8 @@ export function SessionHistory(props: { onNewSession: () => void }) {
 						>
 							<Button.Label>
 								{withEmpty
-									? "Masquer les séances vides"
-									: `Voir ${empty.length > 1 ? `les ${empty.length} séances vides` : "la séance vide"}`}
+									? "Masquer les séances sans rien de noté"
+									: `Voir ${empty.length > 1 ? `les ${empty.length} séances sans rien de noté` : "la séance sans rien de noté"}`}
 							</Button.Label>
 						</Button>
 					) : null

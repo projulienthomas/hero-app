@@ -13,6 +13,7 @@ import {
 	averageText,
 	type FollowedIndicator,
 } from "@/lib/motivation/better";
+import { plural } from "@/lib/pathway/explain";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
@@ -22,7 +23,8 @@ function FollowedRow(props: {
 	latest: Entry | null;
 }) {
 	const colors = useThemeColors();
-	const { indicator, start, current, move } = props.item;
+	const { indicator, start, current, startCount, currentCount, move } =
+		props.item;
 	const span =
 		indicator.cadence === "weekly"
 			? "4 dernières semaines"
@@ -52,13 +54,14 @@ function FollowedRow(props: {
 						</Text>
 					</View>
 					<Text className="text-sm text-muted">
-						Moyenne au début, puis sur les {span}
+						Moyenne au début ({plural(startCount, "valeur")}), puis sur les{" "}
+						{span} ({plural(currentCount, "valeur")})
 					</Text>
 				</View>
 			) : (
 				<Text className="text-sm text-muted">
 					{props.latest
-						? `Dernière valeur : ${displayValue(indicator, props.latest)}`
+						? `Dernière valeur : ${displayValue(indicator, props.latest)} · ${plural(startCount, "valeur")} au début, ${currentCount} sur les ${span}`
 						: "Rien de noté pour l’instant"}
 				</Text>
 			)}

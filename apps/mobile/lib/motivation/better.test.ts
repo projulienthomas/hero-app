@@ -89,6 +89,8 @@ test("a weekly indicator compares four weeks to its first four values", () => {
 	);
 	assert.equal(followed.start, 8);
 	assert.equal(followed.current, 5);
+	assert.equal(followed.startCount, 4);
+	assert.equal(followed.currentCount, 4);
 	assert.equal(followed.move, "good");
 });
 

@@ -96,10 +96,10 @@ function ProgressSkeleton() {
 	);
 }
 
-// The Progrès tab: « Est-ce que ça va mieux ? » answered first (components/progress-answer.tsx), three
+// Progrès, a screen over the tabs or a tab: « Est-ce que ça va mieux ? » answered first (components/progress-answer.tsx), three
 // figures of the last 30 days, then the ways into the detail: the screens to open, and what unfolds in
 // place (regularity, records, stages passed, the week's summary to share).
-export function ProgressSummary() {
+export function ProgressSummary(props: { isTab?: boolean }) {
 	const router = useRouter();
 	const { fontScale } = useWindowDimensions();
 	const today = dayKeyOf(new Date());
@@ -164,9 +164,9 @@ export function ProgressSummary() {
 	const weight = lastSession.data?.body_weight ?? null;
 
 	return (
-		// The native tab bar leaves room for itself at the bottom
+		// In a tab, the native tab bar leaves room for itself at the bottom
 		<Screen
-			edges={[]}
+			edges={props.isTab ? [] : undefined}
 			contentContainerClassName="gap-6"
 			state={{
 				error:
@@ -197,7 +197,7 @@ export function ProgressSummary() {
 							/>
 							<Figure
 								value={regular.activeDays}
-								label={regular.activeDays > 1 ? "jours actifs" : "jour actif"}
+								label={regular.activeDays > 1 ? "jours notés" : "jour noté"}
 							/>
 							<Figure
 								value={
@@ -220,7 +220,7 @@ export function ProgressSummary() {
 							<LinkRow
 								title="Mes séances"
 								isFirst
-								onPress={() => router.push("/progress/sessions")}
+								onPress={() => router.push("/sessions")}
 							/>
 							<LinkRow
 								title="Courbes de ce que je note"
@@ -247,11 +247,14 @@ export function ProgressSummary() {
 					<View className="rounded-card bg-surface px-4">
 						<Fold
 							title="Régularité"
-							summary={`${plural(regular.activeDays, "jour actif", "jours actifs")} sur ${REGULARITY_WINDOW}`}
+							summary={`${plural(regular.activeDays, "jour noté", "jours notés")} sur ${REGULARITY_WINDOW}`}
 							isFirst
 						>
 							<View className="gap-4">
-								<RegularityLines regularity={regular} />
+								{/* No run of days in a row: a day without a note is not a day missed */}
+								<RegularityLines
+									regularity={{ ...regular, dayStreak: 0, weekStreak: 0 }}
+								/>
 								<WeeklyBars
 									weeks={weeklyActiveDays(statuses, today, WEEKS_SHOWN)}
 								/>
@@ -281,6 +284,18 @@ export function ProgressSummary() {
 						<Fold title="Partager ma semaine">
 							<WeekSummaryCard />
 						</Fold>
+					</View>
+
+					<View className="rounded-card bg-surface px-4">
+						<LinkRow
+							title="Exporter mes données"
+							isFirst
+							onPress={() => router.push("/export")}
+						/>
+						<LinkRow
+							title="Réglages"
+							onPress={() => router.push("/settings")}
+						/>
 					</View>
 				</>
 			)}

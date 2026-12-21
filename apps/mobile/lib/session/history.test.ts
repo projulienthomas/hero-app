@@ -29,7 +29,7 @@ test("sets aside only the unfinished sessions without exercise of earlier days",
 
 test("says what an unfinished session is", () => {
 	assert.equal(unfinishedText(session(17, false, 0), TODAY), "En cours");
-	assert.equal(unfinishedText(session(16, false, 0), TODAY), "Vide");
+	assert.equal(unfinishedText(session(16, false, 0), TODAY), "Rien de noté");
 	assert.equal(unfinishedText(session(16, false, 2), TODAY), "Pas terminée");
 	assert.equal(unfinishedText(session(16, true, 2), TODAY), null);
 });
