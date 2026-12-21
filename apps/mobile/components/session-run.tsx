@@ -1,7 +1,6 @@
 import * as Haptics from "expo-haptics";
 import { useKeepAwake } from "expo-keep-awake";
 import { Stack, useRouter } from "expo-router";
-import { Button } from "heroui-native";
 import { useState } from "react";
 import {
 	Keyboard,
@@ -27,6 +26,7 @@ import {
 	SessionPreviewSkeleton,
 } from "@/components/session-preview";
 import { SessionStep } from "@/components/session-step";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { formatNumber } from "@/lib/journal/values";
 import {

@@ -26,6 +26,7 @@ import {
 import { withLocalSessions } from "./local-sessions";
 import { scheduleRestNotification } from "./rest-notification";
 import { sessionEndTime } from "./session-end";
+import { AS_PLANNED_NOTE } from "./routine-done";
 import { createRunner, SessionGoneError, syncDraft } from "./sync";
 
 // A poor connection can leave a request hanging: give up so the next change or foreground retries.
@@ -92,18 +93,22 @@ const isBrokenLink = (error: unknown) =>
 async function createSession(draft: SessionDraft) {
 	const session = draft.session;
 	if (!session) return;
-	// The body weight starts from the last session's, editable on the session screen
-	const last = unwrapMaybe<{ body_weight: number }>(
-		await withTimeout(
-			supabase
-				.from("sessions")
-				.select("body_weight")
-				.neq("id", draft.sessionId)
-				.order("date_session", { ascending: false })
-				.limit(1)
-				.maybeSingle(),
-		),
-	);
+	// The body weight starts from the last one noted, editable on the session screen. Nothing was
+	// weighed for « Fait comme prévu »: 0, not noted.
+	const last = draft.asPlanned
+		? null
+		: unwrapMaybe<{ body_weight: number }>(
+				await withTimeout(
+					supabase
+						.from("sessions")
+						.select("body_weight")
+						.neq("id", draft.sessionId)
+						.gt("body_weight", 0)
+						.order("date_session", { ascending: false })
+						.limit(1)
+						.maybeSingle(),
+				),
+			);
 	const insert = async (links: boolean) =>
 		unwrap(
 			await withTimeout(
@@ -112,11 +117,15 @@ async function createSession(draft: SessionDraft) {
 						id: draft.sessionId,
 						owner_id: session.ownerId,
 						date_session: session.dateSession,
-						started_at: draft.startedAt,
+						// When it was noted is known, not when it began
+						started_at: draft.asPlanned ? null : draft.startedAt,
 						program_day_id: links ? session.dayId : null,
 						label: session.label,
 						body_weight: last?.body_weight ?? 0,
 						place_id: links ? session.placeId : null,
+						...(draft.asPlanned
+							? { is_done: true, comment: AS_PLANNED_NOTE }
+							: {}),
 					},
 					// Already written by a try whose answer was lost: left as it is
 					{ onConflict: "id", ignoreDuplicates: true },

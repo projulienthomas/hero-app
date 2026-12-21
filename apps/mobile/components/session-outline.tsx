@@ -1,4 +1,3 @@
-import { Button } from "heroui-native";
 import {
 	CheckCircleIcon,
 	ChevronDown,
@@ -8,6 +7,7 @@ import {
 import { useState } from "react";
 import { Alert, Pressable, View } from "react-native";
 
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { setLabel } from "@/lib/load-format";
 import { entryText } from "@/lib/session/quick-routine";

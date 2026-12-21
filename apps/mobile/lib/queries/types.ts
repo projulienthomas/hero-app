@@ -112,7 +112,10 @@ export type SessionWithExercises = Session & {
 export type SessionRangeItem = Pick<
 	Session,
 	"id" | "program_day_id" | "date_session" | "ended_at" | "is_done" | "label"
->;
+> & {
+	/** Exercises logged in it; absent from a list kept by an older build */
+	exercise_count?: number;
+};
 
 export type SessionListItem = Pick<
 	Session,

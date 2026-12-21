@@ -1,6 +1,5 @@
 import { format } from "date-fns";
 import { fr } from "date-fns/locale/fr";
-import { Button } from "heroui-native";
 import { ArrowDownIcon, ArrowUpIcon, InfoIcon } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
@@ -9,6 +8,7 @@ import { Chip } from "@/components/chip";
 import { CuesSheet } from "@/components/cues-sheet";
 import { MovementFrames } from "@/components/movement-frames";
 import { TimerCompact } from "@/components/timer-compact";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { setLabel, targetLabel } from "@/lib/load-format";
 import type { SetTarget } from "@/lib/progression/engine";
@@ -74,7 +74,7 @@ function reasonLabel(
 	}
 }
 
-/** One part of the bar per exercise, filled as its sets are done */
+/** How much of the session is behind: the steps done or skipped */
 function Progress(props: { guided: GuidedSession }) {
 	const { queue, draft } = props.guided;
 	const done = queue.filter(
@@ -190,7 +190,7 @@ export function SessionStep(props: { guided: GuidedSession; step: QueueStep }) {
 				<Text className="text-sm font-medium text-muted">
 					{positionText(guided.queue, step, guided.isQuick) || guided.name}
 				</Text>
-				<Progress guided={guided} />
+				{guided.queue.length > 1 && <Progress guided={guided} />}
 			</View>
 
 			<View className="gap-1">

@@ -1,7 +1,7 @@
-import { Button } from "heroui-native";
 import { View } from "react-native";
 
 import { TimerSoundToggle } from "@/components/timer-sound-toggle";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import {
 	formatRest,

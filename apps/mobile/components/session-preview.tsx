@@ -1,10 +1,10 @@
-import { Button } from "heroui-native";
 import { AlertTriangle, ChevronDown, MapPin } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { Chip } from "@/components/chip";
 import { MovementThumbnail } from "@/components/movement-thumbnail";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { resolveDay } from "@/lib/equipment/resolve";
 import { doseText } from "@/lib/program/dose-text";

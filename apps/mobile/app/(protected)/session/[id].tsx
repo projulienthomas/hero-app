@@ -8,7 +8,7 @@ import {
 import { Fragment, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, RefreshControl, View } from "react-native";
 
-import { Button, ListGroup, Separator } from "heroui-native";
+import { ListGroup, Separator } from "heroui-native";
 import { Screen } from "@/components/screen";
 import {
 	SessionExerciseRow,
@@ -16,6 +16,7 @@ import {
 } from "@/components/session-exercise-card";
 import { SessionFields } from "@/components/session-fields";
 import { SessionHeader } from "@/components/session-header";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import { bodyWeightProblem, parseSetNumber } from "@/lib/logged-sets";

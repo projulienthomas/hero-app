@@ -1,9 +1,10 @@
-import { Button, Input } from "heroui-native";
+import { Input } from "heroui-native";
 import { useState } from "react";
 import { View } from "react-native";
 
 import { FormError } from "@/components/form-error";
 import { Sheet } from "@/components/sheet";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { LOAD_MAX_LENGTH, COUNT_MAX_LENGTH } from "@/lib/logged-sets";
 import { hasNoLoad, type Movement } from "@/lib/queries/types";

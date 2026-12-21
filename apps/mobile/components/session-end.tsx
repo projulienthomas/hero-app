@@ -1,15 +1,16 @@
 import * as Haptics from "expo-haptics";
-import { Button } from "heroui-native";
 import { CheckIcon, ChevronRightIcon } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { FeelSheet } from "@/components/feel-sheet";
 import { SessionSteps } from "@/components/session-outline";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { celebration, type NewRecord } from "@/lib/motivation/records";
 import { fetchNewRecords } from "@/lib/queries/records";
 import { hasWork } from "@/lib/session/draft";
+import { AS_PLANNED_NOTE } from "@/lib/session/routine-done";
 import { feelText } from "@/lib/session/feel";
 import { doneText } from "@/lib/session/session-text";
 import { readTolerance, sharedTolerance } from "@/lib/session/tolerance";
@@ -113,12 +114,14 @@ export function SessionEnd(props: { guided: GuidedSession }) {
 					Séance terminée
 				</Text>
 				<Text className="text-center text-muted">
-					{doneText({
-						exercises: doneSlots.length,
-						sets: setCount,
-						startedAt: draft.startedAt,
-						finishedAt: draft.finishedAt ?? draft.updatedAt,
-					})}
+					{draft.asPlanned && doneSlots.length === 0
+						? AS_PLANNED_NOTE
+						: doneText({
+								exercises: doneSlots.length,
+								sets: setCount,
+								startedAt: draft.startedAt,
+								finishedAt: draft.finishedAt ?? draft.updatedAt,
+							})}
 				</Text>
 				<Text className="text-center text-sm text-muted">
 					{isClosed

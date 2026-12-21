@@ -340,7 +340,7 @@ export function useGuidedSession(sessionId: string) {
 
 	// Every change goes through here: the draft, with what is to send of it, then the sending. An
 	// exercise of a routine leaves at its end: until then it can be taken back.
-	const apply = (change: (current: SessionDraft) => SessionDraft) => {
+	const store = (change: (current: SessionDraft) => SessionDraft) =>
 		updateDraft(sessionId, (current) => {
 			const next = change(current);
 			if (next === current || !day) return next;
@@ -350,6 +350,8 @@ export function useGuidedSession(sessionId: string) {
 				(slotId) => !isQuick && isSlotComplete(next, queue, slotId),
 			);
 		});
+	const apply = (change: (current: SessionDraft) => SessionDraft) => {
+		store(change);
 		// A rest may have just started: render it from the current clock, not the last tick
 		setNow(() => Date.now());
 	};
@@ -555,7 +557,7 @@ export function useGuidedSession(sessionId: string) {
 		presetPlace(placesQuery.data ?? [], lastPlaceId.data ?? null)?.id ?? null;
 	useEffect(() => {
 		if (!local || local.placeId || draft?.placePicked || draft?.begun) return;
-		if (presetId) apply((current) => pickPlace(current, presetId, false));
+		if (presetId) store((current) => pickPlace(current, presetId, false));
 	}, [presetId, draft === null]);
 
 	// The variants of the session's place, put in the draft once the day and the place are known
@@ -566,7 +568,7 @@ export function useGuidedSession(sessionId: string) {
 	useEffect(() => {
 		if (!draft || draft.placeApplied || !placeReady) return;
 		const placeSwaps = swapsOf(resolveDay(baseSlots, place));
-		apply((current) => applyPlaceSwaps(current, queue, placeSwaps, new Date()));
+		store((current) => applyPlaceSwaps(current, queue, placeSwaps, new Date()));
 	}, [placeReady, placeId, draft === null]);
 
 	// Exercises of this session logged outside the guided session (classic exercise screen): their
@@ -580,7 +582,7 @@ export function useGuidedSession(sessionId: string) {
 	const loggedElsewhereKey = loggedElsewhere.join();
 	useEffect(() => {
 		if (loggedElsewhere.length === 0 || queue.length === 0) return;
-		apply((current) =>
+		store((current) =>
 			skipLoggedElsewhere(current, queue, loggedElsewhere, new Date()),
 		);
 	}, [loggedElsewhereKey, queue.length, draft === null]);
@@ -591,7 +593,7 @@ export function useGuidedSession(sessionId: string) {
 		const isUnknown = (payload: ExercisePayload) =>
 			draft.payloads?.[payload.slotId]?.revision !== payload.revision;
 		if (day && unsentOf(draft).some(isUnknown))
-			apply((current) => ({ ...current }));
+			store((current) => ({ ...current }));
 		else syncSession(sessionId);
 	}, [draft, day === null]);
 

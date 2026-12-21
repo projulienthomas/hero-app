@@ -91,6 +91,11 @@ export type SessionDraft = {
 	session?: LocalSession;
 	/** The session is not on the server yet */
 	pending?: boolean;
+	/**
+	 * Noted by « Fait comme prévu » (routine-done.ts): written finished, in one go, without a set. A
+	 * correction made on this phone adds the sets really done.
+	 */
+	asPlanned?: boolean;
 	/** « Commencer » was tapped: the exercises follow, one at a time */
 	begun?: boolean;
 	/** The place was picked by hand: the last one used no longer replaces it */
@@ -220,6 +225,7 @@ export function pickPlace(
  */
 export function hasWork(draft: SessionDraft): boolean {
 	return (
+		Boolean(draft.asPlanned) ||
 		Object.keys(draft.exercises).length > 0 ||
 		(Boolean(draft.finishedAt) && !draft.pending)
 	);

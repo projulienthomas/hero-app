@@ -1,8 +1,8 @@
-import { Button } from "heroui-native";
 import { View } from "react-native";
 
 import { ProgressRing } from "@/components/progress-ring";
 import { TimerSoundToggle } from "@/components/timer-sound-toggle";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { format } from "@/lib/timer/countdown";
 import { useEndSignal } from "@/lib/timer/end-alert";
@@ -74,6 +74,7 @@ export function TimerCompact(props: {
 						</>
 					) : (
 						<Button
+							variant="secondary"
 							size="sm"
 							isDisabled={timer.isLoading}
 							onPress={() =>

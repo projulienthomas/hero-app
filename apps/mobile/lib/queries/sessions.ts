@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-query";
 
 import { supabase } from "@/config/supabase";
-import { addDays, dateOfDayKey } from "@/lib/journal/dates";
+import { addDays, dateOfDayKey, dayKeyOf } from "@/lib/journal/dates";
 import { allDrafts } from "@/lib/session/draft-storage";
 import {
 	isEmptySession,
@@ -119,6 +119,30 @@ export function usePreviousSession(currentId: string) {
 	});
 }
 
+// The sessions already read up to an earlier day, with those of the phone since: enough to use the day
+// before the server answers. Only for a period that ends later than one in the cache, long enough to be
+// the same reading a day or more on.
+function earlierRange(from: string, to: string) {
+	const drafts = allDrafts();
+	const read = queryClient
+		.getQueriesData<SessionRangeItem[]>({
+			queryKey: [...queryKeys.sessions, "range"],
+		})
+		.map(([key, rows]) => ({ from: String(key[2]), to: String(key[3]), rows }))
+		.filter((range) => range.rows && range.from <= from && range.to < to)
+		.filter((range) => range.to >= from)
+		.sort((a, b) => b.to.localeCompare(a.to))[0];
+	return (
+		read?.rows &&
+		withLocalSessions(
+			read.rows.filter((row) => dayKeyOf(new Date(row.date_session)) >= from),
+			drafts,
+			from,
+			to,
+		)
+	);
+}
+
 // The sessions from a local day to another, both included: their day, program day and whether they are
 // done, for what is due today, the streaks and the day-by-day view. Bounds are the device's local
 // midnights, so a session late in the evening stays on its day. What the phone holds and the server does
@@ -129,6 +153,9 @@ export function useSessionsRange(from: string, to: string) {
 		queryKey: [...queryKeys.sessions, "range", from, to],
 		// Another week or month keeps the previous one on screen until it arrives
 		placeholderData: keepPreviousData,
+		// The first opening of the day, maybe without a network: what an earlier day read, at once stale
+		initialData: () => earlierRange(from, to),
+		initialDataUpdatedAt: 0,
 		queryFn: async (): Promise<SessionRangeItem[]> => {
 			const rows = await fetchAllPages((first, last) =>
 				supabase
@@ -146,7 +173,10 @@ export function useSessionsRange(from: string, to: string) {
 			return withLocalSessions(
 				rows
 					.filter((row) => !isEmptySession(row, drafts))
-					.map(({ logged_exercises: _, ...row }) => row),
+					.map(({ logged_exercises, ...row }) => ({
+						...row,
+						exercise_count: logged_exercises[0]?.count ?? 0,
+					})),
 				drafts,
 				from,
 				to,

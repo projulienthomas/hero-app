@@ -55,7 +55,7 @@ export function NumberStepper(props: {
 					placeholder={props.placeholder ?? "0"}
 					accessibilityLabel={props.accessibilityLabel}
 					selectTextOnFocus
-					className="h-12 flex-1 border-0 bg-transparent px-0 text-center text-xl font-semibold"
+					className="h-12 flex-1 rounded-none border-0 bg-transparent px-0 shadow-none text-center text-xl font-semibold"
 				/>
 				{button(1)}
 			</View>

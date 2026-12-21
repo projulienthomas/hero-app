@@ -44,7 +44,12 @@ export async function syncDraft(port: SyncPort): Promise<void> {
 		if (!hasWork(draft)) return;
 		if (draft.pending) {
 			await port.createSession(draft);
-			port.update((current) => ({ ...current, pending: false }));
+			port.update((current) => ({
+				...current,
+				pending: false,
+				// « Fait comme prévu » is written finished
+				closed: current.asPlanned || current.closed,
+			}));
 			continue;
 		}
 		const payload = nextPayload(draft);

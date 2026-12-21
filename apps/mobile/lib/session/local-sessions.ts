@@ -11,6 +11,7 @@ type Row = {
 	ended_at: string | null;
 	is_done: boolean;
 	label: string | null;
+	exercise_count?: number;
 };
 
 /** `from` and `to`: the local days of the list, both included */
@@ -45,6 +46,7 @@ export function withLocalSessions<R extends Row>(
 				ended_at: draft.finishedAt ?? null,
 				is_done: Boolean(draft.finishedAt),
 				label: session.label,
+				exercise_count: Object.keys(draft.exercises).length,
 			},
 		];
 	});

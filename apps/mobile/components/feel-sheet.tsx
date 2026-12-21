@@ -1,9 +1,9 @@
-import { Button } from "heroui-native";
 import { useState } from "react";
 import { View } from "react-native";
 
 import { FeelPicker, type FeelValue } from "@/components/feel-picker";
 import { Sheet } from "@/components/sheet";
+import { Button } from "@/components/ui/button";
 import { feelToSave } from "@/lib/session/feel";
 import type { Tolerance } from "@/lib/session/tolerance";
 
