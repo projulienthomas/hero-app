@@ -1,4 +1,3 @@
-import { Platform } from "react-native";
 import { DarkTheme, DefaultTheme, type Theme } from "expo-router";
 import { useCSSVariable } from "uniwind";
 
@@ -89,11 +88,9 @@ export function useNavigationTheme(): Theme {
 }
 
 /**
- * Background for an @expo/ui BottomSheet. iOS draws its own sheet material (glass), so the content
- * stays transparent on top of it; Android's sheet takes the overlay color.
+ * Background for an @expo/ui BottomSheet: the overlay color, so a sheet belongs to the theme. Left to
+ * iOS, its material is a neutral gray in the dark theme, next to tinted cards and controls.
  */
 export function sheetBackgroundStyle(colors: ThemeColors) {
-	return Platform.OS === "ios"
-		? undefined
-		: { backgroundColor: colors.popover };
+	return { backgroundColor: colors.popover };
 }
