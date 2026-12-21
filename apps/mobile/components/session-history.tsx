@@ -1,7 +1,7 @@
 import { LegendList, type LegendListRef } from "@legendapp/list";
 import { format, isSameYear } from "date-fns";
 import { fr } from "date-fns/locale/fr";
-import { useRouter, useScrollToTop } from "expo-router";
+import { useRouter } from "expo-router";
 import { Separator } from "heroui-native";
 import { ChevronRight, PlusCircle } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
@@ -144,13 +144,11 @@ export function SessionHistory(props: { onNewSession: () => void }) {
 		if (needsMore) fetchNextPage();
 	}, [needsMore]);
 
-	// A second tap on the Progrès tab scrolls the list back to the top
-	useScrollToTop(listRef);
-
 	return (
-		// The list scrolls by itself; the native tab bar leaves room for itself at the bottom
 		<Screen
 			scroll={false}
+			// The list adjusts its insets to the safe area itself
+			edges={[]}
 			contentContainerClassName="px-5"
 			state={{
 				isLoading: sessionsPages.isLoading,
