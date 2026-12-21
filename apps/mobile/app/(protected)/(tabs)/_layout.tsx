@@ -4,7 +4,7 @@ import React from "react";
 
 import { tabLabelStyle, useThemeColors } from "@/lib/theme";
 
-// The system tab bar (Liquid Glass on iOS 26, Material on Android): Aujourd’hui, Mon plan, Journal and
+// The system tab bar (Liquid Glass on iOS 26, Material on Android): Aujourd’hui, Programme, Journal and
 // Progrès. Réglages is a screen pushed from the gear of Aujourd’hui. Native tabs draw no header: each
 // tab is a stack (its own _layout.tsx) that shows the title. Tapping the current tab again pops its
 // stack, then scrolls its list to the top.
@@ -28,7 +28,7 @@ export default function TabsLayout() {
 				<NativeTabs.Trigger.Icon sf="sun.max" md="today" />
 			</NativeTabs.Trigger>
 			<NativeTabs.Trigger name="plan">
-				<NativeTabs.Trigger.Label>Mon plan</NativeTabs.Trigger.Label>
+				<NativeTabs.Trigger.Label>Programme</NativeTabs.Trigger.Label>
 				<NativeTabs.Trigger.Icon sf="map" md="map" />
 			</NativeTabs.Trigger>
 			<NativeTabs.Trigger name="journal">

@@ -1,5 +1,4 @@
 import * as Haptics from "expo-haptics";
-import { Button } from "heroui-native";
 import {
 	Check,
 	ChevronRight,
@@ -10,6 +9,7 @@ import {
 import { Alert, Pressable, View } from "react-native";
 
 import { ProgressRing } from "@/components/progress-ring";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import type { GoalProgress } from "@/lib/goals/evaluate";
@@ -126,7 +126,7 @@ export function GoalRow(props: {
 					isDisabled={props.isPending}
 					onPress={props.onAchieve}
 				>
-					<Check size={14} color={colors.foreground} />
+					<Button.Icon icon={Check} />
 					<Button.Label>C’est atteint</Button.Label>
 				</Button>
 			)}
@@ -134,7 +134,7 @@ export function GoalRow(props: {
 	);
 }
 
-// « C’est atteint », asked first: the goal stays in its list, checked (Plan et objectifs, Mon plan)
+// « C’est atteint », asked first: the goal stays in its list, checked (Plan et objectifs)
 export function useAchieveGoal() {
 	const setAchieved = useSetGoalAchieved();
 	const confirm = (id: string, title: string) =>

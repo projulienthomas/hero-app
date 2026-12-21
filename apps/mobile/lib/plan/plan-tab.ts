@@ -8,22 +8,20 @@ import { plural, shortDay } from "../pathway/explain.ts";
 import type { ActiveDay, StageDay } from "../pathway/model.ts";
 import type { PathwayState, TimelineSegment } from "../pathway/position.ts";
 import type { Proposal } from "../pathway/proposal.ts";
+import { stageWord } from "../pathway/start.ts";
 
 type NamedStage = { id: string; name: string };
 
 /**
- * What the user calls a stage: « phase » when every stage's name starts with it, else « étape ». Both
- * are feminine: `of` is the word after « de » (« Changer de phase », « Changer d’étape »).
+ * The user's word for a stage, as the screens need it. Both words are feminine: `of` is the word after
+ * « de » (« Changer de phase », « Changer d’étape »).
  */
-export function stageWord(stages: Pick<NamedStage, "name">[]): {
-	one: string;
+export function stageWords(stages: Pick<NamedStage, "name">[]): {
+	one: "phase" | "étape";
 	title: string;
 	of: string;
 } {
-	const phases =
-		stages.length > 0 &&
-		stages.every((stage) => /^phase(?!\p{L})/iu.test(stage.name.trim()));
-	return phases
+	return stageWord(stages) === "phase"
 		? { one: "phase", title: "Phase", of: "de phase" }
 		: { one: "étape", title: "Étape", of: "d’étape" };
 }
@@ -39,7 +37,7 @@ export function stagePlaceText(
 	const index = stages.findIndex((stage) => stage.id === stageId);
 	return index < 0
 		? null
-		: `${stageWord(stages).title} ${index + 1} sur ${stages.length}`;
+		: `${stageWords(stages).title} ${index + 1} sur ${stages.length}`;
 }
 
 /** Where a pathway stands: « Phase 1 sur 4 · semaine 2 », « Pas encore commencé », « Terminé » */
@@ -51,7 +49,7 @@ export function placeText(
 	if (state.status === "finished") return "Terminé";
 	return [
 		stagePlaceText(stages, state.stageId) ??
-			`${stageWord(stages).title} supprimée`,
+			`${stageWords(stages).title} supprimée`,
 		state.daysInStage === null ? null : `semaine ${weekOf(state.daysInStage)}`,
 	]
 		.filter(Boolean)
@@ -67,7 +65,10 @@ export function lengthText(days: number): string {
 
 /** The time of a stage in one line, by where it stands */
 export function stageTimeText(
-	segment: Pick<TimelineSegment, "state" | "days" | "from" | "to" | "visits"> & {
+	segment: Pick<
+		TimelineSegment,
+		"state" | "days" | "from" | "to" | "visits"
+	> & {
 		expectedDays: number | null;
 	},
 	daysInStage: number | null,
@@ -120,7 +121,8 @@ export function dayNameInStage(name: string, stageName: string): string {
 	const suffix = match[2].trim().toLowerCase();
 	const stage = stageName.trim().toLowerCase();
 	const repeats =
-		stage.startsWith(suffix) && !/^[\p{L}\p{N}]/u.test(stage.slice(suffix.length));
+		stage.startsWith(suffix) &&
+		!/^[\p{L}\p{N}]/u.test(stage.slice(suffix.length));
 	return repeats ? match[1] : name;
 }
 

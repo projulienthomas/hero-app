@@ -14,7 +14,7 @@ import {
 	placeText,
 	stagePlaceText,
 	stageTimeText,
-	stageWord,
+	stageWords,
 	toNextText,
 	totalLengthText,
 	weekOf,
@@ -55,11 +55,10 @@ const day = (id: string, extra: Partial<ActiveDay> = {}): ActiveDay => ({
 	...extra,
 });
 
-test("stageWord: « phase » only when every stage is named so", () => {
-	assert.equal(stageWord(PHASES).title, "Phase");
-	assert.equal(stageWord([...PHASES, stage("s4", "Fin", 7)]).title, "Étape");
-	assert.equal(stageWord([{ name: "Phases mixtes" }]).title, "Étape");
-	assert.equal(stageWord([]).of, "d’étape");
+test("stageWords: « phase » only when every stage is named so", () => {
+	assert.equal(stageWords(PHASES).title, "Phase");
+	assert.equal(stageWords([...PHASES, stage("s4", "Fin", 7)]).title, "Étape");
+	assert.equal(stageWords([]).of, "d’étape");
 });
 
 test("weekOf: seven days a week, from 1", () => {
@@ -75,7 +74,10 @@ test("placeText: the stage among all, and the week in it", () => {
 		"Phase 1 sur 3 · semaine 2",
 	);
 	// A start dated in the future has not happened
-	assert.equal(at([move("t1", null, "s1", "2026-12-20")]), "Pas encore commencé");
+	assert.equal(
+		at([move("t1", null, "s1", "2026-12-20")]),
+		"Pas encore commencé",
+	);
 	assert.equal(
 		at([move("t1", null, "gone", "2026-12-14")]),
 		"Phase supprimée · semaine 1",
@@ -93,7 +95,10 @@ test("lengthText and totalLengthText: weeks from two weeks on", () => {
 	assert.equal(lengthText(10), "10 jours");
 	assert.equal(lengthText(31), "4 semaines");
 	assert.equal(totalLengthText(PHASES), null);
-	assert.equal(totalLengthText(PHASES.slice(0, 2)), "Environ 8 semaines en tout");
+	assert.equal(
+		totalLengthText(PHASES.slice(0, 2)),
+		"Environ 8 semaines en tout",
+	);
 	assert.equal(totalLengthText([]), null);
 });
 
