@@ -122,17 +122,25 @@ export function NowCard(props: {
 	return (
 		<Card>
 			<View className="gap-1">
-				<Text className="text-sm font-medium text-accent">
+				<Text
+					className="text-sm font-medium text-accent"
+					maxFontSizeMultiplier={1.7}
+				>
 					{task.kind === "resume" ? "Séance en cours" : "Maintenant"}
 				</Text>
 				<Text
 					className="text-xl font-semibold"
+					maxFontSizeMultiplier={1.7}
 					numberOfLines={3}
 					accessibilityRole="header"
 				>
 					{title}
 				</Text>
-				{detail ? <Text className="text-base text-muted">{detail}</Text> : null}
+				{detail ? (
+					<Text className="text-base text-muted" maxFontSizeMultiplier={2}>
+						{detail}
+					</Text>
+				) : null}
 			</View>
 			{dayId !== null ? (
 				<RoutineDone key={dayId} dayId={dayId} />
@@ -142,7 +150,7 @@ export function NowCard(props: {
 					isPending={props.isPending}
 					accessibilityLabel={`${label} ${title}`}
 				>
-					<Button.Label>{label}</Button.Label>
+					<Button.Label maxFontSizeMultiplier={2}>{label}</Button.Label>
 				</Button>
 			)}
 		</Card>
@@ -168,7 +176,7 @@ export function AlertCard(props: { reason: string; onPress: () => void }) {
 				<Text className="text-base font-medium">{props.reason}</Text>
 			</View>
 			<Button onPress={props.onPress}>
-				<Button.Label>Lire la consigne</Button.Label>
+				<Button.Label maxFontSizeMultiplier={2}>Lire la consigne</Button.Label>
 			</Button>
 		</View>
 	);
@@ -184,7 +192,11 @@ export function GapCard(props: {
 	return (
 		<Card>
 			<View className="gap-1">
-				<Text className="text-xl font-semibold" accessibilityRole="header">
+				<Text
+					className="text-xl font-semibold"
+					maxFontSizeMultiplier={1.7}
+					accessibilityRole="header"
+				>
 					{props.days} jours sans note
 				</Text>
 				<Text className="text-base text-muted">
@@ -193,17 +205,21 @@ export function GapCard(props: {
 			</View>
 			<View className="gap-2">
 				<Button variant="secondary" onPress={() => props.onAnswer("break")}>
-					<Button.Label>Non, j’ai fait une pause</Button.Label>
+					<Button.Label maxFontSizeMultiplier={2}>
+						Non, j’ai fait une pause
+					</Button.Label>
 				</Button>
 				<Button variant="secondary" onPress={() => props.onAnswer("unnoted")}>
-					<Button.Label>Oui, sans les noter</Button.Label>
+					<Button.Label maxFontSizeMultiplier={2}>
+						Oui, sans les noter
+					</Button.Label>
 				</Button>
 				<Button
 					variant="ghost"
 					size="sm"
 					onPress={() => props.onAnswer("unknown")}
 				>
-					<Button.Label>Je ne sais plus</Button.Label>
+					<Button.Label maxFontSizeMultiplier={2}>Je ne sais plus</Button.Label>
 				</Button>
 			</View>
 		</Card>
@@ -236,7 +252,9 @@ export function CalmCard(props: {
 					/>
 				</View>
 				<View className="flex-1 gap-0.5">
-					<Text className="text-xl font-semibold">{props.title}</Text>
+					<Text className="text-xl font-semibold" maxFontSizeMultiplier={1.7}>
+						{props.title}
+					</Text>
 					{props.detail ? (
 						<Text className="text-base text-muted">{props.detail}</Text>
 					) : null}
@@ -244,7 +262,9 @@ export function CalmCard(props: {
 			</View>
 			{props.action && (
 				<Button variant="secondary" onPress={props.action.onPress}>
-					<Button.Label>{props.action.label}</Button.Label>
+					<Button.Label maxFontSizeMultiplier={2}>
+						{props.action.label}
+					</Button.Label>
 				</Button>
 			)}
 		</Card>
@@ -276,12 +296,17 @@ function TaskRow(props: {
 		>
 			<View className="flex-1 gap-0.5">
 				<Text
+					maxFontSizeMultiplier={2}
 					className={cn("text-base font-medium", waiting && "text-muted")}
 					numberOfLines={2}
 				>
 					{title}
 				</Text>
-				{detail ? <Text className="text-sm text-muted">{detail}</Text> : null}
+				{detail ? (
+					<Text maxFontSizeMultiplier={2} className="text-sm text-muted">
+						{detail}
+					</Text>
+				) : null}
 			</View>
 			{waiting ? (
 				<Clock size={16} color={colors.mutedForeground} />
@@ -349,7 +374,9 @@ export function LinkRow(props: {
 				!props.isFirst && "border-t border-border",
 			)}
 		>
-			<Text className="flex-1 text-base">{props.label}</Text>
+			<Text maxFontSizeMultiplier={2} className="flex-1 text-base">
+				{props.label}
+			</Text>
 			<Icon size={16} color={colors.mutedForeground} />
 		</Pressable>
 	);
@@ -415,7 +442,7 @@ export function DoneCard(props: {
 				className="min-h-14 flex-row items-center gap-3 py-3 active:opacity-70"
 			>
 				<Check size={18} color={colors.brand} strokeWidth={2.5} />
-				<Text className="flex-1 text-base">
+				<Text maxFontSizeMultiplier={2} className="flex-1 text-base">
 					Fait aujourd’hui ({props.done.length})
 				</Text>
 				<Icon size={16} color={colors.mutedForeground} />
@@ -429,11 +456,11 @@ export function DoneCard(props: {
 						accessibilityHint="Ouvre pour vérifier ou corriger"
 						className="min-h-11 flex-row items-center gap-3 border-t border-border py-3 active:opacity-70"
 					>
-						<Text className="flex-1 text-sm">
+						<Text maxFontSizeMultiplier={2} className="flex-1 text-sm">
 							{item.kind === "session" ? item.name : JOURNAL_TITLE[item.moment]}
 						</Text>
 						{item.kind === "session" && (
-							<Text className="text-sm text-muted">
+							<Text maxFontSizeMultiplier={2} className="text-sm text-muted">
 								{clockText(new Date(item.at))}
 							</Text>
 						)}

@@ -27,6 +27,7 @@ export function SectionLabel(props: {
 	return (
 		<View className="flex-row items-end justify-between gap-3 px-1">
 			<Text
+				maxFontSizeMultiplier={2}
 				className="flex-1 text-xs font-medium uppercase tracking-[0.5px] text-muted"
 				accessibilityRole="header"
 			>

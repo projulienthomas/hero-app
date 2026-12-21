@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 
 // Where the user is, at the top of « Aujourd’hui »: the date, « Phase 1 sur 4 · semaine 2 », the stage's
 // name, and one segment per stage. Opens the whole program. Without a started program, only the date.
+// Its text stops growing before the largest sizes: the thing to do now has to stay on the first screen.
 export function HomePosition(props: {
 	date: string;
 	position: ProgramPosition | null;
@@ -15,7 +16,11 @@ export function HomePosition(props: {
 	const position = props.position;
 	if (!position) {
 		return (
-			<Text className="text-2xl font-semibold" accessibilityRole="header">
+			<Text
+				className="text-2xl font-semibold"
+				maxFontSizeMultiplier={1.4}
+				accessibilityRole="header"
+			>
 				{props.date}
 			</Text>
 		);
@@ -31,10 +36,18 @@ export function HomePosition(props: {
 			className="gap-3 active:opacity-70"
 		>
 			<View className="gap-0.5">
-				<Text className="text-sm text-muted">{props.date}</Text>
-				<Text className="text-2xl font-semibold">{position.title}</Text>
+				<Text className="text-sm text-muted" maxFontSizeMultiplier={1.7}>
+					{props.date}
+				</Text>
+				<Text className="text-2xl font-semibold" maxFontSizeMultiplier={1.4}>
+					{position.title}
+				</Text>
 				{position.name ? (
-					<Text className="text-base text-muted" numberOfLines={2}>
+					<Text
+						className="text-base text-muted"
+						maxFontSizeMultiplier={1.7}
+						numberOfLines={2}
+					>
 						{position.name}
 					</Text>
 				) : null}

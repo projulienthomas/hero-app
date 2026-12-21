@@ -18,7 +18,7 @@ export function RoutineDone(props: { dayId: string }) {
 			isPending={startSession.isPending}
 			accessibilityLabel={`Commencer ${day.name}`}
 		>
-			<Button.Label>Commencer</Button.Label>
+			<Button.Label maxFontSizeMultiplier={2}>Commencer</Button.Label>
 		</Button>
 	);
 }
