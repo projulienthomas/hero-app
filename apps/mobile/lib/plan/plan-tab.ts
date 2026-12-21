@@ -186,12 +186,9 @@ export function conditionCount(
 	return alone.length + own.length;
 }
 
-/** The conditions of a stage that is not current: « 7 conditions, comptées quand tu y seras » */
-export function conditionsText(count: number): string {
-	return count === 0
-		? "Quand tu le décides"
-		: `${plural(count, "condition")}, ${count > 1 ? "comptées" : "comptée"} quand tu y seras`;
-}
+/** The conditions of a stage that is not current, not counted yet: « 7 conditions » */
+export const conditionsText = (count: number): string =>
+	count === 0 ? "Quand tu le décides" : plural(count, "condition");
 
 export type OutsideDay<D extends ActiveDay = ActiveDay> = {
 	day: D;

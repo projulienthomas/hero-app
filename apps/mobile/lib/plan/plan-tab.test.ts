@@ -209,8 +209,8 @@ test("conditionCount: a group counts for one, watch rules and other stages for n
 		2,
 	);
 	assert.equal(conditionsText(0), "Quand tu le décides");
-	assert.equal(conditionsText(1), "1 condition, comptée quand tu y seras");
-	assert.equal(conditionsText(7), "7 conditions, comptées quand tu y seras");
+	assert.equal(conditionsText(1), "1 condition");
+	assert.equal(conditionsText(7), "7 conditions");
 });
 
 test("outsideDays: linked to no stage, with exercises, the regular ones first", () => {

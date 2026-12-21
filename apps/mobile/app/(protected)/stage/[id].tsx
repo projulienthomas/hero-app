@@ -1,5 +1,5 @@
 import { randomUUID } from "expo-crypto";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { AlertTriangle } from "lucide-react-native";
 import { useState } from "react";
@@ -398,7 +398,8 @@ export default function StageScreen() {
 
 	return (
 		<>
-			{/* The header keeps the layout's title: the stage's name is the first heading below */}
+			{/* « Phase » or « Étape », the word this program uses for its own stages */}
+			<Stack.Screen options={{ headerTitle: words.title }} />
 			<Screen contentContainerClassName="gap-6">
 				<View className="gap-1 px-1">
 					<Text className="text-sm text-muted">
