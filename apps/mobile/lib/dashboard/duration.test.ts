@@ -63,9 +63,9 @@ test("timed sets, holds, distances, and a slot without prescriptions", () => {
 });
 
 test("in words", () => {
-	assert.equal(aboutText(6), "environ 6\u00a0min");
-	assert.equal(aboutText(60), "environ 1\u00a0h");
-	assert.equal(aboutText(65), "environ 1\u00a0h\u00a005");
+	assert.equal(aboutText(6), "Environ 6\u00a0min");
+	assert.equal(aboutText(60), "Environ 1\u00a0h");
+	assert.equal(aboutText(65), "Environ 1\u00a0h\u00a005");
 	assert.equal(journalMinutes(16), 1);
 	assert.equal(journalMinutes(45), 3);
 });

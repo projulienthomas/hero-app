@@ -5,19 +5,23 @@ import { dueToday } from "./cadence.ts";
 import {
 	homeDay,
 	isEmptyHome,
+	journalMomentOf,
 	journalText,
 	nextAvailable,
 	occurrenceText,
 	programPosition,
 	regularityText,
 	sharedNames,
+	shortDays,
 	shownPathway,
 	stageLineText,
 	stageShortName,
+	traceGap,
 	weekDays,
 	weeklyPace,
 	type HomeDay,
 	type HomeTask,
+	type JournalProgress,
 } from "./home.ts";
 import { sessionFacts, type ActiveDay, type SessionRow } from "./model.ts";
 import { dayStatuses } from "./streaks.ts";
@@ -90,6 +94,7 @@ function plan(
 	now: Date,
 	options: {
 		journal?: { filled: number; total: number };
+		parts?: JournalProgress[];
 		isNotStarted?: boolean;
 	} = {},
 ): HomeDay {
@@ -99,7 +104,12 @@ function plan(
 		items: dueToday(days, sessionFacts(rows), now),
 		activeProgramId: "p",
 		sessions: rows.map((item) => ({ ...item, label: item.program_day_id })),
-		journal: options.journal ?? null,
+		journal: [
+			...(options.journal
+				? [{ moment: "day" as const, ...options.journal }]
+				: []),
+			...(options.parts ?? []),
+		],
 		isNotStarted: options.isNotStarted,
 	});
 }
@@ -143,7 +153,10 @@ test("a session that waits for its hour leaves its place to the next one", () =>
 	);
 	assert.equal(waiting.now, null);
 	assert.equal(waiting.isComplete, false);
-	assert.equal(nextAvailable(waiting)?.dayId, "d2");
+	assert.deepEqual(nextAvailable(waiting), {
+		kind: "session",
+		at: local(2026, 6, 10, 12, 30).getTime(),
+	});
 	assert.deepEqual(ids(waiting.later), ["d2", "journal"]);
 	assert.equal(nextAvailable(result), null);
 });
@@ -274,27 +287,137 @@ test("before « Commencer », nothing is expected and everything stays possible"
 	assert.equal(plan([once], [open], now, options).now?.kind, "resume");
 });
 
+const morning = { moment: "morning" as const, filled: 0, total: 4 };
+const evening = { moment: "evening" as const, filled: 0, total: 3 };
+
+test("the morning's questions come first until noon, then after the sessions", () => {
+	const at = (hour: number, parts: JournalProgress[]) =>
+		plan([once], [], local(2026, 6, 10, hour), { parts });
+	const early = at(8, [morning]);
+	assert.equal(early.now?.kind, "journal");
+	assert.deepEqual(ids(early.later), ["d1"]);
+	const afternoon = at(13, [morning]);
+	assert.equal(idOf(afternoon.now), "d1");
+	assert.deepEqual(ids(afternoon.later), ["journal"]);
+	const noted = at(8, [{ ...morning, filled: 4 }]);
+	assert.equal(idOf(noted.now), "d1");
+	assert.deepEqual(noted.done, ["Point du matin"]);
+});
+
+test("the evening's questions wait for the evening, and keep the day open", () => {
+	const rows = [row("d1", local(2026, 6, 10, 8))];
+	const parts = [{ ...morning, filled: 4 }, evening];
+	const afternoon = plan([once], rows, local(2026, 6, 10, 15), { parts });
+	assert.equal(afternoon.now, null);
+	assert.equal(afternoon.isComplete, false);
+	assert.deepEqual(nextAvailable(afternoon), { kind: "evening" });
+	const night = plan([once], rows, local(2026, 6, 10, 18), { parts });
+	assert.equal(night.now?.kind, "journal");
+	// Without a session today, nothing is asked in the evening
+	const none = plan([once], rows, local(2026, 6, 10, 18), {
+		parts: [parts[0], { ...evening, total: 0 }],
+	});
+	assert.equal(none.isComplete, true);
+});
+
+test("the questions about the sessions make the evening, with those that depend on them", () => {
+	const daily = { id: "a" };
+	const session = { id: "b", ask_on_session_day: true };
+	const after = { id: "c", ask_after_program_day_id: "d1" };
+	const chained = { id: "d", ask_if_indicator_id: "b" };
+	const chainedMorning = { id: "e", ask_if_indicator_id: "a" };
+	const all = [daily, session, after, chained, chainedMorning];
+	assert.deepEqual(all.map(journalMomentOf(all)), [
+		"morning",
+		"evening",
+		"evening",
+		"evening",
+		"morning",
+	]);
+	// Not divided when all the questions are of one kind
+	assert.equal(journalMomentOf([daily])(daily), "day");
+	assert.equal(journalMomentOf([session])(session), "day");
+});
+
+test("three minutes: the user's short days first, then what is due and fits", () => {
+	const short = day({ id: "s1", name: "Version courte" });
+	const long = day({ id: "s2", name: "Version longue" });
+	const days = [once, twiceDaily, short, long];
+	const minutes = new Map([
+		["d1", 3],
+		["d2", 2],
+		["s1", 3],
+		["s2", 12],
+	]);
+	const now = local(2026, 6, 10, 9);
+	const list = (rows: SessionRow[], doneToday: string[] = []) =>
+		shortDays({
+			days,
+			items: dueToday(days, sessionFacts(rows), now),
+			doneToday: new Set(doneToday),
+			minutesOf: (id) => minutes.get(id) ?? null,
+		}).map((item) => item.id);
+	assert.deepEqual(list([]), ["s1", "d1", "d2"]);
+	// Not what is already done, nor what waits for its hour
+	assert.deepEqual(
+		list(
+			[
+				row("d1", local(2026, 6, 10, 8)),
+				row("d2", local(2026, 6, 10, 8)),
+				row("s1", local(2026, 6, 10, 8)),
+			],
+			["d1", "d2", "s1"],
+		),
+		[],
+	);
+});
+
+test("three days without a trace are asked about, never two, nor without something daily", () => {
+	const gap = (traceDays: string[], overrides = {}) =>
+		traceGap({
+			today: "2026-06-10",
+			traceDays,
+			startedOn: null,
+			expectsDaily: true,
+			...overrides,
+		});
+	assert.deepEqual(gap(["2026-06-06", "2026-06-02"]), {
+		lastDay: "2026-06-06",
+		days: 3,
+	});
+	assert.equal(gap(["2026-06-07"]), null);
+	assert.equal(gap(["2026-06-01", "2026-06-10"]), null);
+	assert.equal(gap(["2026-06-01"], { expectsDaily: false }), null);
+	// Nothing ever noted: only a started program makes it a gap, from its start
+	assert.equal(gap([]), null);
+	assert.deepEqual(gap([], { startedOn: "2026-06-07" }), {
+		lastDay: "2026-06-06",
+		days: 3,
+	});
+	assert.equal(gap(["2026-05-01"], { startedOn: "2026-06-09" }), null);
+});
+
 test("which time of the day or of the week it is", () => {
 	const now = local(2026, 6, 10, 13);
 	const text = (day: ActiveDay, rows: SessionRow[]) =>
 		occurrenceText(dueToday([day], sessionFacts(rows), now)[0]);
 	assert.equal(text(once, []), null);
-	assert.equal(text(twiceDaily, []), "1re fois sur 2 aujourd’hui");
+	assert.equal(text(twiceDaily, []), "1re sur 2 aujourd’hui");
 	assert.equal(
 		text(twiceDaily, [row("d2", local(2026, 6, 10, 8))]),
-		"2e fois sur 2 aujourd’hui",
+		"2e sur 2 aujourd’hui",
 	);
 	assert.equal(
 		text(twiceWeekly, [row("w1", local(2026, 6, 8, 8))]),
-		"2e fois sur 2 cette semaine",
+		"2e sur 2 cette semaine",
 	);
 });
 
 test("the journal in words", () => {
 	assert.equal(journalText({ filled: 0, total: 3 }), "3 questions");
 	assert.equal(journalText({ filled: 0, total: 1 }), "1 question");
-	assert.equal(journalText({ filled: 1, total: 3 }), "Il reste 2 questions");
-	assert.equal(journalText({ filled: 2, total: 3 }), "Il reste 1 question");
+	assert.equal(journalText({ filled: 1, total: 3 }), "2 questions restantes");
+	assert.equal(journalText({ filled: 2, total: 3 }), "1 question restante");
 });
 
 const stages = [
@@ -368,11 +491,11 @@ test("the screen speaks of the program under way, else of the one to start", () 
 test("the current stage in one line, with only what it has", () => {
 	assert.equal(
 		stageLineText({ daysInStage: 2 }, 21, { met: 1, total: 3 }),
-		"Jour 2 sur environ 21 · 1 critère sur 3 rempli",
+		"Jour 2 sur environ 21 · 1 condition sur 3 remplie",
 	);
 	assert.equal(
 		stageLineText({ daysInStage: 30 }, null, { met: 2, total: 3 }),
-		"Jour 30 · 2 critères sur 3 remplis",
+		"Jour 30 · 2 conditions sur 3 remplies",
 	);
 	assert.equal(
 		stageLineText({ daysInStage: 1 }, 14, { met: 0, total: 0 }),

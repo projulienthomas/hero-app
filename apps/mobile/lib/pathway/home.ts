@@ -4,13 +4,23 @@
 import { addDays, dayKeyOf, daysBetween, mondayOf } from "../journal/dates.ts";
 import { nextProgramDay, type RotationSession } from "../program/rotation.ts";
 import { availabilityText, type DueItem } from "./cadence.ts";
-import { plural, stageSummaryText } from "./explain.ts";
+import { plural } from "./explain.ts";
 import type { ActiveDay, DayKey, Stage } from "./model.ts";
 import type { PathwayState } from "./position.ts";
 import { stageWord } from "./start.ts";
 import { activeDayCount, streak, type DayStatus } from "./streaks.ts";
 
-export type JournalProgress = { filled: number; total: number };
+/** When a part of the journal is noted: on waking, in the evening, or whenever for an undivided one */
+export type JournalMoment = "morning" | "evening" | "day";
+export type JournalProgress = {
+	moment: JournalMoment;
+	filled: number;
+	total: number;
+};
+
+/** The morning's questions come first until noon; the evening's wait for 6 pm */
+export const MORNING_END_HOUR = 12;
+export const EVENING_START_HOUR = 18;
 
 /** One thing the user can do */
 export type HomeTask =
@@ -48,8 +58,16 @@ export type HomeSession = RotationSession & {
 	is_done: boolean;
 };
 
-export const isJournalDone = (journal: JournalProgress) =>
-	journal.total > 0 && journal.filled >= journal.total;
+/** What each part of the journal is called */
+export const JOURNAL_TITLE: Record<JournalMoment, string> = {
+	morning: "Point du matin",
+	evening: "Point du soir",
+	day: "Journal",
+};
+
+export const isJournalDone = (
+	journal: Pick<JournalProgress, "filled" | "total">,
+) => journal.total > 0 && journal.filled >= journal.total;
 
 /**
  * How many sessions of a day done n times a week are expected by the end of today: its week's target
@@ -89,8 +107,11 @@ function isExpectedToday(
 	);
 }
 
-const isWaiting = (task: HomeTask) =>
-	task.kind === "day" && task.item.status === "waiting";
+const isWaiting = (task: HomeTask, now: Date) =>
+	(task.kind === "day" && task.item.status === "waiting") ||
+	(task.kind === "journal" &&
+		task.journal.moment === "evening" &&
+		now.getHours() < EVENING_START_HOUR);
 
 const dayIdOf = (task: HomeTask): string | null =>
 	task.kind === "day"
@@ -131,8 +152,8 @@ export function homeDay(input: {
 	items: DueItem[];
 	activeProgramId: string | null;
 	sessions: HomeSession[];
-	/** null without an indicator to note */
-	journal: JournalProgress | null;
+	/** Its parts, those without a question left out or not */
+	journal: JournalProgress[];
 	/** The program waits for « Commencer »: nothing is expected, everything else can still be done */
 	isNotStarted?: boolean;
 }): HomeDay {
@@ -171,11 +192,16 @@ export function homeDay(input: {
 		}
 	}
 	if (next) (expectsNext ? expected : others).push({ kind: "next", day: next });
-	const journal =
-		input.journal && input.journal.total > 0 ? input.journal : null;
-	if (journal && !isJournalDone(journal)) {
-		expected.push({ kind: "journal", journal });
-	}
+	const parts = input.journal.filter((part) => part.total > 0);
+	const openPart = (moment: JournalMoment) =>
+		parts
+			.filter((part) => part.moment === moment && !isJournalDone(part))
+			.map((journal): HomeTask => ({ kind: "journal", journal }));
+	// The morning's questions come before the first session, then only after what is due
+	const isMorning = input.now.getHours() < MORNING_END_HOUR;
+	if (isMorning) expected.unshift(...openPart("morning"));
+	else expected.push(...openPart("morning"));
+	expected.push(...openPart("day"), ...openPart("evening"));
 
 	const open = openSession(input.sessions, today);
 	const resume: HomeTask | null = open && {
@@ -197,7 +223,9 @@ export function homeDay(input: {
 	const done = [...counts].map(([name, count]) =>
 		count > 1 ? `${name} (${count} fois)` : name,
 	);
-	if (journal && isJournalDone(journal)) done.push("Journal");
+	for (const part of parts) {
+		if (isJournalDone(part)) done.push(JOURNAL_TITLE[part.moment]);
+	}
 
 	if (input.isNotStarted) {
 		return {
@@ -210,11 +238,14 @@ export function homeDay(input: {
 	}
 
 	const left = expected.filter(isOther);
-	const ready = left.find((task) => !isWaiting(task)) ?? null;
-	// The journal closes the day: it does not come first while a session only waits for its hour
+	const ready = left.find((task) => !isWaiting(task, input.now)) ?? null;
+	// An undivided journal closes the day: it does not come first while a session waits for its hour
+	const closesDay = ready?.kind === "journal" && ready.journal.moment === "day";
 	const now =
 		resume ??
-		(ready?.kind === "journal" && left.some(isWaiting) ? null : ready);
+		(closesDay && left.some((task) => isWaiting(task, input.now))
+			? null
+			: ready);
 	return {
 		now,
 		later: left.filter((task) => task !== now),
@@ -224,16 +255,123 @@ export function homeDay(input: {
 	};
 }
 
-/** The first moment something left today can be done, when nothing can now; null otherwise */
-export function nextAvailable(day: HomeDay): DueItem | null {
+/** What is left today and has to wait, when nothing can be done now; null otherwise */
+export function nextAvailable(
+	day: HomeDay,
+): { kind: "session"; at: number } | { kind: "evening" } | null {
 	if (day.now !== null) return null;
-	const waiting = day.later.flatMap((task) =>
-		task.kind === "day" && task.item.availableAt !== null ? [task.item] : [],
+	const times = day.later.flatMap((task) =>
+		task.kind === "day" && task.item.availableAt !== null
+			? [task.item.availableAt]
+			: [],
 	);
-	return (
-		waiting.sort((a, b) => (a.availableAt ?? 0) - (b.availableAt ?? 0))[0] ??
-		null
-	);
+	if (times.length > 0) return { kind: "session", at: Math.min(...times) };
+	return day.later.some(
+		(task) => task.kind === "journal" && task.journal.moment === "evening",
+	)
+		? { kind: "evening" }
+		: null;
+}
+
+/** The columns of an indicator that say when it is asked (an Indicator fits) */
+type AskedIndicator = {
+	id: string;
+	ask_on_session_day?: boolean;
+	ask_after_program_day_id?: string | null;
+	ask_if_indicator_id?: string | null;
+};
+
+/**
+ * Which part of the journal each question belongs to. The questions about the day's sessions can only be
+ * answered after them: they make the evening, the others the morning, and a question that depends on
+ * another one goes with it. Without any question about the sessions, the journal is not divided.
+ */
+export function journalMomentOf(
+	indicators: AskedIndicator[],
+): (indicator: AskedIndicator) => JournalMoment {
+	const byId = new Map(indicators.map((item) => [item.id, item]));
+	const isEvening = (indicator: AskedIndicator): boolean => {
+		// A chain of conditions never comes back on itself in the database; stay safe anyway
+		const seen = new Set<string>();
+		let current: AskedIndicator | undefined = indicator;
+		while (current && !seen.has(current.id)) {
+			if (current.ask_on_session_day || current.ask_after_program_day_id) {
+				return true;
+			}
+			seen.add(current.id);
+			current = current.ask_if_indicator_id
+				? byId.get(current.ask_if_indicator_id)
+				: undefined;
+		}
+		return false;
+	};
+	const isDivided = indicators.some(isEvening) && !indicators.every(isEvening);
+	return (indicator) =>
+		!isDivided ? "day" : isEvening(indicator) ? "evening" : "morning";
+}
+
+/** A day short enough for « Je n’ai que 3 minutes » */
+export const SHORT_MINUTES = 3;
+
+/**
+ * The program days that fit in 3 minutes and can be done now: those without a cadence first (the short
+ * versions the user wrote), then those of the day still to do. Nothing is shortened by the app.
+ */
+export function shortDays(input: {
+	days: ActiveDay[];
+	items: DueItem[];
+	/** The program days done today */
+	doneToday: Set<string>;
+	minutesOf: (dayId: string) => number | null;
+}): ActiveDay[] {
+	const fits = input.days.filter((day) => {
+		const minutes = input.minutesOf(day.id);
+		return minutes !== null && minutes <= SHORT_MINUTES;
+	});
+	return [
+		...fits.filter(
+			(day) => day.cadence === "free" && !input.doneToday.has(day.id),
+		),
+		...fits.filter((day) =>
+			input.items.some(
+				(item) => item.dayId === day.id && item.status === "due",
+			),
+		),
+	];
+}
+
+/** How many full days without a trace before the app asks about them */
+export const GAP_DAYS = 3;
+
+export type TraceGap = {
+	/** The last day with something noted (or the day before the start): names this gap */
+	lastDay: DayKey;
+	/** The days since, today left out */
+	days: number;
+};
+
+/**
+ * The days without any trace up to yesterday, from three on; null otherwise. Only for a user who has
+ * something to do or note every day: three days between two sessions mean nothing on their own. No
+ * trace is not a proof that nothing was done: the app asks, it does not conclude.
+ */
+export function traceGap(input: {
+	today: DayKey;
+	/** The days with a done session or a daily value */
+	traceDays: DayKey[];
+	/** The day the program started; null without a started program */
+	startedOn: DayKey | null;
+	expectsDaily: boolean;
+}): TraceGap | null {
+	if (!input.expectsDaily) return null;
+	const known = input.traceDays.filter((day) => day <= input.today);
+	if (input.startedOn !== null && input.startedOn <= input.today) {
+		known.push(addDays(input.startedOn, -1));
+	}
+	const lastDay = known.sort().at(-1);
+	if (lastDay === undefined) return null;
+	const days = daysBetween(lastDay, input.today) - 1;
+	return days >= GAP_DAYS ? { lastDay, days } : null;
 }
 
 // Where the user is -------------------------------------------------------------------------------
@@ -342,21 +480,25 @@ const withHardSpaces = (text: string) =>
 export const availableText = (at: number, now: Date) =>
 	withHardSpaces(availabilityText(at, now));
 
-/** "2e fois sur 3 aujourd’hui", "1re fois sur 2 cette semaine"; null for a day done once a day */
+/** "2e sur 3 aujourd’hui", "1re sur 2 cette semaine"; null for a day done once a day */
 export function occurrenceText(item: DueItem): string | null {
 	const isDaily = item.cadence === "per_day";
 	const total = isDaily ? item.count : (item.targetWeek ?? item.count);
 	const number = (isDaily ? item.doneToday : item.doneWeek) + 1;
 	if (isDaily && total === 1) return null;
 	const rank = number === 1 ? "1re" : `${number}e`;
-	return `${rank} fois sur ${total} ${isDaily ? "aujourd’hui" : "cette semaine"}`;
+	return `${rank} sur ${total} ${isDaily ? "aujourd’hui" : "cette semaine"}`;
 }
 
-/** The journal in words: "16 questions", "Il reste 3 questions" once some are answered */
-export function journalText(journal: JournalProgress): string {
+/** The journal in words: "16 questions", "3 questions restantes" once some are answered */
+export function journalText(
+	journal: Pick<JournalProgress, "filled" | "total">,
+): string {
 	const left = Math.max(0, journal.total - journal.filled);
 	const questions = `${left} question${left > 1 ? "s" : ""}`;
-	return journal.filled === 0 ? questions : `Il reste ${questions}`;
+	return journal.filled === 0
+		? questions
+		: `${questions} restante${left > 1 ? "s" : ""}`;
 }
 
 /** The names two tasks share: those rows also say their program */
@@ -372,8 +514,8 @@ export function sharedNames(day: HomeDay): Set<string> {
 }
 
 /**
- * The current stage in one line: "Jour 2 sur environ 21 · 1 critère sur 3 rempli". The indicative
- * length only when the stage has one, the criteria only when it has some.
+ * The current stage in one line: "Jour 2 sur environ 21 · 1 condition sur 3 remplie". The indicative
+ * length only when the stage has one, the conditions only when it has some.
  */
 export function stageLineText(
 	state: Pick<PathwayState, "daysInStage">,
@@ -389,7 +531,10 @@ export function stageLineText(
 		);
 	}
 	if (evaluation && evaluation.total > 0) {
-		parts.push(stageSummaryText(evaluation.met, evaluation.total));
+		const s = evaluation.met > 1 ? "s" : "";
+		parts.push(
+			`${evaluation.met} condition${s} sur ${evaluation.total} remplie${s}`,
+		);
 	}
 	return parts.join(" · ");
 }

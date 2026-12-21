@@ -1,5 +1,5 @@
 // About how long a session takes, from what its program day asks: the sets, their rests and the time to
-// change exercise. An estimate shown as « environ 6 min », never kept nor compared to anything. Pure,
+// change exercise. An estimate shown as « Environ 6 min », never kept nor compared to anything. Pure,
 // unit-tested with `npm test`.
 import { defaultRange, type Measure } from "../program/default-prescription.ts";
 
@@ -76,10 +76,10 @@ const QUESTION_SECONDS = 4;
 export const journalMinutes = (questions: number) =>
 	roundedMinutes((questions * QUESTION_SECONDS) / 60);
 
-/** "environ 6 min", "environ 1 h 10" */
+/** "Environ 6 min", "Environ 1 h 10" */
 export function aboutText(minutes: number): string {
-	if (minutes < 60) return `environ ${minutes}\u00a0min`;
+	if (minutes < 60) return `Environ ${minutes}\u00a0min`;
 	const rest = minutes % 60;
 	const hours = `${Math.floor(minutes / 60)}\u00a0h`;
-	return `environ ${rest === 0 ? hours : `${hours}\u00a0${String(rest).padStart(2, "0")}`}`;
+	return `Environ ${rest === 0 ? hours : `${hours}\u00a0${String(rest).padStart(2, "0")}`}`;
 }

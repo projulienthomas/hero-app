@@ -1,14 +1,23 @@
-import { Check, ChevronDown, ChevronRight, Clock } from "lucide-react-native";
+import {
+	AlertTriangle,
+	Check,
+	ChevronDown,
+	ChevronRight,
+	Clock,
+} from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, View, type ViewProps } from "react-native";
 
 import { SectionLabel } from "@/components/home-section";
+import { RoutineDone } from "@/components/routine-done";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { aboutText, journalMinutes } from "@/lib/dashboard/duration";
-import { clockText, type DueItem } from "@/lib/pathway/cadence";
+import { clockText } from "@/lib/pathway/cadence";
 import {
 	availableText,
+	EVENING_START_HOUR,
+	JOURNAL_TITLE,
 	journalText,
 	occurrenceText,
 	type HomeTask,
@@ -23,8 +32,8 @@ export type TaskContext = {
 	shared: Set<string>;
 	/** The minutes of a program day; null while unknown */
 	minutesOf: (dayId: string) => number | null;
-	/** How many exercises a program day has */
-	exercisesOf: (dayId: string) => number;
+	/** A routine done before: one tap can say it is done, without opening it */
+	isKnown: (dayId: string) => boolean;
 };
 
 export const taskKey = (task: HomeTask) =>
@@ -32,7 +41,9 @@ export const taskKey = (task: HomeTask) =>
 		? task.item.dayId
 		: task.kind === "next"
 			? task.day.id
-			: task.kind;
+			: task.kind === "journal"
+				? task.journal.moment
+				: task.sessionId;
 
 const isWaiting = (task: HomeTask) =>
 	task.kind === "day" && task.item.status === "waiting";
@@ -40,39 +51,38 @@ const isWaiting = (task: HomeTask) =>
 function titleOf(task: HomeTask): string {
 	if (task.kind === "day") return task.item.name;
 	if (task.kind === "next") return task.day.name;
-	return task.kind === "resume" ? task.name : "Ton journal";
+	return task.kind === "resume"
+		? task.name
+		: JOURNAL_TITLE[task.journal.moment];
 }
 
-/** The sentence under a task's name: its program when needed, which one it is, how long it takes */
-function detailOf(
-	task: HomeTask,
-	context: TaskContext,
-	withExercises: boolean,
-): string {
+/** The sentence under a task's name: how long it takes, which one it is, its program when needed */
+function detailOf(task: HomeTask, context: TaskContext): string {
 	if (task.kind === "resume") {
 		return `Commencée à ${clockText(new Date(task.startedAt))}`;
 	}
 	if (task.kind === "journal") {
 		const left = task.journal.total - task.journal.filled;
-		return `${journalText(task.journal)} · ${aboutText(journalMinutes(left))}`;
+		const isTonight =
+			task.journal.moment === "evening" &&
+			context.now.getHours() < EVENING_START_HOUR;
+		return `${isTonight ? "Ce soir" : aboutText(journalMinutes(left))} · ${journalText(task.journal)}`;
 	}
 	const day =
 		task.kind === "day"
 			? { id: task.item.dayId, program: task.item.programName }
 			: { id: task.day.id, program: task.day.programName };
 	const minutes = context.minutesOf(day.id);
-	const exercises = context.exercisesOf(day.id);
-	const isLater = task.kind === "day" && isWaiting(task);
+	const availableAt =
+		task.kind === "day" && isWaiting(task) ? task.item.availableAt : null;
 	return [
-		context.shared.has(titleOf(task)) ? day.program : null,
-		isLater && task.item.availableAt !== null
-			? `À partir de ${availableText(task.item.availableAt, context.now).replace(/^à /, "")}`
-			: null,
+		availableAt !== null
+			? `À partir de ${availableText(availableAt, context.now).replace(/^à /, "")}`
+			: minutes !== null
+				? aboutText(minutes)
+				: null,
 		task.kind === "day" ? occurrenceText(task.item) : null,
-		withExercises && exercises > 0
-			? `${exercises} exercice${exercises > 1 ? "s" : ""}`
-			: null,
-		minutes !== null && !isLater ? aboutText(minutes) : null,
+		context.shared.has(titleOf(task)) ? day.program : null,
 	]
 		.filter(Boolean)
 		.join(" · ");
@@ -84,7 +94,9 @@ function Card(props: { children: ViewProps["children"] }) {
 	);
 }
 
-// « Maintenant »: the one thing to do, and the only filled button of the screen
+// « Maintenant »: the one thing to do, and the only filled button of the screen. A routine the user knows
+// is done away from the phone: one tap says so (components/routine-done.tsx), and its sheet stays a tap
+// away for the gestures or to note something else.
 export function NowCard(props: {
 	task: HomeTask;
 	context: TaskContext;
@@ -93,12 +105,21 @@ export function NowCard(props: {
 }) {
 	const task = props.task;
 	const title = titleOf(task);
-	const detail = detailOf(task, props.context, true);
+	const detail = detailOf(task, props.context);
+	const dayId =
+		task.kind === "day"
+			? task.item.dayId
+			: task.kind === "next"
+				? task.day.id
+				: null;
+	const isKnown = dayId !== null && props.context.isKnown(dayId);
 	const label =
 		task.kind === "resume"
 			? "Reprendre"
 			: task.kind === "journal"
-				? "Noter ma journée"
+				? task.journal.filled > 0
+					? "Continuer"
+					: "Noter maintenant"
 				: "Commencer";
 	return (
 		<Card>
@@ -115,62 +136,130 @@ export function NowCard(props: {
 				</Text>
 				{detail ? <Text className="text-base text-muted">{detail}</Text> : null}
 			</View>
-			<Button
-				onPress={props.onPress}
-				isPending={props.isPending}
-				accessibilityLabel={
-					task.kind === "journal" ? label : `${label} ${title}`
-				}
-			>
-				<Button.Label>{label}</Button.Label>
-			</Button>
+			{isKnown ? (
+				<View className="gap-2">
+					<RoutineDone key={dayId} dayId={dayId} />
+					<Button
+						variant="ghost"
+						size="sm"
+						onPress={props.onPress}
+						accessibilityLabel={`Voir les gestes ou noter autrement ${title}`}
+					>
+						<Button.Label>Voir ou faire autrement</Button.Label>
+					</Button>
+				</View>
+			) : (
+				<Button
+					onPress={props.onPress}
+					isPending={props.isPending}
+					accessibilityLabel={`${label} ${title}`}
+				>
+					<Button.Label>{label}</Button.Label>
+				</Button>
+			)}
 		</Card>
 	);
 }
 
-// Nothing to do now: the day is over, a session waits for its hour, or nothing is expected
+// A watch rule holds: the user's own words, whole, take the place of « Maintenant ». Nothing else can be
+// confirmed in one tap while they stand.
+export function AlertCard(props: { reason: string; onPress: () => void }) {
+	const colors = useThemeColors();
+	return (
+		<View className="gap-5 rounded-card bg-warning-soft p-5">
+			<View className="gap-2">
+				<View className="flex-row items-center gap-2">
+					<AlertTriangle size={18} color={colors.warningText} />
+					<Text
+						className="text-sm font-medium text-warning-text"
+						accessibilityRole="header"
+					>
+						À lire avant de continuer
+					</Text>
+				</View>
+				<Text className="text-base font-medium">{props.reason}</Text>
+			</View>
+			<Button onPress={props.onPress}>
+				<Button.Label>Lire la consigne</Button.Label>
+			</Button>
+		</View>
+	);
+}
+
+export type GapAnswer = "break" | "unnoted" | "unknown";
+
+// Several days without a trace: one question, never a debt. No answer writes anything.
+export function GapCard(props: {
+	days: number;
+	onAnswer: (answer: GapAnswer) => void;
+}) {
+	return (
+		<Card>
+			<View className="gap-1">
+				<Text className="text-xl font-semibold" accessibilityRole="header">
+					{props.days} jours sans note
+				</Text>
+				<Text className="text-base text-muted">
+					As-tu fait tes routines pendant ces jours ?
+				</Text>
+			</View>
+			<View className="gap-2">
+				<Button variant="secondary" onPress={() => props.onAnswer("break")}>
+					<Button.Label>Non, j’ai fait une pause</Button.Label>
+				</Button>
+				<Button variant="secondary" onPress={() => props.onAnswer("unnoted")}>
+					<Button.Label>Oui, sans les noter</Button.Label>
+				</Button>
+				<Button
+					variant="ghost"
+					size="sm"
+					onPress={() => props.onAnswer("unknown")}
+				>
+					<Button.Label>Je ne sais plus</Button.Label>
+				</Button>
+			</View>
+		</Card>
+	);
+}
+
+// Nothing to do now: the day is over, something waits for its hour, nothing is expected, or the user
+// stopped there
 export function CalmCard(props: {
-	state: "complete" | "waiting" | "free";
-	/** The session that waits, when one does */
-	next: DueItem | null;
-	now: Date;
+	title: string;
+	detail?: string | null;
+	isDone?: boolean;
+	action?: { label: string; onPress: () => void };
 }) {
 	const colors = useThemeColors();
-	const isComplete = props.state === "complete";
-	const Icon = isComplete ? Check : Clock;
-	const title = isComplete
-		? "C’est fini pour aujourd’hui"
-		: props.state === "waiting"
-			? "Rien à faire pour l’instant"
-			: "Rien de prévu aujourd’hui";
+	const Icon = props.isDone ? Check : Clock;
 	return (
-		<View
-			className="flex-row items-center gap-4 rounded-card bg-surface p-5"
-			accessible
-		>
-			{props.state !== "free" && (
+		<Card>
+			<View className="flex-row items-center gap-4" accessible>
 				<View
 					className={cn(
 						"h-10 w-10 items-center justify-center rounded-full",
-						isComplete ? "bg-accent-soft" : "bg-default",
+						props.isDone ? "bg-accent-soft" : "bg-default",
 					)}
 				>
 					<Icon
 						size={20}
-						color={isComplete ? colors.brand : colors.mutedForeground}
+						color={props.isDone ? colors.brand : colors.mutedForeground}
 						strokeWidth={2.25}
 					/>
 				</View>
-			)}
-			<View className="flex-1 gap-0.5">
-				<Text className="text-xl font-semibold">{title}</Text>
-				{props.next && props.next.availableAt !== null ? (
-					<Text className="text-base text-muted">
-						{props.next.name} {availableText(props.next.availableAt, props.now)}
-					</Text>
-				) : null}
+				<View className="flex-1 gap-0.5">
+					<Text className="text-xl font-semibold">{props.title}</Text>
+					{props.detail ? (
+						<Text className="text-base text-muted">{props.detail}</Text>
+					) : null}
+				</View>
 			</View>
-		</View>
+			{props.action && (
+				<Button variant="secondary" onPress={props.action.onPress}>
+					<Button.Label>{props.action.label}</Button.Label>
+				</Button>
+			)}
+		</Card>
 	);
 }
 
@@ -183,7 +272,7 @@ function TaskRow(props: {
 }) {
 	const colors = useThemeColors();
 	const title = titleOf(props.task);
-	const detail = detailOf(props.task, props.context, false);
+	const detail = detailOf(props.task, props.context);
 	const waiting = isWaiting(props.task);
 	return (
 		<Pressable
@@ -235,12 +324,12 @@ function TaskRows(props: TaskListProps & { isUnderHeader?: boolean }) {
 	));
 }
 
-/** « Ensuite aujourd’hui »: what is left of the day, a tap opens it. Hidden when nothing is. */
-export function LaterList(props: TaskListProps) {
+/** What is left of the day, a tap opens it. Hidden when nothing is. */
+export function LaterList(props: TaskListProps & { label: string }) {
 	if (props.tasks.length === 0) return null;
 	return (
 		<View className="gap-2">
-			<SectionLabel label="Ensuite aujourd’hui" />
+			<SectionLabel label={props.label} />
 			<View className="rounded-card bg-surface px-4">
 				<TaskRows {...props} />
 			</View>
@@ -248,23 +337,73 @@ export function LaterList(props: TaskListProps) {
 	);
 }
 
-/** « Faire une autre séance »: what is possible without being expected today, folded */
-export function OtherList(props: TaskListProps) {
+/** A row that opens a screen, in a card of its own kind (« Journée difficile ») */
+export function LinkRow(props: {
+	label: string;
+	hint?: string;
+	isFirst: boolean;
+	/** Folds or unfolds what is under it instead of opening a screen */
+	isOpen?: boolean;
+	onPress: () => void;
+}) {
 	const colors = useThemeColors();
+	const Icon = props.isOpen ? ChevronDown : ChevronRight;
+	return (
+		<Pressable
+			onPress={props.onPress}
+			accessibilityRole="button"
+			accessibilityHint={props.hint}
+			accessibilityState={
+				props.isOpen === undefined ? undefined : { expanded: props.isOpen }
+			}
+			className={cn(
+				"min-h-14 flex-row items-center gap-3 py-3 active:opacity-70",
+				!props.isFirst && "border-t border-border",
+			)}
+		>
+			<Text className="flex-1 text-base">{props.label}</Text>
+			<Icon size={16} color={colors.mutedForeground} />
+		</Pressable>
+	);
+}
+
+/**
+ * When the day does not go as planned: « Je n’ai que 3 minutes », « Journée difficile », then what can be
+ * done without being expected today, folded. Hidden when none applies.
+ */
+export function OtherwiseCard(
+	props: TaskListProps & {
+		onShort: (() => void) | null;
+		onHardDay: (() => void) | null;
+	},
+) {
 	const [isOpen, setIsOpen] = useState(false);
-	const Icon = isOpen ? ChevronDown : ChevronRight;
-	if (props.tasks.length === 0) return null;
+	const hasRows = props.onShort !== null || props.onHardDay !== null;
+	if (!hasRows && props.tasks.length === 0) return null;
 	return (
 		<View className="rounded-card bg-surface px-4">
-			<Pressable
-				onPress={() => setIsOpen(!isOpen)}
-				accessibilityRole="button"
-				accessibilityState={{ expanded: isOpen }}
-				className="min-h-14 flex-row items-center gap-3 py-3 active:opacity-70"
-			>
-				<Text className="flex-1 text-base">Faire autre chose</Text>
-				<Icon size={16} color={colors.mutedForeground} />
-			</Pressable>
+			{props.onShort && (
+				<LinkRow
+					label="Je n’ai que 3 minutes"
+					isFirst
+					onPress={props.onShort}
+				/>
+			)}
+			{props.onHardDay && (
+				<LinkRow
+					label="Journée difficile"
+					isFirst={props.onShort === null}
+					onPress={props.onHardDay}
+				/>
+			)}
+			{props.tasks.length > 0 && (
+				<LinkRow
+					label="Faire autre chose"
+					isFirst={!hasRows}
+					isOpen={isOpen}
+					onPress={() => setIsOpen(!isOpen)}
+				/>
+			)}
 			{isOpen && <TaskRows {...props} isUnderHeader />}
 		</View>
 	);

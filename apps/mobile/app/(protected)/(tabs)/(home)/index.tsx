@@ -8,11 +8,14 @@ import { useEffect, useRef, useState } from "react";
 import { Pressable, RefreshControl, View } from "react-native";
 
 import {
+	AlertCard,
 	CalmCard,
 	DoneLine,
+	GapCard,
 	LaterList,
 	NowCard,
-	OtherList,
+	OtherwiseCard,
+	type GapAnswer,
 	type TaskContext,
 } from "@/components/home-now";
 import { HomePosition } from "@/components/home-position";
@@ -24,24 +27,25 @@ import { Screen } from "@/components/screen";
 import { StartPathway } from "@/components/start-pathway";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
-import { estimatedMinutes } from "@/lib/dashboard/duration";
 import { isWatchProposal } from "@/lib/dashboard/registry";
+import { useDayChoice } from "@/lib/dashboard/use-day-choice";
+import { useDayTasks } from "@/lib/dashboard/use-day-tasks";
 import { useHomeData, useNow, useWakeUp } from "@/lib/dashboard/use-home-data";
 import { errorMessage } from "@/lib/errors";
+import { addDays } from "@/lib/journal/dates";
 import {
+	availableText,
 	homeDay,
 	isEmptyHome,
 	nextAvailable,
 	programPosition,
 	sharedNames,
 	shownPathway,
-	type HomeTask,
 } from "@/lib/pathway/home";
+import type { DayKey } from "@/lib/pathway/model";
 import { dueReminders } from "@/lib/pathway/reminders";
 import { activeProgramOf } from "@/lib/program/rotation";
 import { useProfile } from "@/lib/queries/profile";
-import { useProgramDays } from "@/lib/queries/programs";
-import { useStartSession } from "@/lib/session/use-start-session";
 import { useThemeColors } from "@/lib/theme";
 
 /** « Lundi 7 décembre »: only the first letter is a capital */
@@ -87,50 +91,53 @@ function FirstSteps() {
 	);
 }
 
+/** What the user is told once they answered about the days without a note */
+const GAP_REPLY: Record<GapAnswer, string> = {
+	break: "Tu reprends là où tu en étais. Rien à rattraper.",
+	unnoted:
+		"Très bien. Rien n’est ajouté à ta place : tu peux noter ces jours dans le journal si tu t’en souviens.",
+	unknown: "Ces jours restent sans réponse. Tu reprends là où tu en étais.",
+};
+
 // « Aujourd’hui » answers one question: where am I, and what do I do now? The position in the program,
-// the watch rules that hold, one card with the only filled button, then the rest of the day as a light
-// list. Everything else is one level down, in « Vue détaillée ».
+// then one card with the only filled button: the consigne of a watch rule that holds, the question about
+// several days without a note, or the next thing to do. The rest of the day is a light list, and
+// everything else is one level down.
 export default function Home() {
 	const router = useRouter();
 	const queryClient = useQueryClient();
 	const colors = useThemeColors();
-	const startSession = useStartSession();
 	const profile = useProfile();
 	const { now, refresh } = useNow();
 	const home = useHomeData(now);
+	const tasks = useDayTasks(home, now);
+	const { choice, update } = useDayChoice();
 	const [refreshing, setRefreshing] = useState(false);
+	// The answer given now about the days without a note, and the first of those days
+	const [reply, setReply] = useState<{
+		answer: GapAnswer;
+		firstDay: DayKey;
+	} | null>(null);
 	// Whether the day was over at the last render: the haptic is for the moment it becomes so
 	const wasComplete = useRef<boolean | null>(null);
 
 	const shown = shownPathway(home.followed);
-	const isNotStarted = shown?.overview.state.status === "not_started";
+	const state = shown?.overview.state ?? null;
+	const isNotStarted = state?.status === "not_started";
 	const activeProgram = activeProgramOf(
 		home.programs,
 		profile.data?.active_program_id ?? null,
 	);
 	const day = homeDay({
 		now,
-		days: home.days,
+		days: home.doableDays,
 		items: home.items,
 		activeProgramId: activeProgram?.id ?? null,
 		sessions: home.sessions,
 		journal: home.journal,
 		isNotStarted,
 	});
-
-	// Every day that can be listed, so that the durations are read once and not again after each session
-	const listedDays = useProgramDays(home.days.map((item) => item.id));
-	const programDays = home.programs.flatMap((program) => program.program_days);
-	const context: TaskContext = {
-		now,
-		shared: sharedNames(day),
-		minutesOf: (dayId) =>
-			estimatedMinutes(
-				listedDays.data?.find((item) => item.id === dayId)?.slots ?? [],
-			),
-		exercisesOf: (dayId) =>
-			programDays.find((item) => item.id === dayId)?.slots?.[0]?.count ?? 0,
-	};
+	const context: TaskContext = { ...tasks.context, shared: sharedNames(day) };
 
 	const isEmpty = isEmptyHome({
 		programs: home.programs,
@@ -139,31 +146,44 @@ export default function Home() {
 		pathwayCount: home.followed.length,
 	});
 	const isReady = !home.isLoading && !home.error;
+
+	// A watch rule that holds comes before anything else; the other proposals after the day
+	const proposals = home.followed.flatMap((item) => {
+		const text = proposalText(item);
+		return text ? [{ item, text }] : [];
+	});
+	const alerts = home.followed.flatMap((item) => {
+		const proposal = item.overview.proposal;
+		return proposal?.kind === "alert" || proposal?.kind === "retreat"
+			? proposal.reasons.map((reason) => ({ item, reason }))
+			: [];
+	});
+	const isAlert = alerts.length > 0;
+	const gap = isNotStarted ? null : home.gap;
+	const asksGap =
+		!isAlert &&
+		gap !== null &&
+		choice !== undefined &&
+		choice.gapSeen !== gap.lastDay &&
+		day.now?.kind !== "resume";
+	const isStopped =
+		!isAlert &&
+		!day.isComplete &&
+		day.now?.kind !== "resume" &&
+		choice?.stoppedOn === home.today;
+	const reminders = home.followed.flatMap((item) =>
+		dueReminders(
+			item.pathway.reminders,
+			item.overview.state.startedOn,
+			home.today,
+		).map((reminder) => ({ item, reminder })),
+	);
 	const next = nextAvailable(day);
 
-	const open = (task: HomeTask) => {
-		if (task.kind === "journal") router.push("/journal");
-		else if (task.kind === "day") {
-			startSession.start({ id: task.item.dayId, name: task.item.name });
-		} else if (task.kind === "next") {
-			startSession.start({ id: task.day.id, name: task.day.name });
-		} else {
-			// Straight back to where the session is done, not to its summary
-			const mode = programDays.find(
-				(item) => item.id === task.dayId,
-			)?.execution_mode;
-			if (task.dayId === null || mode === undefined) {
-				router.push(`/session/${task.sessionId}`);
-			} else {
-				router.push({
-					pathname:
-						mode === "quick"
-							? "/(protected)/quick-session"
-							: "/(protected)/guided-session",
-					params: { sessionId: task.sessionId },
-				});
-			}
-		}
+	const answerGap = (answer: GapAnswer) => {
+		if (!gap) return;
+		setReply({ answer, firstDay: addDays(gap.lastDay, 1) });
+		update({ gapSeen: gap.lastDay });
 	};
 
 	const onRefresh = async () => {
@@ -189,25 +209,68 @@ export default function Home() {
 		wasComplete.current = day.isComplete;
 	}, [isReady, day.isComplete]);
 
-	// A watch rule that holds comes before anything else; the other proposals after the day
-	const proposals = home.followed.flatMap((item) => {
-		const text = proposalText(item);
-		return text ? [{ item, text }] : [];
-	});
-	const alerts = proposals.filter(({ item }) =>
-		isWatchProposal(item.overview.proposal),
-	);
-	const reminders = home.followed.flatMap((item) =>
-		dueReminders(
-			item.pathway.reminders,
-			item.overview.state.startedOn,
-			home.today,
-		).map((state) => ({ item, state })),
-	);
+	/** The one card of the moment */
+	const mainCard = () => {
+		if (isAlert) {
+			return alerts.map(({ item, reason }) => (
+				<AlertCard
+					key={`${item.pathway.id}:${reason}`}
+					reason={reason}
+					onPress={() => router.push(`/stage/${item.overview.state.stageId}`)}
+				/>
+			));
+		}
+		if (asksGap) return <GapCard days={gap.days} onAnswer={answerGap} />;
+		if (isStopped) {
+			return (
+				<CalmCard
+					title="C’est tout pour aujourd’hui"
+					detail="Tu reprendras au même endroit. Rien à rattraper."
+					action={{
+						label: "Reprendre ma journée",
+						onPress: () => update({ stoppedOn: null }),
+					}}
+				/>
+			);
+		}
+		if (day.now) {
+			const task = day.now;
+			return (
+				<NowCard
+					task={task}
+					context={context}
+					isPending={tasks.isPending}
+					onPress={() => tasks.open(task)}
+				/>
+			);
+		}
+		if (isNotStarted && shown) {
+			return <StartPathway pathway={shown.pathway} today={home.today} />;
+		}
+		if (day.isComplete) {
+			return <CalmCard title="C’est fini pour aujourd’hui" isDone />;
+		}
+		if (next) {
+			return (
+				<CalmCard
+					title="Rien à faire pour l’instant"
+					detail={
+						next.kind === "session"
+							? `Prochaine séance ${availableText(next.at, now)}`
+							: "Il reste le point du soir"
+					}
+				/>
+			);
+		}
+		return <CalmCard title="Rien de prévu aujourd’hui" />;
+	};
+
+	// While a consigne stands, or before an answer, the task of the moment is one of the list
+	const isHeld = isAlert || asksGap || isStopped;
 	const list = {
 		context,
-		isDisabled: startSession.isPending,
-		onPress: open,
+		isDisabled: tasks.isPending,
+		onPress: tasks.open,
 	};
 
 	let content;
@@ -229,45 +292,70 @@ export default function Home() {
 	} else {
 		content = (
 			<>
-				{alerts.map(({ item, text }) => (
-					<ProposalRow key={item.pathway.id} item={item} text={text} />
-				))}
-				{day.now ? (
-					<NowCard
-						task={day.now}
-						context={context}
-						isPending={startSession.isPending}
-						onPress={() => day.now && open(day.now)}
-					/>
-				) : isNotStarted && shown ? (
-					<StartPathway pathway={shown.pathway} today={home.today} />
-				) : (
-					<CalmCard
-						state={day.isComplete ? "complete" : next ? "waiting" : "free"}
-						next={next}
-						now={now}
-					/>
+				{reply && !asksGap && (
+					<View className="gap-1 px-1">
+						<Text className="text-base">{GAP_REPLY[reply.answer]}</Text>
+						{reply.answer !== "unknown" && (
+							<Button
+								variant="ghost"
+								size="sm"
+								className="-ml-3 self-start"
+								onPress={() =>
+									reply.answer === "unnoted"
+										? router.push({
+												pathname: "/journal",
+												params: { day: reply.firstDay },
+											})
+										: state?.stageId && router.push(`/stage/${state.stageId}`)
+								}
+							>
+								<Button.Label>
+									{reply.answer === "unnoted"
+										? "Noter ces jours"
+										: "Voir les consignes de reprise"}
+								</Button.Label>
+							</Button>
+						)}
+					</View>
 				)}
+				{mainCard()}
 				{proposals
-					.filter((proposal) => !alerts.includes(proposal))
+					.filter(({ item }) => !isWatchProposal(item.overview.proposal))
 					.map(({ item, text }) => (
 						<ProposalRow key={item.pathway.id} item={item} text={text} />
 					))}
+				<LaterList
+					label={isHeld ? "Prévu aujourd’hui" : "Ensuite aujourd’hui"}
+					tasks={isHeld && day.now ? [day.now, ...day.later] : day.later}
+					{...list}
+				/>
 				{reminders.length > 0 && (
 					<View>
-						{reminders.map(({ item, state }) => (
+						{reminders.map(({ item, reminder }) => (
 							<DueReminderRow
-								key={state.reminder.id}
-								state={state}
+								key={reminder.reminder.id}
+								state={reminder}
 								today={home.today}
 								pathwayName={item === shown ? undefined : item.pathway.name}
 							/>
 						))}
 					</View>
 				)}
-				<LaterList tasks={day.later} {...list} />
 				<DoneLine done={day.done} />
-				<OtherList tasks={day.others} {...list} />
+				<OtherwiseCard
+					tasks={day.others}
+					{...list}
+					onShort={
+						isHeld || day.isComplete || isNotStarted || tasks.short.length === 0
+							? null
+							: () => router.push("/short-day")
+					}
+					onHardDay={
+						isHeld || day.isComplete || isNotStarted
+							? null
+							: () => router.push("/hard-day")
+					}
+				/>
 				<Button
 					variant="ghost"
 					size="sm"

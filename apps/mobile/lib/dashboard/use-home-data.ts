@@ -10,6 +10,13 @@ import {
 } from "@/lib/journal/indicators";
 import { journalProgress } from "@/lib/journal/values";
 import { dueToday } from "@/lib/pathway/cadence";
+import {
+	EVENING_START_HOUR,
+	journalMomentOf,
+	MORNING_END_HOUR,
+	shownPathway,
+	traceGap,
+} from "@/lib/pathway/home";
 import { activeDays, criteriaDays, sessionFacts } from "@/lib/pathway/model";
 import {
 	currentPathways,
@@ -56,11 +63,23 @@ export function useHomeData(now: Date) {
 	const links = stageLinks(pathways, today);
 	const days = activeDays(programs.data ?? [], links.stageDays, links.states);
 
+	// A day without an exercise yet (the one a new account starts with) is nothing to do
+	const filled = new Set(
+		(programs.data ?? []).flatMap((program) =>
+			program.program_days
+				.filter((day) => day.slots?.some((slots) => slots.count > 0))
+				.map((day) => day.id),
+		),
+	);
+	const doableDays = days.filter((day) => filled.has(day.id));
+
 	const allIndicators = indicatorsQuery.data ?? [];
 	const indicators = activeIndicators(allIndicators);
 	const entries = entriesQuery.data ?? [];
 	// A periodic indicator is noted when its day comes: never counted as missing here
 	const routine = routineIndicators(indicators);
+	const asked = askedIndicators(routine, today, { sessions: facts, entries });
+	const momentOf = journalMomentOf(routine);
 
 	// The pathways: the main one first, the others as parallel tracks
 	const journalData = {
@@ -73,6 +92,17 @@ export function useHomeData(now: Date) {
 		performances: performances.data ?? [],
 	};
 
+	const followed = currentPathways(pathways).map((pathway) => ({
+		pathway,
+		overview: overviewOf(pathway, journalData, snoozes.data ?? {}),
+	}));
+	const items = dueToday(doableDays, facts, now);
+	const daily = new Set(
+		routine
+			.filter((indicator) => indicator.cadence === "daily")
+			.map((indicator) => indicator.id),
+	);
+
 	return {
 		today,
 		since,
@@ -80,24 +110,39 @@ export function useHomeData(now: Date) {
 		sessions,
 		facts,
 		days,
-		items: dueToday(days, facts, now),
+		/** The days that have exercises, and those of them due today */
+		doableDays,
+		items,
 		allIndicators,
 		indicators,
 		entries,
-		journal:
-			routine.length > 0
-				? journalProgress(
-						askedIndicators(routine, today, { sessions: facts, entries }),
-						entries,
-						today,
-					)
-				: null,
+		/** The parts of the journal, with what is asked today and already noted */
+		journal: (["morning", "day", "evening"] as const).map((moment) => ({
+			moment,
+			...journalProgress(
+				asked.filter((indicator) => momentOf(indicator) === moment),
+				entries,
+				today,
+			),
+		})),
 		/** Every pathway, archived or not */
 		pathways,
-		followed: currentPathways(pathways).map((pathway) => ({
-			pathway,
-			overview: overviewOf(pathway, journalData, snoozes.data ?? {}),
-		})),
+		followed,
+		/** Several days without anything done or noted, today left out */
+		gap: traceGap({
+			today,
+			traceDays: [
+				...facts
+					.filter((session) => session.done)
+					.map((session) => session.day),
+				...entries
+					.filter((entry) => daily.has(entry.indicator_id))
+					.map((entry) => entry.entry_date),
+			],
+			startedOn: shownPathway(followed)?.overview.state.startedOn ?? null,
+			expectsDaily:
+				daily.size > 0 || items.some((item) => item.cadence === "per_day"),
+		}),
 		isLoading: queries.some((query) => query.isLoading),
 		error: queries.find((query) => !query.data && query.error)?.error ?? null,
 		retry: () => queries.forEach((query) => query.refetch()),
@@ -127,10 +172,13 @@ export function useNow() {
 	return { now, refresh: () => setNow(new Date()) };
 }
 
-/** Refreshes when something changes on its own: midnight, or a waiting day available again (`times`) */
+/** Refreshes when something changes on its own: midnight, noon, the evening, or a waiting day available again (`times`) */
 export function useWakeUp(now: Date, times: number[], refresh: () => void) {
 	const midnight = dateOfDayKey(addDays(dayKeyOf(now), 1)).getTime();
-	const wakeAt = Math.min(midnight, ...times);
+	const hours = [MORNING_END_HOUR, EVENING_START_HOUR]
+		.map((hour) => new Date(now).setHours(hour, 0, 0, 0))
+		.filter((time) => time > now.getTime());
+	const wakeAt = Math.min(midnight, ...hours, ...times);
 
 	useEffect(() => {
 		const timer = setTimeout(
