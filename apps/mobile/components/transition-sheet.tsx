@@ -1,11 +1,12 @@
-import { Button, Input } from "heroui-native";
+import { Input } from "heroui-native";
 import { MenuView } from "@expo/ui/community/menu";
 import { ChevronsUpDown } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, useWindowDimensions, View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 
 import { DayField } from "@/components/day-field";
 import { Sheet } from "@/components/sheet";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import type { DayKey } from "@/lib/pathway/model";
 import { useThemeColors } from "@/lib/theme";
@@ -151,11 +152,9 @@ function SheetForm(props: {
 						note: note.trim() === "" ? null : note.trim(),
 					});
 				}}
-				isDisabled={props.isPending || targetId === undefined}
+				isDisabled={targetId === undefined}
+				isPending={props.isPending}
 			>
-				{props.isPending && (
-					<ActivityIndicator size="small" color={colors.accentForeground} />
-				)}
 				<Button.Label>{confirmLabel}</Button.Label>
 			</Button>
 		</View>

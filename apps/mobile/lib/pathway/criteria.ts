@@ -208,7 +208,10 @@ function evaluateIndicator(
 		if (c.reference_mode === "percent") {
 			// A percentage of nothing means nothing: a reference at zero cannot be compared in %
 			if (reference === 0) {
-				return insufficient("Référence à 0 : pas de pourcentage possible", null);
+				return insufficient(
+					"Référence à 0 : pas de pourcentage possible",
+					null,
+				);
 			}
 			value = (difference / Math.abs(reference)) * 100;
 		} else {
@@ -776,9 +779,7 @@ function evaluatePerformance(
 		possible: required,
 		progress: met
 			? 1
-			: clamp(
-					(best.sets / required) * (target > 0 ? best.value / target : 1),
-				),
+			: clamp((best.sets / required) * (target > 0 ? best.value / target : 1)),
 		text: performanceText(c, best),
 	};
 }

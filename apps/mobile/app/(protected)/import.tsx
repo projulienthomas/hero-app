@@ -1,7 +1,6 @@
 import { randomUUID } from "expo-crypto";
 import { useRouter } from "expo-router";
-import { Button, TextArea } from "heroui-native";
-import { FileJson } from "lucide-react-native";
+import { TextArea } from "heroui-native";
 import { useEffect, useRef, useState } from "react";
 import {
 	ActivityIndicator,
@@ -10,9 +9,13 @@ import {
 	type ViewInstance,
 } from "react-native";
 
-import { useFormScroll } from "@/components/form-screen";
 import { Chip } from "@/components/chip";
+import { FoldRow } from "@/components/fold";
+import { useFormScroll } from "@/components/form-screen";
+import { RadioRows } from "@/components/radio-rows";
 import { Screen } from "@/components/screen";
+import { StartPathway } from "@/components/start-pathway";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { fileEquipmentGaps } from "@/lib/equipment/import-check";
 import { errorMessage } from "@/lib/errors";
@@ -24,9 +27,11 @@ import {
 	type ImportDocument,
 	type ImportError,
 } from "@/lib/pathway/import";
+import { shortDay } from "@/lib/pathway/explain";
 import {
 	planImport,
 	type ImportContext,
+	type ImportFileStart,
 	type ImportPlan,
 	type ImportSummary,
 } from "@/lib/pathway/import-plan";
@@ -37,6 +42,7 @@ import {
 } from "@/lib/pick-text-file";
 import { equipmentLabel } from "@/lib/movement-library";
 import { useImportContext, useRunImport } from "@/lib/queries/import";
+import { usePathways } from "@/lib/queries/pathways";
 import { useProfile } from "@/lib/queries/profile";
 import { useSetActiveProgram } from "@/lib/queries/programs";
 import { useThemeColors } from "@/lib/theme";
@@ -68,7 +74,43 @@ const count = (n: number, singular: string, plural = `${singular}s`) =>
 const names = (list: string[]) =>
 	list.length > 0 ? ` (${list.map((name) => `« ${name} »`).join(", ")})` : "";
 
-// The plan in a few lines, per kind: what is written, what is already there and left out
+// What the import brings, in one line: "1 programme · 22 séances · 21 exercices · 26 choses à noter"
+function shortSummary(summary: ImportSummary): string {
+	const { pathways, days, movements, indicators, journal, sessions } = summary;
+	const parts: [number, string][] = [
+		[
+			pathways.created.length + pathways.updated.length,
+			count(pathways.created.length + pathways.updated.length, "programme"),
+		],
+		[days.created, count(days.created, "séance à suivre", "séances à suivre")],
+		[
+			movements.created.length,
+			count(movements.created.length, "exercice nouveau", "exercices nouveaux"),
+		],
+		[
+			indicators.created.length,
+			count(indicators.created.length, "chose à noter", "choses à noter"),
+		],
+		[
+			journal.written,
+			count(journal.written, "valeur de journal", "valeurs de journal"),
+		],
+		[
+			sessions.created + sessions.completed,
+			count(
+				sessions.created + sessions.completed,
+				"séance déjà faite",
+				"séances déjà faites",
+			),
+		],
+	];
+	return parts
+		.filter(([amount]) => amount > 0)
+		.map(([, text]) => text)
+		.join(" · ");
+}
+
+// The plan in detail, per kind: what is written, what is already there and left out
 function summaryLines(summary: ImportSummary): string[] {
 	const lines: string[] = [];
 	const {
@@ -103,7 +145,7 @@ function summaryLines(summary: ImportSummary): string[] {
 	}
 	if (programs.created.length + programs.existing.length > 0) {
 		lines.push(
-			`Programmes : ${programs.created.length} à créer${names(programs.created)}, ${programs.existing.length} déjà présent${programs.existing.length > 1 ? "s" : ""}.`,
+			`Groupes de séances : ${programs.created.length} à créer${names(programs.created)}, ${programs.existing.length} déjà présent${programs.existing.length > 1 ? "s" : ""}.`,
 		);
 	}
 	if (days.created + days.cadences + days.slots > 0) {
@@ -112,15 +154,15 @@ function summaryLines(summary: ImportSummary): string[] {
 		);
 	}
 	if (pathways.created.length > 0) {
-		lines.push(`Parcours à créer${names(pathways.created)}.`);
+		lines.push(`Programmes suivis à créer${names(pathways.created)}.`);
 	}
 	if (pathways.updated.length > 0) {
 		lines.push(
-			`Parcours à mettre à jour${names(pathways.updated)} : étapes rapprochées par leur nom, critères remplacés par ceux du fichier.`,
+			`Programmes suivis à mettre à jour${names(pathways.updated)} : étapes rapprochées par leur nom, critères remplacés par ceux du fichier.`,
 		);
 	}
 	if (pathways.unchanged.length > 0) {
-		lines.push(`Parcours déjà à jour${names(pathways.unchanged)}.`);
+		lines.push(`Programmes suivis déjà à jour${names(pathways.unchanged)}.`);
 	}
 	if (summary.transitions > 0) {
 		lines.push(
@@ -129,7 +171,7 @@ function summaryLines(summary: ImportSummary): string[] {
 	}
 	if ((summary.reminders ?? 0) > 0) {
 		lines.push(
-			`Rappels de parcours : ${count(summary.reminders ?? 0, "rappel")} à ajouter.`,
+			`Rappels : ${count(summary.reminders ?? 0, "rappel")} à ajouter.`,
 		);
 	}
 	if (summary.plans.created.length + summary.plans.existing.length > 0) {
@@ -198,15 +240,54 @@ function EquipmentGaps(props: {
 	);
 }
 
-// The end of an import: what it created that can be followed. Nothing is made active or started
-// without a tap.
+// The file says a pathway has already started: whether to carry on from there. Never the default, so
+// an import on its own starts nothing.
+const HISTORY_CHOICES = [
+	{ value: "leave", label: "Pas encore, je commencerai moi-même" },
+	{ value: "apply", label: "Oui, reprendre là où le fichier s’est arrêté" },
+] as const;
+
+type HistoryChoice = (typeof HISTORY_CHOICES)[number]["value"];
+
+function StartChoice(props: {
+	starts: ImportFileStart[];
+	value: HistoryChoice;
+	onChange: (value: HistoryChoice) => void;
+}) {
+	return (
+		<View className="gap-2">
+			<Text className="font-semibold">
+				{props.starts.length > 1
+					? "Ces programmes ont-ils déjà commencé ?"
+					: "Ce programme a-t-il déjà commencé ?"}
+			</Text>
+			{props.starts.map((start) => (
+				<Text key={start.name} className="text-sm text-muted">
+					{`Dans le fichier, « ${start.name} » commence le ${shortDay(start.startedOn)}${start.stageName ? ` et en est à « ${start.stageName} »` : " et est terminé"}.`}
+				</Text>
+			))}
+			<RadioRows
+				choices={HISTORY_CHOICES}
+				value={props.value}
+				onChange={props.onChange}
+			/>
+		</View>
+	);
+}
+
+// The end of an import: the card that starts each pathway it brought, then, folded, the programs of
+// sessions that can be made active. Nothing is made active or started without a tap.
 function FollowUp(props: { plan: ImportPlan }) {
 	const router = useRouter();
 	const profile = useProfile();
+	const pathways = usePathways();
 	const setActiveProgram = useSetActiveProgram();
 	const [failure, setFailure] = useState<string | null>(null);
 	const activeId = profile.data?.active_program_id ?? null;
-	const { programs, pathways } = props.plan.followUp;
+	const { programs } = props.plan.followUp;
+	const toStart = props.plan.followUp.pathways.flatMap(
+		(item) => pathways.data?.find((pathway) => pathway.id === item.id) ?? [],
+	);
 
 	const activate = (programId: string) => {
 		const profileId = profile.data?.id;
@@ -225,39 +306,59 @@ function FollowUp(props: { plan: ImportPlan }) {
 
 	return (
 		<>
-			{programs.map((program) =>
-				program.id === activeId ? (
-					<Text key={program.id} className="text-sm">
-						« {program.name} » est ton programme actif.
-					</Text>
-				) : (
-					<View key={program.id} className="gap-2">
-						<Text className="text-sm">
-							Suivre « {program.name} » maintenant ?
-						</Text>
-						<Button
-							variant="secondary"
-							onPress={() => activate(program.id)}
-							isDisabled={setActiveProgram.isPending || !profile.data}
-						>
-							<Button.Label>Rendre actif</Button.Label>
-						</Button>
-					</View>
-				),
-			)}
-			{pathways.map((pathway) => (
-				<Button
+			{toStart.map((pathway) => (
+				<StartPathway
 					key={pathway.id}
-					variant="secondary"
-					onPress={() => router.push(`/pathway/${pathway.id}`)}
-				>
-					<Button.Label>Commencer « {pathway.name} »</Button.Label>
-				</Button>
+					pathway={pathway}
+					today={dayKeyOf(new Date())}
+					// Several to start: the user stays here for the next one
+					onStarted={
+						toStart.length === 1 ? () => router.dismissTo("/") : undefined
+					}
+				/>
 			))}
-			{failure && (
-				<Text className="text-sm text-danger" accessibilityRole="alert">
-					{failure}
-				</Text>
+			<Button variant="secondary" onPress={() => router.dismissTo("/")}>
+				<Button.Label>
+					{toStart.length > 0 ? "Plus tard" : "Voir ma journée"}
+				</Button.Label>
+			</Button>
+			{programs.length > 0 && (
+				<View className="overflow-hidden rounded-card bg-surface">
+					<FoldRow
+						isFirst
+						title="Séances sans jour fixe"
+						detail="Choisir le groupe proposé sur l’accueil"
+					>
+						<View className="gap-3">
+							{programs.map((program) => (
+								<View
+									key={program.id}
+									className="flex-row items-center justify-between gap-3"
+								>
+									<Text className="flex-1 text-base">{program.name}</Text>
+									{program.id === activeId ? (
+										<Text className="text-sm text-muted">Choisi</Text>
+									) : (
+										<Button
+											size="sm"
+											variant="secondary"
+											onPress={() => activate(program.id)}
+											isDisabled={setActiveProgram.isPending || !profile.data}
+											accessibilityLabel={`Choisir ${program.name}`}
+										>
+											<Button.Label>Choisir</Button.Label>
+										</Button>
+									)}
+								</View>
+							))}
+							{failure && (
+								<Text className="text-sm text-danger" accessibilityRole="alert">
+									{failure}
+								</Text>
+							)}
+						</View>
+					</FoldRow>
+				</View>
 			)}
 		</>
 	);
@@ -266,7 +367,6 @@ function FollowUp(props: { plan: ImportPlan }) {
 // Import of a pathway file (docs/IMPORT.md): a JSON chosen in Files or pasted, checked, shown as a
 // plan, then written step by step. The same file imported again writes nothing new.
 export default function Import() {
-	const router = useRouter();
 	const themeColors = useThemeColors();
 	const importContext = useImportContext();
 	const runImport = useRunImport();
@@ -274,6 +374,7 @@ export default function Import() {
 	const [pasted, setPasted] = useState("");
 	const [checked, setChecked] = useState<Checked | null>(null);
 	const [policy, setPolicy] = useState<ConflictPolicy>("keep");
+	const [history, setHistory] = useState<HistoryChoice>("leave");
 	const [busy, setBusy] = useState(false);
 	const [progress, setProgress] = useState<{
 		done: number;
@@ -308,20 +409,25 @@ export default function Import() {
 	const planWith = (
 		document: ImportDocument,
 		context: ImportContext,
-		choice: ConflictPolicy,
+		choices: { policy: ConflictPolicy; history: HistoryChoice },
 	) =>
 		planImport(document, context, {
 			today: dayKeyOf(new Date()),
 			now: new Date().toISOString(),
 			newId: randomUUID,
-			policy: choice,
+			...choices,
 		});
 
-	// Values noted differently: kept or replaced, and the plan follows
-	const choosePolicy = (choice: ConflictPolicy) => {
-		setPolicy(choice);
+	// Values noted differently kept or replaced, a start carried on or not: the plan follows
+	const choose = (changes: {
+		policy?: ConflictPolicy;
+		history?: HistoryChoice;
+	}) => {
+		const choices = { policy, history, ...changes };
+		setPolicy(choices.policy);
+		setHistory(choices.history);
 		if (!checked || !("plan" in checked)) return;
-		const plan = planWith(checked.document, checked.context, choice);
+		const plan = planWith(checked.document, checked.context, choices);
 		if (plan.ok) setChecked({ ...checked, plan });
 	};
 
@@ -338,7 +444,11 @@ export default function Import() {
 		try {
 			const context = await importContext.mutateAsync();
 			setPolicy("keep");
-			const plan = planWith(parsed.document, context, "keep");
+			setHistory("leave");
+			const plan = planWith(parsed.document, context, {
+				policy: "keep",
+				history: "leave",
+			});
 			setChecked(
 				plan.ok
 					? { source, plan, document: parsed.document, context }
@@ -412,63 +522,59 @@ export default function Import() {
 
 	return (
 		<Screen form={formScroll} contentContainerClassName="gap-4">
-			<Text>
-				Importe un fichier JSON qui décrit tes indicateurs, tes mouvements, tes
-				programmes et tes parcours, ou un export complet de l’app, qui ramène
-				aussi ton journal et tes séances. Ce qui est déjà dans ton compte est
-				gardé tel quel : importer deux fois le même fichier ne crée rien de
-				plus.
-			</Text>
-
-			<View className="gap-3 rounded-xl border border-border bg-surface p-4">
-				<View className="flex-row items-center gap-3">
-					<FileJson
-						size={28}
-						strokeWidth={1.3}
-						color={themeColors.foreground}
-					/>
-					<Text className="flex-1 text-lg font-semibold">
-						Choisir un fichier
+			{!finished && !plan && (
+				<>
+					<Text className="text-muted">
+						Ton programme, ou un export complet de l’app. Rien ne commence tout
+						seul, et ce qui est déjà dans ton compte est gardé.
 					</Text>
-				</View>
-				<Button onPress={pick} isDisabled={busy}>
-					<Button.Label>Choisir un fichier JSON</Button.Label>
-				</Button>
-				<Text className="text-sm text-muted">Ou colle son texte :</Text>
-				<TextArea
-					value={pasted}
-					onChangeText={setPasted}
-					placeholder='{ "format": "hero-app.pathway", … }'
-					autoCapitalize="none"
-					autoCorrect={false}
-					// A long file scrolls inside the field, and the button stays near it
-					className="max-h-48 min-h-[120px] font-mono text-xs"
-					onContentSizeChange={revealCheckButton}
-				/>
-				<View ref={checkButtonRef}>
-					<Button
-						variant="secondary"
-						onPress={() => check(pasted, "le texte collé")}
-						isDisabled={busy || pasted.trim() === ""}
-					>
-						<Button.Label>Vérifier le texte</Button.Label>
+					<Button onPress={pick} isDisabled={busy}>
+						<Button.Label>Choisir un fichier</Button.Label>
 					</Button>
-				</View>
-			</View>
+					<View className="overflow-hidden rounded-card bg-surface">
+						<FoldRow isFirst title="Coller le texte du fichier">
+							<View className="gap-3">
+								<TextArea
+									value={pasted}
+									onChangeText={setPasted}
+									placeholder='{ "format": "hero-app.pathway", … }'
+									autoCapitalize="none"
+									autoCorrect={false}
+									// A long file scrolls inside the field, and the button stays near it
+									className="max-h-48 min-h-[120px] font-mono text-xs"
+									onContentSizeChange={revealCheckButton}
+								/>
+								<View ref={checkButtonRef}>
+									<Button
+										variant="secondary"
+										onPress={() => {
+											Keyboard.dismiss();
+											check(pasted, "le texte collé");
+										}}
+										isDisabled={busy || pasted.trim() === ""}
+									>
+										<Button.Label>Vérifier le texte</Button.Label>
+									</Button>
+								</View>
+							</View>
+						</FoldRow>
+					</View>
+				</>
+			)}
 
 			{busy && (
 				<View className="flex-row items-center justify-center gap-3">
 					<ActivityIndicator size="small" color={themeColors.foreground} />
-					{progress && (
-						<Text className="text-sm text-muted">
-							{progress.done} sur {progress.total} · {progress.label}
-						</Text>
-					)}
+					<Text className="text-sm text-muted">
+						{progress
+							? `Import en cours · ${Math.round((100 * progress.done) / progress.total)} %`
+							: "Lecture du fichier"}
+					</Text>
 				</View>
 			)}
 
 			{errors && checked && (
-				<View className="gap-2 rounded-xl border border-danger p-4">
+				<View className="gap-2 rounded-card border border-danger p-4">
 					<Text className="font-semibold text-danger">
 						{count(errors.length, "problème")} dans {checked.source} : rien
 						n’est importé.
@@ -487,27 +593,24 @@ export default function Import() {
 			)}
 
 			{plan && checked && (
-				<View className="gap-3 rounded-xl border border-border bg-surface p-4">
-					<Text className="text-lg font-semibold">
-						Ce que l’import va faire
-					</Text>
-					<Text className="text-sm text-muted">D’après {checked.source}.</Text>
-					{summaryLines(plan.summary).map((line) => (
-						<Text key={line} className="text-sm">
-							{line}
+				<View className="gap-4 rounded-card bg-surface p-4">
+					<View className="gap-1">
+						<Text className="text-xl font-semibold" accessibilityRole="header">
+							{plan.summary.pathways.created.length === 1
+								? plan.summary.pathways.created[0]
+								: plan.steps.length > 0
+									? "Prêt à importer"
+									: "Rien à importer"}
 						</Text>
-					))}
+						<Text className="text-sm text-muted">
+							{shortSummary(plan.summary)}
+						</Text>
+					</View>
 					{plan.warnings.map((warning) => (
 						<Text key={warning} className="text-sm text-muted">
 							{warning}
 						</Text>
 					))}
-					{"document" in checked && (
-						<EquipmentGaps
-							document={checked.document}
-							context={checked.context}
-						/>
-					)}
 					{plan.summary.journal.rejected.length > 0 && (
 						<View className="gap-1">
 							<Text className="text-sm font-medium text-danger">
@@ -547,11 +650,18 @@ export default function Import() {
 										key={option.value}
 										label={option.label}
 										isSelected={policy === option.value}
-										onPress={() => choosePolicy(option.value)}
+										onPress={() => choose({ policy: option.value })}
 									/>
 								))}
 							</View>
 						</View>
+					)}
+					{plan.fileStarts.length > 0 && (
+						<StartChoice
+							starts={plan.fileStarts}
+							value={history}
+							onChange={(value) => choose({ history: value })}
+						/>
 					)}
 					{plan.steps.length === 0 ? (
 						<Text className="font-medium">
@@ -561,12 +671,36 @@ export default function Import() {
 						</Text>
 					) : (
 						<Button onPress={run} isDisabled={busy}>
-							<Button.Label>
-								Importer ({count(plan.steps.length, "étape")})
-							</Button.Label>
+							<Button.Label>Importer</Button.Label>
 						</Button>
 					)}
 				</View>
+			)}
+			{plan && checked && "document" in checked && !busy && (
+				<>
+					<View className="overflow-hidden rounded-card bg-surface">
+						<FoldRow
+							isFirst
+							title="Le détail"
+							detail={`D’après ${checked.source}`}
+						>
+							<View className="gap-3">
+								{summaryLines(plan.summary).map((line) => (
+									<Text key={line} className="text-sm">
+										{line}
+									</Text>
+								))}
+								<EquipmentGaps
+									document={checked.document}
+									context={checked.context}
+								/>
+							</View>
+						</FoldRow>
+					</View>
+					<Button variant="ghost" onPress={() => setChecked(null)}>
+						<Button.Label>Choisir un autre fichier</Button.Label>
+					</Button>
+				</>
 			)}
 
 			{failure && (
@@ -576,16 +710,10 @@ export default function Import() {
 			)}
 
 			{finished && (
-				<View className="gap-3 rounded-xl border border-border bg-surface p-4">
-					<Text className="font-semibold">Import terminé.</Text>
+				<>
+					<Text className="text-center text-muted">Import terminé.</Text>
 					<FollowUp plan={finished} />
-					<Button
-						variant="secondary"
-						onPress={() => router.push("/(protected)/pathways")}
-					>
-						<Button.Label>Voir mes parcours</Button.Label>
-					</Button>
-				</View>
+				</>
 			)}
 		</Screen>
 	);

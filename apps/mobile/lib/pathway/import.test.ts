@@ -2472,3 +2472,37 @@ test("the import never starts a pathway unless the user chose to carry on from t
 	assert.deepEqual(archived.fileStarts, []);
 	assert.deepEqual(archived.followUp.pathways, []);
 });
+
+test("a later file without a history leaves a started pathway as it is, and offers no start", () => {
+	const file = (history?: unknown[]) =>
+		parsed(
+			JSON.stringify({
+				format: "hero-app.pathway",
+				version: 1,
+				pathways: [
+					{ name: "Parcours exemple", stages: [{ name: "Étape 1" }], history },
+				],
+			}),
+		);
+	const plan = (doc: ImportDocument, ctx: ImportContext) =>
+		planned(
+			planImport(doc, ctx, {
+				today: TODAY,
+				now: NOW,
+				newId: ids(),
+				history: "apply",
+			}),
+		);
+	const started = apply(
+		emptyContext(),
+		plan(
+			file([{ kind: "start", stage: "Étape 1", effective_on: "2026-12-01" }]),
+			emptyContext(),
+		).steps,
+	);
+	const next = plan(file(), started);
+	assert.equal(started.pathways[0].transitions.length, 1);
+	assert.deepEqual(next.steps, []);
+	assert.deepEqual(next.fileStarts, []);
+	assert.deepEqual(next.followUp.pathways, []);
+});

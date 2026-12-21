@@ -286,7 +286,9 @@ function consecutiveRule(
 			? `${name} : écart avec ${referenceRule(c, excludeName)} de ${condition} ${inRow}`
 			: `${name} à ${condition} ${inRow}`;
 	const end =
-		c.end_comparator && c.end_threshold !== null && c.end_threshold !== undefined
+		c.end_comparator &&
+		c.end_threshold !== null &&
+		c.end_threshold !== undefined
 			? `, jusqu’à ${dayCondition(c, c.end_comparator, c.end_threshold, indicator)} ${plural(c.end_count ?? 1, unit)} de suite`
 			: "";
 	return `${head}${end}, sur ${plural(c.window_days ?? 0, "jour")}`;
@@ -439,7 +441,9 @@ function performanceTarget(c: Criterion): {
 function performanceCondition(c: Criterion): string {
 	const metric = c.perf_metric ?? "reps";
 	if (metric === "weight") {
-		return c.perf_reps ? `, d’au moins ${plural(c.perf_reps, "répétition")}` : "";
+		return c.perf_reps
+			? `, d’au moins ${plural(c.perf_reps, "répétition")}`
+			: "";
 	}
 	return c.perf_weight ? `, à ${kgText(c.perf_weight)} ou plus` : "";
 }
