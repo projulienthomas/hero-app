@@ -214,7 +214,7 @@ export function validateDraft(draft: IndicatorDraft): DraftResult {
 	});
 
 	const name = draft.name.trim();
-	if (name === "") return fail("Donne un nom à l’indicateur.", "name");
+	if (name === "") return fail("Donne-lui un nom.", "name");
 	if (name.length > NAME_MAX_LENGTH) {
 		return fail(`Le nom fait au plus ${NAME_MAX_LENGTH} caractères.`, "name");
 	}

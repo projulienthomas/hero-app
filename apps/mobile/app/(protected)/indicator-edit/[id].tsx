@@ -1,7 +1,13 @@
 import { Host, Switch } from "@expo/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Button, Input, TextArea } from "heroui-native";
-import { Archive, ArchiveRestore, Minus, Plus } from "lucide-react-native";
+import {
+	Archive,
+	ArchiveRestore,
+	ChevronDown,
+	Minus,
+	Plus,
+} from "lucide-react-native";
 import { useState } from "react";
 import { ActivityIndicator, Alert, Pressable, View } from "react-native";
 
@@ -59,33 +65,33 @@ const CADENCES: { value: IndicatorCadence; label: string; help: string }[] = [
 	{
 		value: "weekly",
 		label: "Chaque semaine",
-		help: "Une valeur par semaine, dans la section « Cette semaine ».",
+		help: "Une fois par semaine, proposée à la fin de la journée.",
 	},
 	{
 		value: "periodic",
 		label: "Tous les n jours",
-		help: "Un bilan de temps en temps, noté le jour où tu le fais, dans la section « Bilans ». Entre deux, le journal dit quand vient le prochain.",
+		help: "Une mesure de temps en temps, notée le jour où tu la fais. Elle ne manque jamais à ta journée.",
 	},
 ];
 
 type AskMode = "always" | "day" | "session" | "indicator";
 
 const ASK_MODES: { value: AskMode; label: string; help: string }[] = [
-	{ value: "always", label: "Toujours", help: "Demandé à chaque fois." },
+	{ value: "always", label: "Toujours", help: "À chaque fois." },
 	{
 		value: "day",
 		label: "Après une séance",
-		help: "Demandé seulement les jours où une séance de ce jour de programme est faite. Ailleurs, il n’apparaît pas et ne manque pas.",
+		help: "Seulement les jours où cette séance est faite.",
 	},
 	{
 		value: "session",
 		label: "Jours de séance",
-		help: "Demandé seulement les jours où tu fais une séance, quelle qu’elle soit, finie ou en cours. Ailleurs, il n’apparaît pas et ne manque pas.",
+		help: "Seulement les jours où tu fais une séance, finie ou en cours.",
 	},
 	{
 		value: "indicator",
 		label: "Selon un oui / non",
-		help: "Demandé seulement les jours où cet indicateur vaut « oui ». Ailleurs, il n’apparaît pas et ne manque pas.",
+		help: "Seulement les jours où tu réponds oui à une autre question.",
 	},
 ];
 
@@ -94,6 +100,9 @@ const DIRECTIONS: { value: boolean | null; label: string }[] = [
 	{ value: true, label: "Plus bas = mieux" },
 	{ value: false, label: "Plus haut = mieux" },
 ];
+
+/** The fields under « Plus d’options » */
+const MORE_FIELDS: DraftField[] = ["help", "window", "groupName"];
 
 // The database refuses two indicators of the same name for a user (unique index)
 const isDuplicateName = (error: unknown) =>
@@ -127,6 +136,8 @@ function IndicatorForm(props: {
 	const [pinRefused, setPinRefused] = useState(false);
 	// A mode chosen without its day or indicator yet stays shown until one is picked
 	const [pickedMode, setPickedMode] = useState<AskMode | null>(null);
+	// What few questions need stays folded until asked for
+	const [moreOpen, setMoreOpen] = useState(false);
 	const scroll = useFormScroll();
 
 	const today = dayKeyOf(new Date());
@@ -136,6 +147,10 @@ function IndicatorForm(props: {
 	const checked = submitted ? validateDraft(draft) : null;
 	const errorFor = (field: DraftField) =>
 		checked && !checked.ok && checked.field === field ? checked.message : null;
+	// A problem in a folded field unfolds it
+	const showMore =
+		moreOpen ||
+		(checked !== null && !checked.ok && MORE_FIELDS.includes(checked.field));
 	const isSaving = createIndicator.isPending || updateIndicator.isPending;
 	const kind = KINDS.find((option) => option.value === draft.kind);
 	const cadence = CADENCES.find((option) => option.value === draft.cadence);
@@ -152,7 +167,7 @@ function IndicatorForm(props: {
 		Alert.alert(
 			"Erreur",
 			isDuplicateName(error)
-				? "Un indicateur porte déjà ce nom."
+				? "Une question porte déjà ce nom."
 				: errorMessage(error, fallback),
 		);
 
@@ -166,7 +181,7 @@ function IndicatorForm(props: {
 		}
 		const options = {
 			onSuccess: () => guard.leave(() => router.back()),
-			onError: showError("Impossible d’enregistrer l’indicateur."),
+			onError: showError("Impossible d’enregistrer cette question."),
 		};
 		if (existing) {
 			// The kind never changes
@@ -191,8 +206,8 @@ function IndicatorForm(props: {
 				onSuccess: () => guard.leave(() => router.back()),
 				onError: showError(
 					archived
-						? "Impossible d’archiver l’indicateur."
-						: "Impossible de désarchiver l’indicateur.",
+						? "Impossible d’archiver cette question."
+						: "Impossible de remettre cette question.",
 				),
 			},
 		);
@@ -202,7 +217,7 @@ function IndicatorForm(props: {
 		if (!existing) return;
 		Alert.alert(
 			`Supprimer « ${existing.name} » ?`,
-			"Toutes les valeurs notées pour cet indicateur sont supprimées, ainsi que les critères et points de vigilance de parcours qui le lisent. Pour le retirer de la saisie en gardant son historique, archive-le.",
+			"Toutes ses réponses sont supprimées, ainsi que les règles de ton programme qui la lisent. Pour ne plus la voir en gardant son historique, archive-la.",
 			[
 				{ text: "Annuler", style: "cancel" },
 				{
@@ -211,7 +226,7 @@ function IndicatorForm(props: {
 					onPress: () =>
 						deleteIndicator.mutate(existing.id, {
 							onSuccess: () => guard.leave(() => router.back()),
-							onError: showError("Impossible de supprimer l’indicateur."),
+							onError: showError("Impossible de supprimer cette question."),
 						}),
 				},
 			],
@@ -237,7 +252,7 @@ function IndicatorForm(props: {
 	return (
 		<FormScreen scroll={scroll}>
 			<FormHeader
-				title={existing ? existing.name : "Nouvel indicateur"}
+				title={existing ? existing.name : "Nouvelle question"}
 				canSave={!existing || isDirty}
 				isSaving={isSaving}
 				onSave={save}
@@ -258,30 +273,12 @@ function IndicatorForm(props: {
 				<FormError message={errorFor("name")} />
 			</View>
 
-			<View ref={scroll.field("help")} className="gap-2">
-				<Text className="text-lg font-semibold">Aide</Text>
-				<Text className="text-sm text-muted">
-					Facultatif : explique le nom avec tes mots, par exemple un mot
-					technique. Elle s’ouvre avec le bouton « i » à côté du nom, dans le
-					journal et dans Progrès.
-				</Text>
-				<TextArea
-					ref={scroll.input("help")}
-					isInvalid={errorFor("help") !== null}
-					value={draft.help}
-					onChangeText={(help) => setDraft({ ...draft, help })}
-					placeholder="Ce que veut dire ce nom"
-					maxLength={HELP_MAX_LENGTH}
-				/>
-				<FormError message={errorFor("help")} />
-			</View>
-
 			<View className="gap-2">
 				<Text className="text-lg font-semibold">Type</Text>
 				{existing ? (
 					<Text className="text-muted">
-						{KIND_LABELS[draft.kind]}. Le type ne change plus une fois
-						l’indicateur créé.
+						{KIND_LABELS[draft.kind]}. Le type ne change plus une fois la
+						question créée.
 					</Text>
 				) : (
 					<>
@@ -464,209 +461,246 @@ function IndicatorForm(props: {
 				)}
 			</View>
 
-			{draft.cadence !== "periodic" && (
-				<View className="gap-2">
-					<Text className="text-lg font-semibold">Demander</Text>
-					<View className="flex-row flex-wrap gap-2">
-						{ASK_MODES.map((option) => (
-							<Chip
-								key={option.value}
-								label={option.label}
-								isSelected={askMode === option.value}
-								onPress={() => {
-									setPickedMode(option.value);
-									setDraft({
-										...draft,
-										askAfterProgramDayId: null,
-										askIfIndicatorId: null,
-										askOnSessionDay: option.value === "session",
-									});
-								}}
-							/>
-						))}
-					</View>
-					{askHelp && (
-						<Text className="text-sm text-muted">{askHelp.help}</Text>
-					)}
-					{askMode === "day" &&
-						(props.days.length === 0 ? (
-							<Text className="text-sm text-muted">
-								Aucun jour de programme pour l’instant.
-							</Text>
-						) : (
+			{showMore ? (
+				<>
+					{draft.cadence !== "periodic" && (
+						<View className="gap-2">
+							<Text className="text-lg font-semibold">Demander</Text>
 							<View className="flex-row flex-wrap gap-2">
-								{props.days.map((day) => (
+								{ASK_MODES.map((option) => (
 									<Chip
-										key={day.id}
-										label={day.label}
-										isSelected={draft.askAfterProgramDayId === day.id}
-										onPress={() =>
-											setDraft({
-												...draft,
-												askAfterProgramDayId: day.id,
-												askIfIndicatorId: null,
-												askOnSessionDay: false,
-											})
-										}
-									/>
-								))}
-							</View>
-						))}
-					{askMode === "indicator" &&
-						(props.yesNo.length === 0 ? (
-							<Text className="text-sm text-muted">
-								Aucun autre indicateur oui / non pour l’instant.
-							</Text>
-						) : (
-							<View className="flex-row flex-wrap gap-2">
-								{props.yesNo.map((item) => (
-									<Chip
-										key={item.id}
-										label={item.name}
-										isSelected={draft.askIfIndicatorId === item.id}
-										onPress={() =>
+										key={option.value}
+										label={option.label}
+										isSelected={askMode === option.value}
+										onPress={() => {
+											setPickedMode(option.value);
 											setDraft({
 												...draft,
 												askAfterProgramDayId: null,
-												askIfIndicatorId: item.id,
-												askOnSessionDay: false,
+												askIfIndicatorId: null,
+												askOnSessionDay: option.value === "session",
+											});
+										}}
+									/>
+								))}
+							</View>
+							{askHelp && (
+								<Text className="text-sm text-muted">{askHelp.help}</Text>
+							)}
+							{askMode === "day" &&
+								(props.days.length === 0 ? (
+									<Text className="text-sm text-muted">
+										Aucun jour de programme pour l’instant.
+									</Text>
+								) : (
+									<View className="flex-row flex-wrap gap-2">
+										{props.days.map((day) => (
+											<Chip
+												key={day.id}
+												label={day.label}
+												isSelected={draft.askAfterProgramDayId === day.id}
+												onPress={() =>
+													setDraft({
+														...draft,
+														askAfterProgramDayId: day.id,
+														askIfIndicatorId: null,
+														askOnSessionDay: false,
+													})
+												}
+											/>
+										))}
+									</View>
+								))}
+							{askMode === "indicator" &&
+								(props.yesNo.length === 0 ? (
+									<Text className="text-sm text-muted">
+										Aucune autre question oui / non pour l’instant.
+									</Text>
+								) : (
+									<View className="flex-row flex-wrap gap-2">
+										{props.yesNo.map((item) => (
+											<Chip
+												key={item.id}
+												label={item.name}
+												isSelected={draft.askIfIndicatorId === item.id}
+												onPress={() =>
+													setDraft({
+														...draft,
+														askAfterProgramDayId: null,
+														askIfIndicatorId: item.id,
+														askOnSessionDay: false,
+													})
+												}
+											/>
+										))}
+									</View>
+								))}
+						</View>
+					)}
+
+					<View ref={scroll.field("window")} className="gap-2">
+						<Text className="text-lg font-semibold">Période</Text>
+						<Text className="text-sm text-muted">
+							Facultatif : pour une observation de quelques jours. Avant le
+							début ou après la fin, il n’apparaît pas et ne manque pas ; les
+							valeurs déjà notées restent dans l’historique.
+						</Text>
+						<View className="flex-row items-center justify-between gap-4">
+							<Text className="flex-1 font-medium">À partir d’un jour</Text>
+							<Host matchContents>
+								<Switch
+									value={draft.askFrom !== null}
+									onValueChange={(on) =>
+										setDraft({
+											...draft,
+											askFrom: on ? (draft.askUntil ?? today) : null,
+										})
+									}
+								/>
+							</Host>
+						</View>
+						{draft.askFrom !== null && (
+							<DayField
+								label="Début"
+								value={draft.askFrom}
+								onChange={(askFrom) => setDraft({ ...draft, askFrom })}
+							/>
+						)}
+						<View className="flex-row items-center justify-between gap-4">
+							<Text className="flex-1 font-medium">Jusqu’à un jour</Text>
+							<Host matchContents>
+								<Switch
+									value={draft.askUntil !== null}
+									onValueChange={(on) =>
+										setDraft({
+											...draft,
+											askUntil: on ? addDays(draft.askFrom ?? today, 6) : null,
+										})
+									}
+								/>
+							</Host>
+						</View>
+						{draft.askUntil !== null && (
+							<DayField
+								label="Fin"
+								value={draft.askUntil}
+								min={draft.askFrom}
+								onChange={(askUntil) => setDraft({ ...draft, askUntil })}
+							/>
+						)}
+						<FormError message={errorFor("window")} />
+					</View>
+
+					{(draft.kind === "scale" || draft.kind === "number") && (
+						<View className="gap-2">
+							<Text className="text-lg font-semibold">Sens</Text>
+							<Text className="text-sm text-muted">
+								Sert à colorer la tendance dans les courbes.
+							</Text>
+							<View className="flex-row flex-wrap gap-2">
+								{DIRECTIONS.map((option) => (
+									<Chip
+										key={option.label}
+										label={option.label}
+										isSelected={draft.lowerIsBetter === option.value}
+										onPress={() =>
+											setDraft({ ...draft, lowerIsBetter: option.value })
+										}
+									/>
+								))}
+							</View>
+						</View>
+					)}
+
+					<View ref={scroll.field("groupName")} className="gap-2">
+						<Text className="text-lg font-semibold">Groupe</Text>
+						<Text className="text-sm text-muted">
+							Facultatif : les questions d’un même groupe se suivent.
+						</Text>
+						<Input
+							ref={scroll.input("groupName")}
+							isInvalid={errorFor("groupName") !== null}
+							value={draft.groupName}
+							onChangeText={(groupName) => setDraft({ ...draft, groupName })}
+							placeholder="Par exemple « Nuit »"
+							maxLength={GROUP_MAX_LENGTH}
+							clearButtonMode="while-editing"
+						/>
+						<FormError message={errorFor("groupName")} />
+						{props.groups.length > 0 && (
+							<View className="flex-row flex-wrap gap-2">
+								{props.groups.map((group) => (
+									<Chip
+										key={group}
+										label={group}
+										isSelected={draft.groupName.trim() === group}
+										onPress={() =>
+											setDraft({
+												...draft,
+												groupName:
+													draft.groupName.trim() === group ? "" : group,
 											})
 										}
 									/>
 								))}
 							</View>
-						))}
-				</View>
-			)}
-
-			<View ref={scroll.field("window")} className="gap-2">
-				<Text className="text-lg font-semibold">Période</Text>
-				<Text className="text-sm text-muted">
-					Facultatif : pour une observation de quelques jours. Avant le début ou
-					après la fin, il n’apparaît pas et ne manque pas ; les valeurs déjà
-					notées restent dans l’historique.
-				</Text>
-				<View className="flex-row items-center justify-between gap-4">
-					<Text className="flex-1 font-medium">À partir d’un jour</Text>
-					<Host matchContents>
-						<Switch
-							value={draft.askFrom !== null}
-							onValueChange={(on) =>
-								setDraft({
-									...draft,
-									askFrom: on ? (draft.askUntil ?? today) : null,
-								})
-							}
-						/>
-					</Host>
-				</View>
-				{draft.askFrom !== null && (
-					<DayField
-						label="Début"
-						value={draft.askFrom}
-						onChange={(askFrom) => setDraft({ ...draft, askFrom })}
-					/>
-				)}
-				<View className="flex-row items-center justify-between gap-4">
-					<Text className="flex-1 font-medium">Jusqu’à un jour</Text>
-					<Host matchContents>
-						<Switch
-							value={draft.askUntil !== null}
-							onValueChange={(on) =>
-								setDraft({
-									...draft,
-									askUntil: on ? addDays(draft.askFrom ?? today, 6) : null,
-								})
-							}
-						/>
-					</Host>
-				</View>
-				{draft.askUntil !== null && (
-					<DayField
-						label="Fin"
-						value={draft.askUntil}
-						min={draft.askFrom}
-						onChange={(askUntil) => setDraft({ ...draft, askUntil })}
-					/>
-				)}
-				<FormError message={errorFor("window")} />
-			</View>
-
-			{(draft.kind === "scale" || draft.kind === "number") && (
-				<View className="gap-2">
-					<Text className="text-lg font-semibold">Sens</Text>
-					<Text className="text-sm text-muted">
-						Sert à colorer la tendance dans les courbes.
-					</Text>
-					<View className="flex-row flex-wrap gap-2">
-						{DIRECTIONS.map((option) => (
-							<Chip
-								key={option.label}
-								label={option.label}
-								isSelected={draft.lowerIsBetter === option.value}
-								onPress={() =>
-									setDraft({ ...draft, lowerIsBetter: option.value })
-								}
-							/>
-						))}
+						)}
 					</View>
-				</View>
-			)}
 
-			<View ref={scroll.field("groupName")} className="gap-2">
-				<Text className="text-lg font-semibold">Groupe</Text>
-				<Text className="text-sm text-muted">
-					Facultatif : les indicateurs d’un même groupe sont affichés ensemble.
-				</Text>
-				<Input
-					ref={scroll.input("groupName")}
-					isInvalid={errorFor("groupName") !== null}
-					value={draft.groupName}
-					onChangeText={(groupName) => setDraft({ ...draft, groupName })}
-					placeholder="Par exemple « Nuit »"
-					maxLength={GROUP_MAX_LENGTH}
-					clearButtonMode="while-editing"
-				/>
-				<FormError message={errorFor("groupName")} />
-				{props.groups.length > 0 && (
-					<View className="flex-row flex-wrap gap-2">
-						{props.groups.map((group) => (
-							<Chip
-								key={group}
-								label={group}
-								isSelected={draft.groupName.trim() === group}
-								onPress={() =>
-									setDraft({
-										...draft,
-										groupName: draft.groupName.trim() === group ? "" : group,
-									})
-								}
-							/>
-						))}
+					<View ref={scroll.field("help")} className="gap-2">
+						<Text className="text-lg font-semibold">Aide</Text>
+						<Text className="text-sm text-muted">
+							Facultatif : explique le nom avec tes mots, par exemple un mot
+							technique. Elle s’ouvre avec le bouton « i » à côté du nom, dans
+							le journal et dans Progrès.
+						</Text>
+						<TextArea
+							ref={scroll.input("help")}
+							isInvalid={errorFor("help") !== null}
+							value={draft.help}
+							onChangeText={(help) => setDraft({ ...draft, help })}
+							placeholder="Ce que veut dire ce nom"
+							maxLength={HELP_MAX_LENGTH}
+						/>
+						<FormError message={errorFor("help")} />
 					</View>
-				)}
-			</View>
 
-			<View className="flex-row items-center justify-between gap-4">
-				<View className="flex-1">
-					<Text className="text-lg font-semibold">Épingler</Text>
-					<Text className="text-sm text-muted">
-						En tête de Progression, avec sa dernière valeur et la comparaison
-						avec tes débuts ({MAX_PINNED} indicateurs au plus).
-					</Text>
-				</View>
-				<Host matchContents>
-					<Switch value={draft.pinned} onValueChange={setPinned} />
-				</Host>
-			</View>
-			<FormError
-				className="-mt-4"
-				message={
-					pinRefused
-						? `${MAX_PINNED} indicateurs au plus sont épinglés. Retire d’abord l’un des autres.`
-						: null
-				}
-			/>
+					<View className="flex-row items-center justify-between gap-4">
+						<View className="flex-1">
+							<Text className="text-lg font-semibold">Épingler</Text>
+							<Text className="text-sm text-muted">
+								En tête de Progression, avec sa dernière valeur et la
+								comparaison avec tes débuts ({MAX_PINNED} questions au plus).
+							</Text>
+						</View>
+						<Host matchContents>
+							<Switch value={draft.pinned} onValueChange={setPinned} />
+						</Host>
+					</View>
+					<FormError
+						className="-mt-4"
+						message={
+							pinRefused
+								? `${MAX_PINNED} questions au plus sont épinglées. Retire d’abord l’une des autres.`
+								: null
+						}
+					/>
+				</>
+			) : (
+				<Pressable
+					onPress={() => setMoreOpen(true)}
+					accessibilityRole="button"
+					className="min-h-14 flex-row items-center gap-3 rounded-card bg-surface px-4 py-3 active:opacity-70"
+				>
+					<View className="flex-1 gap-0.5">
+						<Text className="text-base">Plus d’options</Text>
+						<Text className="text-sm text-muted">
+							Quand la demander, période, sens, groupe, aide, épingler
+						</Text>
+					</View>
+					<ChevronDown size={18} color={themeColors.mutedForeground} />
+				</Pressable>
+			)}
 
 			{existing && (
 				<View className="gap-2">
@@ -685,15 +719,15 @@ function IndicatorForm(props: {
 						</Button.Label>
 					</Button>
 					<Text className="text-xs text-muted">
-						Un indicateur archivé n’est plus saisi ; son historique reste dans
-						les courbes et l’export.
+						Archivée, elle n’est plus demandée ; son historique reste dans les
+						courbes et l’export.
 					</Text>
 					<Button
 						variant="danger-soft"
 						isDisabled={deleteIndicator.isPending}
 						onPress={confirmDelete}
 					>
-						<Button.Label>Supprimer l’indicateur</Button.Label>
+						<Button.Label>Supprimer la question</Button.Label>
 					</Button>
 				</View>
 			)}
@@ -727,7 +761,7 @@ export default function IndicatorScreen() {
 				<Text className="text-center text-muted">
 					{errorMessage(
 						indicatorsQuery.error,
-						"Impossible de charger l’indicateur.",
+						"Impossible de charger cette question.",
 					)}
 				</Text>
 				<Button variant="secondary" onPress={() => indicatorsQuery.refetch()}>
@@ -744,7 +778,7 @@ export default function IndicatorScreen() {
 		return (
 			<View className="flex-1 items-center justify-center bg-background p-6">
 				<CloseHeader onClose={() => router.back()} />
-				<Text className="text-center text-muted">Indicateur introuvable.</Text>
+				<Text className="text-center text-muted">Question introuvable.</Text>
 			</View>
 		);
 	}

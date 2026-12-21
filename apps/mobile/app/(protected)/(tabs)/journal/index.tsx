@@ -1,337 +1,132 @@
-import { format } from "date-fns";
-import { fr } from "date-fns/locale/fr";
 import * as Haptics from "expo-haptics";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { Button } from "heroui-native";
 import {
-	Check,
-	ChevronDown,
-	ChevronLeft,
-	ChevronRight,
-	LineChart,
-	type LucideIcon,
-	PlusCircle,
-	SlidersHorizontal,
-} from "lucide-react-native";
-import { useEffect, useState } from "react";
-import { Pressable, RefreshControl, View, type ViewProps } from "react-native";
+	Stack,
+	useFocusEffect,
+	useLocalSearchParams,
+	useRouter,
+} from "expo-router";
+import { Button } from "heroui-native";
+import { Check } from "lucide-react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Pressable, RefreshControl, View } from "react-native";
 
 import { Chip } from "@/components/chip";
-import { SectionLabel } from "@/components/home-section";
-import { IndicatorInput } from "@/components/indicator-input";
+import { JournalDayBar } from "@/components/journal-day-bar";
+import { JournalLinkRow, JournalLinks } from "@/components/journal-links";
 import {
-	Screen,
-	SCREEN_CONTENT,
-	ScreenLoading,
-	ScreenMessage,
-} from "@/components/screen";
+	JournalQuestion,
+	JournalQuestionSkeleton,
+} from "@/components/journal-question";
+import { Screen } from "@/components/screen";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
+import { dayKeyOf, isDayKey } from "@/lib/journal/dates";
+import { INDICATOR_TEMPLATES, type Indicator } from "@/lib/journal/indicators";
 import {
-	addDays,
-	dateOfDayKey,
-	dayKeyOf,
-	isDayKey,
-	weekOf,
-} from "@/lib/journal/dates";
-import {
-	activeIndicators,
-	askedIndicators,
-	cadenceText,
-	groupIndicators,
-	INDICATOR_TEMPLATES,
-	inWindow,
-	type Indicator,
-} from "@/lib/journal/indicators";
-import {
-	entryDateFor,
-	indexEntries,
-	journalProgress,
-	normalizeValue,
-} from "@/lib/journal/values";
-import { periodicStates } from "@/lib/journal/periodic";
-import { sessionFacts } from "@/lib/pathway/model";
-import {
-	useIndicatorEntries,
-	useIndicators,
-	usePeriodicDays,
-	useSaveEntry,
-} from "@/lib/queries/journal";
-import { useSessionsRange } from "@/lib/queries/sessions";
+	nextQuestion,
+	unanswered,
+	type JournalSection,
+} from "@/lib/journal/questions";
+import { useJournalDay } from "@/lib/journal/use-journal-day";
 import { useThemeColors } from "@/lib/theme";
-import { cn } from "@/lib/utils";
 
-// "Tous les 28 jours · dernier le 3 novembre", "Tous les 28 jours · pas encore noté"
-function periodicSubtitle(
-	indicator: Pick<Indicator, "cadence" | "interval_days">,
-	last: string | null,
-) {
-	const every = cadenceText(indicator);
-	const since = last
-		? `dernier le ${format(dateOfDayKey(last), "d MMMM", { locale: fr })}`
-		: "pas encore noté";
-	return `${every.charAt(0).toUpperCase()}${every.slice(1)} · ${since}`;
-}
+// How long the answer chosen shows before the next question: enough to see it, and to absorb a double
+// tap that would answer the next one
+const ANSWER_SHOWN_MS = 250;
 
-// "Aujourd’hui", "Hier", or the weekday, above the full date
-function dayTitle(day: string, today: string) {
-	if (day === today) return "Aujourd’hui";
-	if (day === addDays(today, -1)) return "Hier";
-	return format(dateOfDayKey(day), "EEEE", { locale: fr });
-}
+// The question shown: one in particular, or the next one open after another (null: from the start)
+type Cursor = { at: string } | { after: string | null };
 
-// "1 sur 3": the indicators of a section with a value
-function progressText(progress: { filled: number; total: number }) {
-	return `${progress.filled} sur ${progress.total}`;
-}
+const plural = (count: number, one: string, many: string) =>
+	`${count} ${count > 1 ? many : one}`;
 
-// A section's small uppercase label, with its progress on the right; a check once it is complete
-function SectionHeading(props: {
-	label: string;
-	progress?: { filled: number; total: number };
-}) {
-	const colors = useThemeColors();
-	const progress = props.progress;
-	if (!progress) return <SectionLabel label={props.label} />;
-	const complete = progress.total > 0 && progress.filled === progress.total;
-	return (
-		<View className="flex-row items-end justify-between gap-3">
-			<View className="flex-1">
-				<SectionLabel label={props.label} />
-			</View>
-			<View
-				className="flex-row items-center gap-1 px-1"
-				accessibilityLabel={`${progress.filled} sur ${progress.total} renseigné${progress.filled > 1 ? "s" : ""}`}
-			>
-				{complete && (
-					<Check size={14} color={colors.brand} strokeWidth={2.75} />
-				)}
-				<Text className="text-sm text-muted">{progressText(progress)}</Text>
-			</View>
-		</View>
-	);
-}
-
-// One cell of a section's card: an indicator, or the name of one of the user's groups above its
-// indicators. A line separates two cells, none above a group's first indicator.
-function Cell(props: { hasLine: boolean; children: ViewProps["children"] }) {
-	return (
-		<View className={cn("p-4", props.hasLine && "border-t border-border")}>
-			{props.children}
-		</View>
-	);
-}
-
-// A row of the links' card: an icon, a label of the same color, a chevron
-function LinkRow(props: {
-	icon: LucideIcon;
-	label: string;
-	isFirst: boolean;
-	onPress: () => void;
-}) {
-	const colors = useThemeColors();
-	const Icon = props.icon;
-	return (
-		<Pressable
-			onPress={props.onPress}
-			accessibilityRole="button"
-			className={cn(
-				"min-h-14 flex-row items-center gap-3 py-3 active:opacity-70",
-				!props.isFirst && "border-t border-border",
-			)}
-		>
-			<Icon size={22} color={colors.foreground} />
-			<Text className="flex-1 text-base text-foreground">{props.label}</Text>
-			<ChevronRight size={16} color={colors.mutedForeground} />
-		</Pressable>
-	);
-}
-
-// The journal (ADR-0003): the indicators the user defined, noted day by day. Each value is saved as
-// soon as it is entered. Weekly indicators are noted once for the week shown, on its Monday. The
-// day-by-day view opens it on a day with a `day` parameter ('yyyy-MM-dd'). A periodic indicator is
-// offered once its day has come, and otherwise says when the next one comes: never as late. Three
-// sections, each a card: the day's indicators, the week's (folded into one line once all are noted)
-// and the open checks, under two counters, the day's and the week's. No safe area edge: the native
-// tab bar leaves room for itself at the bottom. An indicator with a condition shows only on the
-// days it is asked (after a session of its program day, or when a yes / no indicator is « oui »).
+// The journal (ADR-0003), one question at a time: only what the day shown asks, one tap to answer,
+// each value saved as soon as it is given, then a clear end. What is noted once a week and the checks
+// wait on the end screen, never counted in the day. « Tout voir » (all.tsx) is the whole list. The
+// day-by-day view opens it on a day with a `day` parameter ('yyyy-MM-dd').
 export default function Journal() {
 	const router = useRouter();
 	const params = useLocalSearchParams<{ day?: string }>();
-	const themeColors = useThemeColors();
+	const colors = useThemeColors();
 	// The user's local calendar day: the journal never reads a UTC date
 	const today = dayKeyOf(new Date());
 	// null follows today, so a journal left open overnight shows the new day
 	const [pickedDay, setPickedDay] = useState<string | null>(null);
 	// A day asked by another screen becomes the day shown
 	const [askedDay, setAskedDay] = useState<string | undefined>(undefined);
+	const [section, setSection] = useState<JournalSection>("day");
+	const [cursor, setCursor] = useState<Cursor>({ after: null });
+	// Questions left without an answer on purpose, `id|day`: not asked again until the user wants to
+	const [skipped, setSkipped] = useState<string[]>([]);
+	const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+	const day = pickedDay !== null && pickedDay < today ? pickedDay : today;
+	const [shownDay, setShownDay] = useState(day);
 	if (params.day !== askedDay) {
 		setAskedDay(params.day);
 		if (params.day && isDayKey(params.day)) {
 			setPickedDay(params.day < today ? params.day : null);
 		}
 	}
-	const day = pickedDay !== null && pickedDay < today ? pickedDay : today;
-	const week = weekOf(day);
+	// Another day starts from its first open question
+	if (day !== shownDay) {
+		setShownDay(day);
+		setSection("day");
+		setCursor({ after: null });
+	}
 
-	const indicatorsQuery = useIndicators();
-	const entriesQuery = useIndicatorEntries(week.from, week.to);
-	const sessionsQuery = useSessionsRange(week.from, week.to);
-	const saveEntry = useSaveEntry();
-	// Values that could not be saved, by indicator and day
-	const [errors, setErrors] = useState<Record<string, string>>({});
-	// Pull to refresh, apart from the refetches that follow each saved value
-	const [refreshing, setRefreshing] = useState(false);
-	// The Monday of a week whose section stays open once complete: opened by a tap, or being filled
-	const [openWeek, setOpenWeek] = useState<string | null>(null);
-
-	const indicators = activeIndicators(indicatorsQuery.data ?? []);
-	const entries = entriesQuery.data ?? [];
-	// Only the indicators asked on the day shown: a condition not met hides one without it missing
-	const asked = askedIndicators(indicators, day, {
-		sessions: sessionFacts(sessionsQuery.data ?? []),
-		entries,
-	});
-	const daily = asked.filter((indicator) => indicator.cadence === "daily");
-	const weekly = asked.filter((indicator) => indicator.cadence === "weekly");
-	const periodicIds = indicators
-		.filter((indicator) => indicator.cadence === "periodic")
-		.map((indicator) => indicator.id);
-	const periodicQuery = usePeriodicDays(periodicIds);
-	// Until their history is read, no check is offered: none would look open by mistake
-	const periodic = periodicQuery.isSuccess
-		? periodicStates(
-				// Outside its period a check is not offered
-				indicators.filter((indicator) => inWindow(indicator, day)),
-				periodicQuery.data,
-				day,
-			)
-		: [];
-	const periodicOpen = periodic.filter((item) => item.state.open);
-	const periodicLater = periodic.filter((item) => !item.state.open);
-	const index = indexEntries(entries);
-	// Two counters: what is expected on the day shown, and what is noted once for its week. A check
-	// is never expected: it stays out of both.
-	const dayProgress = journalProgress(daily, entries, day);
-	const weekProgress = journalProgress(weekly, entries, day);
-	const weekComplete =
-		weekly.length > 0 && weekProgress.filled === weekProgress.total;
-	// A complete week folds into one line, unless it was opened, or filled, while on screen
-	const weekFolded = weekComplete && openWeek !== week.from;
+	const journal = useJournalDay(day);
 	const isToday = day === today;
-	const summary = [
-		daily.length > 0
-			? `${isToday ? "Aujourd’hui" : "Ce jour-là"} ${progressText(dayProgress)}`
-			: null,
-		weekly.length > 0 ? `Semaine ${progressText(weekProgress)}` : null,
-	].filter((part) => part !== null);
+	const questions = journal.asked[section];
+	const left = (list: Indicator[]) => unanswered(list, journal.entries, day);
+	const skipKey = (id: string) => `${id}|${day}`;
+	const open = left(questions).filter(
+		(indicator) => !skipped.includes(skipKey(indicator.id)),
+	);
+	const current =
+		("at" in cursor
+			? questions.find((indicator) => indicator.id === cursor.at)
+			: null) ??
+		nextQuestion(questions, open, "after" in cursor ? cursor.after : null);
+	const isOver = !journal.isLoading && current === null;
+	const hasMoved = "at" in cursor || cursor.after !== null;
 
-	const refresh = async () => {
-		setRefreshing(true);
-		await Promise.all([
-			indicatorsQuery.refetch(),
-			entriesQuery.refetch(),
-			sessionsQuery.refetch(),
-			periodicIds.length > 0 ? periodicQuery.refetch() : null,
-		]);
-		setRefreshing(false);
+	const stopTimer = () => {
+		if (timer.current) clearTimeout(timer.current);
+		timer.current = null;
 	};
 
-	const goTo = (target: string) => {
-		Haptics.selectionAsync();
-		setPickedDay(target >= today ? null : target);
+	const moveTo = (next: Cursor) => {
+		stopTimer();
+		setCursor(next);
 	};
 
-	const save = (
-		indicator: Indicator,
-		raw: number | string | boolean | string[] | null,
-	) => {
-		const date = entryDateFor(indicator, day);
-		const key = `${indicator.id}|${date}`;
-		const setError = (message: string | null) =>
-			setErrors((previous) => {
-				const { [key]: _cleared, ...others } = previous;
-				return message === null ? others : { ...others, [key]: message };
-			});
-
-		const result = normalizeValue(indicator, raw);
-		if (!result.ok) {
-			setError(result.message);
-			return;
-		}
-		setError(null);
-		Haptics.selectionAsync();
-		// The last weekly value entered does not fold the section under the finger
-		if (indicator.cadence === "weekly") setOpenWeek(week.from);
-		// A promise per value: several can be on their way, each reports its own failure
-		saveEntry
-			.mutateAsync({ indicatorId: indicator.id, date, value: result.value })
-			.catch((error) =>
-				setError(errorMessage(error, "Impossible d’enregistrer cette valeur.")),
-			);
+	const start = (target: JournalSection) => {
+		const ids = journal.asked[target].map((indicator) => skipKey(indicator.id));
+		setSkipped((previous) => previous.filter((key) => !ids.includes(key)));
+		setSection(target);
+		moveTo({ after: null });
 	};
 
-	const renderIndicator = (indicator: Indicator) => {
-		const date = entryDateFor(indicator, day);
-		return (
-			<IndicatorInput
-				key={`${indicator.id}|${date}`}
-				indicator={indicator}
-				value={index.get(indicator.id, date)}
-				error={errors[`${indicator.id}|${date}`]}
-				onChange={(raw) => save(indicator, raw)}
-			/>
+	// The first answer that could not be saved, other than the question shown (which says it itself)
+	const failed = (["day", "week", "checks"] as const)
+		.flatMap((name) =>
+			journal.asked[name].map((indicator) => ({ name, indicator })),
+		)
+		.find(
+			(item) =>
+				item.indicator.id !== current?.id && journal.errorOf(item.indicator),
 		);
-	};
 
-	// A section's indicators in its card, the user's groups named inside it
-	const renderCells = (list: Indicator[]) =>
-		groupIndicators(list).flatMap((group, groupIndex) => {
-			const cells = group.indicators.map((indicator, index) => (
-				<Cell
-					key={indicator.id}
-					hasLine={
-						!(group.name && index === 0) && (groupIndex > 0 || index > 0)
-					}
-				>
-					{renderIndicator(indicator)}
-				</Cell>
-			));
-			if (!group.name) return cells;
-			return [
-				<View
-					key={`group:${group.name}`}
-					className={cn(
-						"px-4 pt-4",
-						groupIndex > 0 && "border-t border-border",
-					)}
-				>
-					<Text
-						className="text-sm font-semibold text-muted"
-						accessibilityRole="header"
-					>
-						{group.name}
-					</Text>
-				</View>,
-				...cells,
-			];
-		});
-
-	const links = (
-		<View className="rounded-card bg-surface px-4">
-			<LinkRow
-				icon={LineChart}
-				label="Voir les courbes"
-				isFirst
-				onPress={() => router.push("/journal-charts")}
-			/>
-			<LinkRow
-				icon={SlidersHorizontal}
-				label="Gérer les indicateurs"
-				isFirst={false}
-				onPress={() => router.push("/indicators")}
-			/>
-		</View>
+	// Coming back to the tab: the day's first open question, or its end
+	useFocusEffect(
+		useCallback(() => {
+			setSection("day");
+			setCursor({ after: null });
+			return () => {
+				if (timer.current) clearTimeout(timer.current);
+			};
+		}, []),
 	);
 
 	// The parameter is cleared once applied, so asking for the same day again works too
@@ -339,268 +134,241 @@ export default function Journal() {
 		if (params.day) router.setParams({ day: undefined });
 	}, [params.day]);
 
-	if (indicatorsQuery.isLoading) {
-		return <ScreenLoading />;
-	}
+	// The last answer of a run of questions: the end is felt, not only seen
+	useEffect(() => {
+		if (isOver && hasMoved) {
+			Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+		}
+	}, [isOver]);
+
+	const refreshControl = (
+		<RefreshControl
+			refreshing={journal.refreshing}
+			onRefresh={journal.refresh}
+		/>
+	);
 
 	// The journal is read from the server: without it, nothing to show and nothing to overwrite
-	if (!indicatorsQuery.data) {
+	const loadError =
+		(!journal.indicatorsQuery.data && journal.indicatorsQuery.error) ||
+		(!journal.entriesQuery.data && journal.entriesQuery.error);
+	if (loadError) {
 		return (
 			<Screen
 				edges={[]}
-				refreshControl={
-					<RefreshControl refreshing={refreshing} onRefresh={refresh} />
-				}
+				refreshControl={refreshControl}
 				state={{
-					error: errorMessage(
-						indicatorsQuery.error,
-						"Impossible de charger le journal.",
-					),
-					onRetry: () => indicatorsQuery.refetch(),
+					error: errorMessage(loadError, "Impossible de charger le journal."),
+					onRetry: journal.refresh,
 				}}
 			/>
 		);
 	}
 
-	if (indicators.length === 0) {
-		const hasArchived = indicatorsQuery.data.length > 0;
+	if (journal.indicatorsQuery.data && journal.indicators.length === 0) {
 		return (
 			<Screen
 				edges={[]}
 				contentContainerClassName="flex-grow justify-center gap-6 p-6"
-				refreshControl={
-					<RefreshControl refreshing={refreshing} onRefresh={refresh} />
-				}
+				refreshControl={refreshControl}
 			>
 				<View className="gap-2">
 					<Text className="text-center text-xl font-semibold">
-						Ton journal est vide
+						Que veux-tu noter ?
 					</Text>
 					<Text className="text-center text-muted">
-						Choisis ce que tu veux noter chaque jour ou chaque semaine, puis
-						suis son évolution dans le temps.
+						Choisis une première question. Le journal te la posera chaque jour.
 					</Text>
+				</View>
+				<View className="flex-row flex-wrap justify-center gap-2">
+					{INDICATOR_TEMPLATES.map((template) => (
+						<Chip
+							key={template.name}
+							label={template.name}
+							isSelected={false}
+							onPress={() =>
+								router.push({
+									pathname: "/indicator-edit/[id]",
+									params: { id: "new", template: template.name },
+								})
+							}
+						/>
+					))}
 				</View>
 				<Button onPress={() => router.push("/indicator-edit/new")}>
-					<PlusCircle size={18} color={themeColors.accentForeground} />
-					<Button.Label>Ajouter un indicateur</Button.Label>
+					<Button.Label>Créer ma question</Button.Label>
 				</Button>
-				<View className="gap-2">
-					<Text className="text-center text-sm text-muted">
-						Ou pars d’un modèle :
-					</Text>
-					<View className="flex-row flex-wrap justify-center gap-2">
-						{INDICATOR_TEMPLATES.map((template) => (
-							<Chip
-								key={template.name}
-								label={template.name}
-								isSelected={false}
-								onPress={() =>
-									router.push({
-										pathname: "/indicator-edit/[id]",
-										params: { id: "new", template: template.name },
-									})
-								}
-							/>
-						))}
-					</View>
-				</View>
-				{hasArchived && links}
+				{journal.indicatorsQuery.data.length > 0 && <JournalLinks />}
 			</Screen>
 		);
 	}
+
+	const position = current
+		? questions.findIndex((indicator) => indicator.id === current.id)
+		: -1;
+	const dayLeft = left(journal.asked.day).length;
+	const noted = journal.asked.day.length - dayLeft;
+	const weekLeft = left(journal.asked.week).length;
+	const checksLeft = left(journal.asked.checks).length;
+	const isThisWeek = journal.week.to >= today;
 
 	return (
 		<Screen
 			edges={[]}
 			keyboard
-			contentContainerClassName="gap-6"
-			refreshControl={
-				<RefreshControl refreshing={refreshing} onRefresh={refresh} />
-			}
-			header={
-				// Day navigation: never past today
-				<View className="border-b border-border px-2 py-2">
-					<View
-						className={cn(
-							"flex-row items-center justify-between",
-							SCREEN_CONTENT,
-						)}
-					>
-						<Pressable
-							onPress={() => goTo(addDays(day, -1))}
-							accessibilityRole="button"
-							accessibilityLabel="Jour précédent"
-							hitSlop={8}
-							className="p-2"
-						>
-							<ChevronLeft size={24} color={themeColors.foreground} />
-						</Pressable>
-						<View className="flex-1 items-center">
-							<Text className="text-lg font-semibold capitalize">
-								{dayTitle(day, today)}
-							</Text>
-							<Text className="text-sm text-muted">
-								{format(dateOfDayKey(day), "d MMMM yyyy", { locale: fr })}
-							</Text>
-						</View>
-						<Pressable
-							onPress={() => goTo(addDays(day, 1))}
-							disabled={day >= today}
-							accessibilityRole="button"
-							accessibilityLabel="Jour suivant"
-							accessibilityState={{ disabled: day >= today }}
-							hitSlop={8}
-							className="p-2"
-						>
-							<ChevronRight
-								size={24}
-								color={
-									day >= today
-										? themeColors.mutedForeground
-										: themeColors.foreground
-								}
-							/>
-						</Pressable>
-					</View>
-				</View>
-			}
+			contentContainerClassName="gap-5 pt-3"
+			refreshControl={refreshControl}
+			header={<JournalDayBar day={day} today={today} onChange={setPickedDay} />}
 		>
-			<View className="flex-row items-center justify-between gap-3">
-				<Text className="flex-1 text-sm text-muted">
-					{entriesQuery.data && summary.length > 0 ? summary.join(" · ") : " "}
-				</Text>
-				{!isToday && (
-					<Pressable
-						onPress={() => goTo(today)}
-						accessibilityRole="button"
-						hitSlop={8}
-					>
-						<Text className="text-sm font-medium text-accent">
-							Revenir à aujourd’hui
-						</Text>
-					</Pressable>
-				)}
-			</View>
+			<Stack.Screen
+				options={{
+					headerRight: () => (
+						<Pressable
+							onPress={() =>
+								router.push({ pathname: "/journal/all", params: { day } })
+							}
+							accessibilityRole="button"
+							accessibilityLabel="Tout voir"
+							accessibilityHint="Affiche toutes les questions et tes réponses"
+							className="min-h-11 justify-center px-2 active:opacity-70"
+						>
+							<Text className="text-base text-accent">Tout voir</Text>
+						</Pressable>
+					),
+				}}
+			/>
 
-			{entriesQuery.isLoading ? (
-				<ScreenLoading className="py-8" />
-			) : !entriesQuery.data ? (
-				// Without the saved values, entering one could silently replace another
-				<ScreenMessage
-					className="py-8"
-					message={errorMessage(
-						entriesQuery.error,
-						"Impossible de charger les valeurs de cette semaine.",
-					)}
-					isAlert
-					action={{
-						label: "Réessayer",
-						onPress: () => entriesQuery.refetch(),
+			{journal.isLoading ? (
+				<JournalQuestionSkeleton />
+			) : current ? (
+				<JournalQuestion
+					key={`${current.id}|${day}`}
+					indicator={current}
+					position={position + 1}
+					total={questions.length}
+					scope={
+						section === "week"
+							? isThisWeek
+								? "Cette semaine"
+								: "Cette semaine-là"
+							: section === "checks"
+								? "De temps en temps"
+								: null
+					}
+					value={journal.valueOf(current)}
+					error={journal.errorOf(current)}
+					hasMoved={hasMoved}
+					onSave={(raw) => {
+						// The question stays while its value changes
+						moveTo({ at: current.id });
+						return journal.save(current, raw);
 					}}
+					onAnswer={(raw) => {
+						moveTo({ at: current.id });
+						if (!journal.save(current, raw)) return;
+						timer.current = setTimeout(
+							() => moveTo({ after: current.id }),
+							ANSWER_SHOWN_MS,
+						);
+					}}
+					onNext={() => moveTo({ after: current.id })}
+					onSkip={() => {
+						journal.clearErrorOf(current);
+						setSkipped((previous) => [...previous, skipKey(current.id)]);
+						moveTo({ after: current.id });
+					}}
+					onPrevious={
+						position > 0
+							? () => moveTo({ at: questions[position - 1].id })
+							: null
+					}
 				/>
 			) : (
-				<>
-					{daily.length > 0 && (
-						<View className="gap-2">
-							<SectionHeading
-								label={isToday ? "Aujourd’hui" : "Ce jour-là"}
-								progress={dayProgress}
+				<View className="gap-6 pt-6">
+					<View className="items-center gap-3" accessible>
+						<View className="h-16 w-16 items-center justify-center rounded-full bg-accent">
+							<Check
+								size={32}
+								color={colors.accentForeground}
+								strokeWidth={3}
 							/>
-							<View className="rounded-card bg-surface">
-								{renderCells(daily)}
+						</View>
+						<Text
+							className="text-center text-2xl font-semibold"
+							accessibilityRole="header"
+						>
+							{journal.asked.day.length === 0
+								? isToday
+									? "Rien à noter aujourd’hui"
+									: "Rien à noter ce jour-là"
+								: isToday
+									? "C’est fini pour aujourd’hui"
+									: "C’est fini pour ce jour-là"}
+						</Text>
+						{journal.asked.day.length > 0 && (
+							<Text className="text-center text-muted">
+								{plural(noted, "réponse notée", "réponses notées")}
+								{dayLeft > 0
+									? `, ${plural(dayLeft, "question passée", "questions passées")}`
+									: ""}
+								.
+							</Text>
+						)}
+					</View>
+
+					{(dayLeft > 0 || weekLeft > 0 || checksLeft > 0) && (
+						<View className="gap-2">
+							<Text className="px-1 text-sm text-muted">Si tu veux</Text>
+							<View className="rounded-card bg-surface px-4">
+								{dayLeft > 0 && (
+									<JournalLinkRow
+										label="Revenir aux questions passées"
+										isFirst
+										onPress={() => start("day")}
+									/>
+								)}
+								{weekLeft > 0 && (
+									<JournalLinkRow
+										label={
+											isThisWeek ? "Noter la semaine" : "Noter cette semaine-là"
+										}
+										detail={`${plural(weekLeft, "question", "questions")}, une fois par semaine`}
+										isFirst={dayLeft === 0}
+										onPress={() => start("week")}
+									/>
+								)}
+								{checksLeft > 0 && (
+									<JournalLinkRow
+										label="Noter une mesure"
+										detail={`${plural(checksLeft, "question", "questions")} de temps en temps`}
+										isFirst={dayLeft === 0 && weekLeft === 0}
+										onPress={() => start("checks")}
+									/>
+								)}
 							</View>
 						</View>
 					)}
-
-					{weekly.length > 0 && (
-						<View className="gap-2">
-							<SectionHeading
-								label={week.to >= today ? "Cette semaine" : "Cette semaine-là"}
-								progress={weekProgress}
-							/>
-							<Text className="px-1 text-sm text-muted">
-								Du {format(dateOfDayKey(week.from), "d", { locale: fr })}
-								{week.from.slice(5, 7) === week.to.slice(5, 7)
-									? ""
-									: format(dateOfDayKey(week.from), " MMMM", {
-											locale: fr,
-										})}{" "}
-								au {format(dateOfDayKey(week.to), "d MMMM", { locale: fr })} · à
-								noter une fois
-							</Text>
-							{weekFolded ? (
-								<Pressable
-									onPress={() => setOpenWeek(week.from)}
-									accessibilityRole="button"
-									accessibilityHint="Affiche les indicateurs de la semaine pour corriger une valeur"
-									className="min-h-14 flex-row items-center gap-3 rounded-card bg-surface px-4 py-3 active:opacity-70"
-								>
-									<Text className="flex-1 text-base text-foreground">
-										Tout est noté pour cette semaine
-									</Text>
-									<ChevronDown size={18} color={themeColors.mutedForeground} />
-								</Pressable>
-							) : (
-								<View className="rounded-card bg-surface">
-									{renderCells(weekly)}
-								</View>
-							)}
-						</View>
-					)}
-
-					{periodicIds.length > 0 && periodicQuery.isError && (
-						<ScreenMessage
-							className="py-4"
-							message={errorMessage(
-								periodicQuery.error,
-								"Impossible de charger les bilans.",
-							)}
-							isAlert
-							action={{
-								label: "Réessayer",
-								onPress: () => periodicQuery.refetch(),
-							}}
-						/>
-					)}
-					{periodic.length > 0 && (
-						<View className="gap-2">
-							<SectionLabel label="Bilans" />
-							<Text className="px-1 text-sm text-muted">
-								À noter de temps en temps, le jour où tu les fais.
-							</Text>
-							{periodicOpen.length > 0 && (
-								<View className="rounded-card bg-surface">
-									{periodicOpen.map((item, index) => (
-										<Cell key={item.indicator.id} hasLine={index > 0}>
-											<View className="gap-1">
-												{renderIndicator(item.indicator)}
-												<Text className="text-sm text-muted">
-													{periodicSubtitle(item.indicator, item.state.last)}
-												</Text>
-											</View>
-										</Cell>
-									))}
-								</View>
-							)}
-							{periodicLater.map((item) => (
-								<Text
-									key={item.indicator.id}
-									className="px-1 text-sm text-muted"
-								>
-									{item.indicator.name} : prochain bilan à partir du{" "}
-									{format(dateOfDayKey(item.state.next ?? day), "d MMMM", {
-										locale: fr,
-									})}
-									.
-								</Text>
-							))}
-						</View>
-					)}
-				</>
+				</View>
 			)}
 
-			{links}
+			{/* Under the question: an answer that failed behind never moves the cases being tapped */}
+			{!journal.isLoading && failed && (
+				<Pressable
+					onPress={() => {
+						setSection(failed.name);
+						moveTo({ at: failed.indicator.id });
+					}}
+					accessibilityRole="button"
+					className="gap-1 rounded-card bg-surface p-4 active:opacity-70"
+				>
+					<Text className="text-sm text-danger" accessibilityRole="alert">
+						« {failed.indicator.name} » n’est pas enregistré.
+					</Text>
+					<Text className="text-sm font-medium text-accent">
+						Répondre à nouveau
+					</Text>
+				</Pressable>
+			)}
 		</Screen>
 	);
 }

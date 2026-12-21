@@ -78,7 +78,7 @@ export function normalizeValue(
 				: null;
 		if (!list) return fail("Coche un ou plusieurs choix.");
 		if (list.some((choice) => !indicator.choices.includes(choice))) {
-			return fail("Ce choix n’existe plus pour cet indicateur.");
+			return fail("Ce choix n’existe plus.");
 		}
 		// In the order of the indicator's choices, each once
 		const picked = indicator.choices.filter((choice) => list.includes(choice));
@@ -88,11 +88,11 @@ export function normalizeValue(
 			value: { value_number: null, value_text: null, value_choices: picked },
 		};
 	}
-	if (Array.isArray(raw)) return fail("Cet indicateur prend une seule valeur.");
+	if (Array.isArray(raw)) return fail("Une seule réponse est possible.");
 
 	if (indicator.kind === "choice") {
 		if (typeof raw !== "string" || !indicator.choices.includes(raw)) {
-			return fail("Ce choix n’existe plus pour cet indicateur.");
+			return fail("Ce choix n’existe plus.");
 		}
 		return { ok: true, value: { value_number: null, value_text: raw } };
 	}
