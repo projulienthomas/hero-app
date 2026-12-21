@@ -11,8 +11,8 @@ import { useState } from "react";
 import { Pressable, View, type ViewProps } from "react-native";
 
 import { Disclosure } from "@/components/disclosure";
+import { LinkRow } from "@/components/fold";
 import type { PathwayWithOverview } from "@/components/pathway-summary";
-import { PathwayTimeline } from "@/components/pathway-timeline";
 import { SectionTitle } from "@/components/section-title";
 import { SessionList, type SessionListItem } from "@/components/session-list";
 import { StartPathway } from "@/components/start-pathway";
@@ -95,16 +95,46 @@ function RailRow(props: {
 					/>
 				)}
 			</View>
-			<View className={cn("flex-1", props.line !== "none" && "pb-6")}>
+			<View className={cn("flex-1", props.line !== "none" && "pb-4")}>
 				{props.children}
 			</View>
 		</View>
 	);
 }
 
-// The current stage, open: its time, its sessions, and what is left before the next one. The app's
-// proposal and a watch rule that holds show here; both open the stage, where the user decides.
-function CurrentStage(props: {
+// The current stage in the list: marked, with its week. Its sessions stand under the list; a tap opens
+// the stage.
+function CurrentStageRow(props: {
+	segment: TimelineSegment;
+	daysInStage: number | null;
+}) {
+	const router = useRouter();
+	const colors = useThemeColors();
+	const time = stageTimeText(props.segment, props.daysInStage);
+	return (
+		<Pressable
+			onPress={() => router.push(`/stage/${props.segment.stageId}`)}
+			accessibilityRole="button"
+			accessibilityLabel={`${props.segment.name}, tu es ici, ${time}`}
+			className="min-h-11 flex-row items-start gap-3 pt-1 active:opacity-70"
+		>
+			<View className="flex-1 gap-0.5">
+				<Text className="text-base font-semibold">{props.segment.name}</Text>
+				<Text className="text-sm text-muted">{time}</Text>
+				<View className="mt-1 self-start rounded-full bg-accent-soft px-2.5 py-1">
+					<Text className="text-xs font-semibold text-accent">Tu es ici</Text>
+				</View>
+			</View>
+			<View className="pt-0.5">
+				<ChevronRight size={18} color={colors.mutedForeground} />
+			</View>
+		</Pressable>
+	);
+}
+
+// What the user does now: the sessions of the current stage, and what is left before the next one. The
+// app's proposal and a watch rule that holds show here; both open the stage, where the user decides.
+function Now(props: {
 	item: PathwayWithOverview;
 	segment: TimelineSegment;
 	sessions: SessionListItem[];
@@ -112,7 +142,7 @@ function CurrentStage(props: {
 }) {
 	const router = useRouter();
 	const colors = useThemeColors();
-	const { state, evaluation, proposal } = props.item.overview;
+	const { evaluation, proposal } = props.item.overview;
 	const open = () => router.push(`/stage/${props.segment.stageId}`);
 	const watch =
 		proposal?.kind === "alert" || proposal?.kind === "retreat"
@@ -123,26 +153,14 @@ function CurrentStage(props: {
 	const met = evaluation?.met ?? 0;
 
 	return (
-		<View className="rounded-card bg-surface p-4">
-			<View className="self-start rounded-full bg-accent-soft px-2.5 py-1">
-				<Text className="text-xs font-semibold text-accent">Tu es ici</Text>
-			</View>
-			<Text className="mt-2 text-xl font-semibold" accessibilityRole="header">
-				{props.segment.name}
-			</Text>
-			<Text className="mt-0.5 text-sm text-muted">
-				{stageTimeText(props.segment, state.daysInStage)}
-			</Text>
-
-			<View className="mt-2">
-				{props.sessions.length > 0 ? (
-					<SessionList items={props.sessions} />
-				) : (
-					<Text className="py-2 text-sm text-muted">
-						Pas de séance prévue ici.
-					</Text>
-				)}
-			</View>
+		<View className="rounded-card bg-surface px-4 pb-4 pt-1">
+			{props.sessions.length > 0 ? (
+				<SessionList items={props.sessions} />
+			) : (
+				<Text className="py-3 text-sm text-muted">
+					Pas de séance prévue ici.
+				</Text>
+			)}
 
 			{watch && (
 				<Pressable
@@ -224,7 +242,7 @@ function OtherStage(props: {
 					<Text className="text-base font-medium">{props.segment.name}</Text>
 					<Text className="text-sm text-muted">{time}</Text>
 					{what && !isOpen && (
-						<Text className="text-sm text-muted" numberOfLines={2}>
+						<Text className="text-sm text-muted" numberOfLines={1}>
 							{what}
 						</Text>
 					)}
@@ -261,36 +279,8 @@ function OtherStage(props: {
 	);
 }
 
-/** A row that opens another screen */
-function LinkRow(props: {
-	label: string;
-	detail?: string;
-	isFirst: boolean;
-	onPress: () => void;
-}) {
-	const colors = useThemeColors();
-	return (
-		<Pressable
-			onPress={props.onPress}
-			accessibilityRole="button"
-			className={cn(
-				"min-h-14 flex-row items-center gap-3 py-3 active:opacity-70",
-				!props.isFirst && "border-t border-border",
-			)}
-		>
-			<View className="flex-1 gap-0.5">
-				<Text className="text-base">{props.label}</Text>
-				{props.detail && (
-					<Text className="text-sm text-muted">{props.detail}</Text>
-				)}
-			</View>
-			<ChevronRight size={18} color={colors.mutedForeground} />
-		</Pressable>
-	);
-}
-
-// The whole main pathway from top to bottom: where the user stands, then every stage on a rail, the
-// current one open, the others closed, down to the end of the program
+// The whole main pathway from top to bottom: where the user stands, then every stage on a rail
+// down to the end of the program, one after the other, then what is done now
 function WholeProgram(props: {
 	item: PathwayWithOverview;
 	days: ActiveDay[];
@@ -303,6 +293,7 @@ function WholeProgram(props: {
 	const segments = overview.segments;
 	const state = overview.state;
 	const total = totalLengthText(pathway.stages);
+	const current = segments.find((segment) => segment.state === "current");
 	const isBehind = (segment: TimelineSegment) =>
 		segment.state === "past" || segment.state === "skipped";
 	const sessionsOf = (segment: TimelineSegment): SessionListItem[] => {
@@ -331,14 +322,6 @@ function WholeProgram(props: {
 						<Text className="text-sm text-muted">Objectif : {props.goal}</Text>
 					)}
 				</View>
-				{state.status === "active" && (
-					<View
-						accessibilityElementsHidden
-						importantForAccessibility="no-hide-descendants"
-					>
-						<PathwayTimeline segments={segments} compact />
-					</View>
-				)}
 			</View>
 
 			<View>
@@ -349,11 +332,9 @@ function WholeProgram(props: {
 						line={isBehind(segment) ? "done" : "ahead"}
 					>
 						{segment.state === "current" ? (
-							<CurrentStage
-								item={props.item}
+							<CurrentStageRow
 								segment={segment}
-								sessions={sessionsOf(segment)}
-								reading={props.reading}
+								daysInStage={state.daysInStage}
 							/>
 						) : (
 							<OtherStage
@@ -396,6 +377,18 @@ function WholeProgram(props: {
 					</View>
 				</RailRow>
 			</View>
+
+			{current && (
+				<View className="gap-2">
+					<SectionTitle title="En ce moment" />
+					<Now
+						item={props.item}
+						segment={current}
+						sessions={sessionsOf(current)}
+						reading={props.reading}
+					/>
+				</View>
+			)}
 
 			{/* Under the stages: the whole program is seen before the one tap that commits */}
 			{state.status === "not_started" && (
@@ -475,15 +468,17 @@ export function PlanOverview(props: {
 								props.tracks.map((item) => item.pathway.name),
 							)}
 						>
-							{props.tracks.map((item, index) => (
-								<LinkRow
-									key={item.pathway.id}
-									label={item.pathway.name}
-									detail={placeText(item.pathway.stages, item.overview.state)}
-									isFirst={index === 0}
-									onPress={() => router.push(hrefOf(item))}
-								/>
-							))}
+							<View className="-mx-4">
+								{props.tracks.map((item, index) => (
+									<LinkRow
+										key={item.pathway.id}
+										title={item.pathway.name}
+										detail={placeText(item.pathway.stages, item.overview.state)}
+										isFirst={index === 0}
+										onPress={() => router.push(hrefOf(item))}
+									/>
+								))}
+							</View>
 						</Disclosure>
 					)}
 				</View>
@@ -491,23 +486,21 @@ export function PlanOverview(props: {
 
 			<View className="gap-2">
 				<SectionTitle title="Suivre" />
-				<View className="rounded-card bg-surface px-4">
+				<View className="overflow-hidden rounded-card bg-surface">
 					<LinkRow
-						label="Journal"
+						title="Journal"
 						detail="Ce que tu notes, jour par jour"
 						isFirst
 						onPress={() => router.push("/journal")}
 					/>
 					<LinkRow
-						label="Progrès et bilans"
+						title="Progrès et bilans"
 						detail="Résumé de la semaine, séances faites"
-						isFirst={false}
 						onPress={() => router.push("/progress")}
 					/>
 					<LinkRow
-						label="Courbes"
+						title="Courbes"
 						detail="L’évolution de ce que tu notes"
-						isFirst={false}
 						onPress={() => router.push("/journal-charts")}
 					/>
 				</View>
@@ -515,31 +508,22 @@ export function PlanOverview(props: {
 
 			<View className="gap-2">
 				<SectionTitle title="Régler" />
-				<View className="rounded-card bg-surface px-4">
+				<View className="overflow-hidden rounded-card bg-surface">
 					<LinkRow
-						label="Séances et exercices"
+						title="Séances et exercices"
 						isFirst
 						onPress={() => router.push("/program")}
 					/>
 					<LinkRow
-						label={
+						title={
 							main
 								? `${stageWords(main.pathway.stages).title}s et dates`
 								: "Étapes et dates"
 						}
-						isFirst={false}
 						onPress={() => router.push("/pathways")}
 					/>
-					<LinkRow
-						label="Objectifs"
-						isFirst={false}
-						onPress={() => router.push("/plans")}
-					/>
-					<LinkRow
-						label="Réglages"
-						isFirst={false}
-						onPress={() => router.push("/settings")}
-					/>
+					<LinkRow title="Objectifs" onPress={() => router.push("/plans")} />
+					<LinkRow title="Réglages" onPress={() => router.push("/settings")} />
 				</View>
 			</View>
 		</>
@@ -557,13 +541,8 @@ export function PlanOverviewSkeleton() {
 			<View className="gap-3 px-1">
 				<View className="h-4 w-28 rounded-full bg-default" />
 				<View className="h-7 w-60 rounded-full bg-default" />
-				<View className="h-2 rounded-full bg-default" />
 			</View>
-			<View className="flex-row gap-3">
-				<View className="h-8 w-8 rounded-full bg-default" />
-				<View className="h-80 flex-1 rounded-card bg-surface" />
-			</View>
-			{[1, 2].map((key) => (
+			{[1, 2, 3, 4].map((key) => (
 				<View key={key} className="flex-row gap-3">
 					<View className="h-8 w-8 rounded-full bg-default" />
 					<View className="flex-1 gap-2 pt-1">
@@ -572,6 +551,7 @@ export function PlanOverviewSkeleton() {
 					</View>
 				</View>
 			))}
+			<View className="h-72 rounded-card bg-surface" />
 		</View>
 	);
 }
