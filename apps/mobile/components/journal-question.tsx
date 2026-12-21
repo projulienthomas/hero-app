@@ -11,7 +11,7 @@ import Animated, { FadeInRight } from "react-native-reanimated";
 import { IndicatorHelp } from "@/components/indicator-help";
 import { JournalAnswer } from "@/components/journal-answer";
 import { Text } from "@/components/ui/text";
-import type { Indicator } from "@/lib/journal/indicators";
+import { groupLabel, type Indicator } from "@/lib/journal/indicators";
 import type { RawValue } from "@/lib/journal/use-journal-day";
 import type { EntryValue } from "@/lib/journal/values";
 import { cn } from "@/lib/utils";
@@ -45,7 +45,7 @@ export function JournalQuestion(props: {
 	/** From 1 */
 	position: number;
 	total: number;
-	/** « Cette semaine », when the question is not about the day */
+	/** « Matin », « Soir », « Cette semaine »; null for the whole day */
 	scope: string | null;
 	value: EntryValue | null;
 	error?: string;
@@ -60,7 +60,7 @@ export function JournalQuestion(props: {
 }) {
 	const titleRef = useRef<ViewInstance>(null);
 	const indicator = props.indicator;
-	const context = [props.scope, indicator.group_name?.trim()]
+	const context = [...new Set([props.scope, groupLabel(indicator.group_name)])]
 		.filter(Boolean)
 		.join(" · ");
 	// A number and a multiple choice have their own « Suivant »

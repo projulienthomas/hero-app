@@ -1,6 +1,6 @@
 import { Host, Switch } from "@expo/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Button, Input, TextArea } from "heroui-native";
+import { Input, TextArea } from "heroui-native";
 import {
 	Archive,
 	ArchiveRestore,
@@ -17,6 +17,7 @@ import { FormError } from "@/components/form-error";
 import { useUnsavedChangesGuard } from "@/components/form-guard";
 import { CloseHeader, FormHeader } from "@/components/form-header";
 import { FormScreen, useFormScroll } from "@/components/form-screen";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import { isSameForm } from "@/lib/form";
@@ -407,7 +408,7 @@ function IndicatorForm(props: {
 								setDraft({ ...draft, choices: [...draft.choices, ""] })
 							}
 						>
-							<Plus size={16} color={themeColors.foreground} />
+							<Button.Icon icon={Plus} />
 							<Button.Label>Ajouter un choix</Button.Label>
 						</Button>
 					)}
@@ -615,7 +616,9 @@ function IndicatorForm(props: {
 					<View ref={scroll.field("groupName")} className="gap-2">
 						<Text className="text-lg font-semibold">Groupe</Text>
 						<Text className="text-sm text-muted">
-							Facultatif : les questions d’un même groupe se suivent.
+							Facultatif : les questions d’un même groupe se suivent. Un groupe
+							« Soir » est demandé le soir ; un nom qui finit par « · facultatif
+							» replie ses questions, qui ne manquent jamais.
 						</Text>
 						<Input
 							ref={scroll.input("groupName")}
@@ -710,9 +713,9 @@ function IndicatorForm(props: {
 						onPress={() => setArchived(existing.archived_at === null)}
 					>
 						{existing.archived_at === null ? (
-							<Archive size={16} color={themeColors.foreground} />
+							<Button.Icon icon={Archive} />
 						) : (
-							<ArchiveRestore size={16} color={themeColors.foreground} />
+							<Button.Icon icon={ArchiveRestore} />
 						)}
 						<Button.Label>
 							{existing.archived_at === null ? "Archiver" : "Désarchiver"}

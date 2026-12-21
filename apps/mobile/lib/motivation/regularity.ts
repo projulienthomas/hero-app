@@ -5,7 +5,7 @@
 // missed: it is skipped. While a watch rule holds, no streak is ever shown: only the facts ("18 jours
 // actifs sur 30"). Pure, unit-tested with `npm test`.
 import { addDays, dayKeyOf, dayRange, mondayOf } from "../journal/dates.ts";
-import type { Indicator } from "../journal/indicators.ts";
+import { isOptional, type Indicator } from "../journal/indicators.ts";
 import type { Entry } from "../journal/values.ts";
 import { weekTarget } from "../pathway/cadence.ts";
 import { plural } from "../pathway/explain.ts";
@@ -30,6 +30,8 @@ export type RegularityIndicator = Pick<
 > & {
 	/** When the indicator was created: nothing is expected of it before that day */
 	created_at?: string | null;
+	/** A group « … · facultatif » holds details: never expected */
+	group_name?: string | null;
 };
 
 export type RegularityInput = {
@@ -134,6 +136,7 @@ export function dayExpectation(
 		if (indicator.cadence !== "daily" || indicator.archived_at !== null) {
 			continue;
 		}
+		if (isOptional(indicator)) continue;
 		if (!expectedFrom(createdOn(indicator), day)) continue;
 		expected += 1;
 		if (facts.entryKeys.has(`${indicator.id}|${day}`)) done += 1;
@@ -170,6 +173,7 @@ export function weekExpectation(
 		if (indicator.cadence !== "weekly" || indicator.archived_at !== null) {
 			continue;
 		}
+		if (isOptional(indicator)) continue;
 		if (!expectedFrom(createdOn(indicator), sunday)) continue;
 		expected += 1;
 		if (facts.entryKeys.has(`${indicator.id}|${monday}`)) done += 1;

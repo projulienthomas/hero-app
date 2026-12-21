@@ -1,8 +1,9 @@
-import { Button, InputGroup } from "heroui-native";
+import { InputGroup } from "heroui-native";
 import { Check } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import type { Indicator } from "@/lib/journal/indicators";
 import { scaleColumns } from "@/lib/journal/questions";
@@ -119,7 +120,7 @@ function Grid<T extends string | number>(props: {
 
 function NextButton(props: { isDisabled: boolean; onPress: () => void }) {
 	return (
-		<Button size="lg" isDisabled={props.isDisabled} onPress={props.onPress}>
+		<Button isDisabled={props.isDisabled} onPress={props.onPress}>
 			<Button.Label>Suivant</Button.Label>
 		</Button>
 	);

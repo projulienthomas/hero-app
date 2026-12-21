@@ -1,5 +1,4 @@
 import { Stack, useRouter } from "expo-router";
-import { Button } from "heroui-native";
 import {
 	ArchiveRestore,
 	ChevronDown,
@@ -11,6 +10,7 @@ import { Alert, Pressable, View, type ViewProps } from "react-native";
 
 import { Chip } from "@/components/chip";
 import { Screen } from "@/components/screen";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import { shortDay } from "@/lib/pathway/explain";
@@ -281,7 +281,7 @@ export default function Indicators() {
 									accessibilityLabel={`Remettre ${indicator.name} dans le journal`}
 									onPress={() => restore(indicator)}
 								>
-									<ArchiveRestore size={14} color={themeColors.foreground} />
+									<Button.Icon icon={ArchiveRestore} />
 									<Button.Label>Remettre</Button.Label>
 								</Button>
 							</IndicatorRow>

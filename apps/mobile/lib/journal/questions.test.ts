@@ -1,10 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Indicator } from "./indicators.ts";
+import {
+	groupLabel,
+	isOptional,
+	routineIndicators,
+	type Indicator,
+} from "./indicators.ts";
 import {
 	journalDay,
+	keptSkips,
 	nextQuestion,
+	openingSection,
 	scaleColumns,
 	unanswered,
 } from "./questions.ts";
@@ -108,4 +115,62 @@ test("a scale takes even rows of large cases", () => {
 	assert.equal(scaleColumns(11, false), 6);
 	assert.equal(scaleColumns(21, false), 6);
 	assert.equal(scaleColumns(11, true), 4);
+});
+
+test("skipped questions are remembered two weeks, whatever the device had stored", () => {
+	assert.deepEqual(
+		keptSkips(["a|2026-12-23", "a|2026-12-23", "b|2026-12-08", 3, "c"], DAY),
+		["a|2026-12-23"],
+	);
+	assert.deepEqual(keptSkips("broken", DAY), []);
+});
+
+test("a day has its morning, its evening and its folded details", () => {
+	const indicators = [
+		indicator("effort", 1, { ask_on_session_day: true }),
+		indicator("a", 2, { group_name: "Matin" }),
+		indicator("b", 3, { group_name: "Jours de séance" }),
+		indicator("c", 4, { group_name: "Soir" }),
+		indicator("detail", 5, { group_name: "Matin · facultatif" }),
+	];
+	const calm = journalDay(indicators, DAY, { sessions: [], entries: [] }, []);
+	assert.deepEqual(ids(calm.morning), ["a"]);
+	assert.deepEqual(ids(calm.evening), ["b", "c"]);
+	assert.deepEqual(ids(calm.day), ["a", "b", "c"]);
+	assert.deepEqual(ids(calm.details), ["detail"]);
+	const sessions = [{ programDayId: null, day: DAY, done: true }];
+	const active = journalDay(indicators, DAY, { sessions, entries: [] }, []);
+	assert.deepEqual(ids(active.evening), ["effort", "b", "c"]);
+});
+
+test("the opening questions follow the hour today, and the whole day otherwise", () => {
+	const open = { morning: 2, evening: 1 };
+	assert.equal(openingSection(true, open, true, 7), "morning");
+	assert.equal(openingSection(true, open, true, 17), "evening");
+	// No session that day: the evening asks nothing, the morning missed is offered
+	assert.equal(
+		openingSection(true, { morning: 2, evening: 0 }, true, 21),
+		"morning",
+	);
+	assert.equal(
+		openingSection(true, { morning: 0, evening: 0 }, true, 21),
+		"evening",
+	);
+	assert.equal(openingSection(true, open, false, 21), "day");
+	assert.equal(openingSection(false, open, true, 21), "day");
+});
+
+test("a group « … · facultatif » is never expected, whatever its case", () => {
+	assert.ok(isOptional({ group_name: "Matin · facultatif" }));
+	assert.ok(isOptional({ group_name: " Matin ·Facultatif " }));
+	assert.ok(!isOptional({ group_name: "Matin" }));
+	assert.ok(!isOptional({ group_name: null }));
+	assert.equal(groupLabel("Matin · facultatif"), "Matin");
+	assert.equal(groupLabel("Matin"), "Matin");
+	assert.equal(groupLabel("  "), null);
+	const list = [
+		indicator("a", 1),
+		indicator("detail", 2, { group_name: "Matin · facultatif" }),
+	];
+	assert.deepEqual(ids(routineIndicators(list)), ["a"]);
 });

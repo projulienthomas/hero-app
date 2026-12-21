@@ -1,12 +1,14 @@
 import { format } from "date-fns";
 import { fr } from "date-fns/locale/fr";
-import { useLocalSearchParams } from "expo-router";
+import { Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { RefreshControl, View, type ViewProps } from "react-native";
 
 import { SectionLabel } from "@/components/home-section";
 import { IndicatorInput } from "@/components/indicator-input";
+import { JournalAlertList } from "@/components/journal-alert";
 import { JournalDayBar } from "@/components/journal-day-bar";
+import { JournalDetails } from "@/components/journal-details";
 import { JournalLinks } from "@/components/journal-links";
 import { JournalQuestionSkeleton } from "@/components/journal-question";
 import { Screen, ScreenMessage } from "@/components/screen";
@@ -19,6 +21,7 @@ import {
 	type Indicator,
 } from "@/lib/journal/indicators";
 import { useJournalDay } from "@/lib/journal/use-journal-day";
+import { useWatchAlerts } from "@/lib/journal/use-watch-alerts";
 import { journalProgress } from "@/lib/journal/values";
 import { cn } from "@/lib/utils";
 
@@ -54,6 +57,7 @@ export default function JournalAll() {
 	);
 	const day = picked < today ? picked : today;
 	const journal = useJournalDay(day);
+	const alerts = useWatchAlerts(today);
 	const { asked, week, periodicQuery } = journal;
 	const later = asked.periodic.filter((item) => !item.state.open);
 	const lastOf = (indicator: Indicator) =>
@@ -116,7 +120,6 @@ export default function JournalAll() {
 
 	return (
 		<Screen
-			edges={[]}
 			keyboard
 			contentContainerClassName="gap-6 pt-3"
 			refreshControl={
@@ -134,14 +137,30 @@ export default function JournalAll() {
 				onRetry: journal.refresh,
 			}}
 		>
+			<Stack.Screen options={{ headerTitle: "Tout voir" }} />
 			{journal.isLoading ? (
 				<JournalQuestionSkeleton />
 			) : (
 				<>
-					{renderSection(
-						day === today ? "Aujourd’hui" : "Ce jour-là",
-						asked.day,
+					<JournalAlertList alerts={alerts ?? []} />
+					{asked.hasEvening ? (
+						<>
+							{renderSection("Matin", asked.morning)}
+							{renderSection("Soir", asked.evening)}
+						</>
+					) : (
+						renderSection(
+							day === today ? "Aujourd’hui" : "Ce jour-là",
+							asked.day,
+						)
 					)}
+					<JournalDetails
+						key={day}
+						indicators={asked.details}
+						valueOf={journal.valueOf}
+						errorOf={journal.errorOf}
+						onChange={journal.save}
+					/>
 					{renderSection(
 						week.to >= today
 							? "Une fois cette semaine"
