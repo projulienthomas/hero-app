@@ -21,11 +21,11 @@ export const ACTIVITY_KINDS: readonly ActivityKind[] = ["timer", "rest"];
 export const URL_SCHEME = "hero-app";
 
 /**
- * The accent blue (`--accent` in global.css, light and dark) as hex: the activity is drawn by the
+ * The accent to write and draw with (`--accent-text` in global.css, light and dark) as hex: the activity is drawn by the
  * system, which takes no oklch. The tests check them against global.css.
  */
-export const ACCENT_LIGHT = "#0062d1";
-export const ACCENT_DARK = "#5aa2ff";
+export const ACCENT_LIGHT = "#005dcb";
+export const ACCENT_DARK = "#8bbeff";
 
 /** What the app keeps about the activity of a countdown, to draw it or end it after a relaunch */
 export type ActivityInput = {
