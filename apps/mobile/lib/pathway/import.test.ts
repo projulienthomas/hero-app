@@ -408,6 +408,7 @@ test("an empty account gets everything, in order, with the names resolved", () =
 			today: TODAY,
 			now: NOW,
 			newId: ids(),
+			history: "apply",
 		}),
 	);
 	assert.deepEqual(
@@ -580,6 +581,7 @@ test("a program archived in the file is created archived and not offered; an exi
 			today: TODAY,
 			now: NOW,
 			newId: ids(),
+			history: "apply",
 		}),
 	);
 	const rows = plan.steps.flatMap((step) =>
@@ -609,6 +611,7 @@ test("a program archived in the file is created archived and not offered; an exi
 			today: TODAY,
 			now: NOW,
 			newId: ids(),
+			history: "apply",
 		}),
 	);
 	assert.equal(
@@ -621,11 +624,21 @@ test("a program archived in the file is created archived and not offered; an exi
 test("planning the same file again plans nothing", () => {
 	const doc = parsed(EXAMPLE);
 	const first = planned(
-		planImport(doc, emptyContext(), { today: TODAY, now: NOW, newId: ids() }),
+		planImport(doc, emptyContext(), {
+			today: TODAY,
+			now: NOW,
+			newId: ids(),
+			history: "apply",
+		}),
 	);
 	const after = apply(emptyContext(), first.steps);
 	const second = planned(
-		planImport(doc, after, { today: TODAY, now: NOW, newId: ids() }),
+		planImport(doc, after, {
+			today: TODAY,
+			now: NOW,
+			newId: ids(),
+			history: "apply",
+		}),
 	);
 	assert.deepEqual(second.steps, []);
 	// Nothing created: nothing to follow
@@ -643,13 +656,23 @@ test("planning the same file again plans nothing", () => {
 test("an import cut short is completed by the same file", () => {
 	const doc = parsed(EXAMPLE);
 	const first = planned(
-		planImport(doc, emptyContext(), { today: TODAY, now: NOW, newId: ids() }),
+		planImport(doc, emptyContext(), {
+			today: TODAY,
+			now: NOW,
+			newId: ids(),
+			history: "apply",
+		}),
 	);
 	// The run stopped after the first day: its exercises and everything after are missing
 	const cut = first.steps.findIndex((step) => step.kind === "slots");
 	const partial = apply(emptyContext(), first.steps.slice(0, cut));
 	const resumed = planned(
-		planImport(doc, partial, { today: TODAY, now: NOW, newId: ids() }),
+		planImport(doc, partial, {
+			today: TODAY,
+			now: NOW,
+			newId: ids(),
+			history: "apply",
+		}),
 	);
 	assert.deepEqual(
 		resumed.steps.map((step) => step.kind),
@@ -666,8 +689,14 @@ test("an import cut short is completed by the same file", () => {
 	);
 	const done = apply(partial, resumed.steps);
 	assert.deepEqual(
-		planned(planImport(doc, done, { today: TODAY, now: NOW, newId: ids() }))
-			.steps,
+		planned(
+			planImport(doc, done, {
+				today: TODAY,
+				now: NOW,
+				newId: ids(),
+				history: "apply",
+			}),
+		).steps,
 		[],
 	);
 });
@@ -1546,7 +1575,12 @@ function exportOf(ctx: ImportContext) {
 test("the export of a pathway reads back into an empty account as the same pathway", () => {
 	const doc = parsed(EXAMPLE);
 	const first = planned(
-		planImport(doc, emptyContext(), { today: TODAY, now: NOW, newId: ids() }),
+		planImport(doc, emptyContext(), {
+			today: TODAY,
+			now: NOW,
+			newId: ids(),
+			history: "apply",
+		}),
 	);
 	const account = apply(emptyContext(), first.steps);
 	const pathway = account.pathways[0];
@@ -1572,7 +1606,12 @@ test("the export of a pathway reads back into an empty account as the same pathw
 		}),
 	);
 	const second = planned(
-		planImport(again, emptyContext(), { today: TODAY, now: NOW, newId: ids() }),
+		planImport(again, emptyContext(), {
+			today: TODAY,
+			now: NOW,
+			newId: ids(),
+			history: "apply",
+		}),
 	);
 	const copy = apply(emptyContext(), second.steps);
 	assert.deepEqual(exportOf(copy), exported);
@@ -1882,7 +1921,13 @@ const PLACES_FILE = {
 	format: "hero-app.export",
 	version: 4,
 	places: [
-		{ name: "Lieu A", equipment: ["dumbbell", "bands"], band_levels: 5, dumbbell_min_kg: 2, dumbbell_step_kg: 2 },
+		{
+			name: "Lieu A",
+			equipment: ["dumbbell", "bands"],
+			band_levels: 5,
+			dumbbell_min_kg: 2,
+			dumbbell_step_kg: 2,
+		},
 		{ name: "Lieu B" },
 	],
 	programs: [
@@ -1895,7 +1940,15 @@ const PLACES_FILE = {
 						{
 							movement: "Autre mouvement",
 							alternatives: [
-								{ movement: "Alias 1", reason: "equipment", label: "Version A", sets: 2, rep_min: 15, rep_max: 20, load_kg: 3 },
+								{
+									movement: "Alias 1",
+									reason: "equipment",
+									label: "Version A",
+									sets: 2,
+									rep_min: 15,
+									rep_max: 20,
+									load_kg: 3,
+								},
 							],
 						},
 					],
@@ -1909,7 +1962,13 @@ const PLACES_FILE = {
 			place: "Lieu A",
 			program: "Programme A",
 			program_day: "Jour 1",
-			exercises: [{ movement: "Alias 1", variant_of: "Autre mouvement", sets: [{ load_kg: 3, reps: 15 }] }],
+			exercises: [
+				{
+					movement: "Alias 1",
+					variant_of: "Autre mouvement",
+					sets: [{ load_kg: 3, reps: 15 }],
+				},
+			],
 		},
 	],
 };
@@ -1922,23 +1981,42 @@ test("places, a variant's dose and a session's place are imported; a place alrea
 			newId: ids(),
 		}),
 	);
-	const places = plan.steps.flatMap((step) => (step.kind === "places" ? step.rows : []));
+	const places = plan.steps.flatMap((step) =>
+		step.kind === "places" ? step.rows : [],
+	);
 	assert.deepEqual(
-		places.map((place) => [place.name, place.equipment, place.band_levels, place.dumbbell_min_kg, place.position]),
+		places.map((place) => [
+			place.name,
+			place.equipment,
+			place.band_levels,
+			place.dumbbell_min_kg,
+			place.position,
+		]),
 		[
 			["Lieu A", ["dumbbell", "bands"], 5, 2, 0],
 			["Lieu B", [], null, null, 1],
 		],
 	);
-	const slots = plan.steps.flatMap((step) => (step.kind === "slots" ? step.slots : []));
+	const slots = plan.steps.flatMap((step) =>
+		step.kind === "slots" ? step.slots : [],
+	);
 	assert.deepEqual(slots[0].alternatives, [
 		{
 			movement_id: "lib-1",
 			reason: "equipment",
-			dose: { label: "Version A", set_count: 2, rep_min: 15, rep_max: 20, hold_seconds: null, load_kg: 3 },
+			dose: {
+				label: "Version A",
+				set_count: 2,
+				rep_min: 15,
+				rep_max: 20,
+				hold_seconds: null,
+				load_kg: 3,
+			},
 		},
 	]);
-	const sessions = plan.steps.flatMap((step) => (step.kind === "sessions" ? step.sessions : []));
+	const sessions = plan.steps.flatMap((step) =>
+		step.kind === "sessions" ? step.sessions : [],
+	);
 	assert.equal(sessions[0].row?.place_id, places[0].id);
 
 	// The account already has « lieu a »: kept as it is, the session goes there
@@ -1948,18 +2026,32 @@ test("places, a variant's dose and a session's place are imported; a place alrea
 			{
 				...emptyContext(),
 				places: [
-					{ id: "place-1", name: "lieu a", equipment: [], band_levels: null, dumbbell_min_kg: null, dumbbell_step_kg: null },
+					{
+						id: "place-1",
+						name: "lieu a",
+						equipment: [],
+						band_levels: null,
+						dumbbell_min_kg: null,
+						dumbbell_step_kg: null,
+					},
 				],
 			},
 			{ today: TODAY, now: NOW, newId: ids() },
 		),
 	);
 	assert.deepEqual(
-		again.steps.flatMap((step) => (step.kind === "places" ? step.rows.map((row) => row.name) : [])),
+		again.steps.flatMap((step) =>
+			step.kind === "places" ? step.rows.map((row) => row.name) : [],
+		),
 		["Lieu B"],
 	);
-	assert.deepEqual(again.summary.places, { created: ["Lieu B"], existing: ["Lieu A"] });
-	const placed = again.steps.flatMap((step) => (step.kind === "sessions" ? step.sessions : []));
+	assert.deepEqual(again.summary.places, {
+		created: ["Lieu B"],
+		existing: ["Lieu A"],
+	});
+	const placed = again.steps.flatMap((step) =>
+		step.kind === "sessions" ? step.sessions : [],
+	);
 	assert.equal(placed[0].row?.place_id, "place-1");
 });
 
@@ -1973,10 +2065,22 @@ test("a variant's range is checked; an alternative without a dose plans none", (
 			"programs[0].days[0].slots[0].alternatives[0].rep_max : doit valoir au moins « rep_min »",
 		]);
 	const bare = structuredClone(PLACES_FILE);
-	bare.programs[0].days[0].slots[0].alternatives = [{ movement: "Alias 1" } as never];
-	const plan = planned(planImport(parsed(JSON.stringify(bare)), emptyContext(), { today: TODAY, now: NOW, newId: ids() }));
-	const slots = plan.steps.flatMap((step) => (step.kind === "slots" ? step.slots : []));
-	assert.deepEqual(slots[0].alternatives, [{ movement_id: "lib-1", reason: null }]);
+	bare.programs[0].days[0].slots[0].alternatives = [
+		{ movement: "Alias 1" } as never,
+	];
+	const plan = planned(
+		planImport(parsed(JSON.stringify(bare)), emptyContext(), {
+			today: TODAY,
+			now: NOW,
+			newId: ids(),
+		}),
+	);
+	const slots = plan.steps.flatMap((step) =>
+		step.kind === "slots" ? step.slots : [],
+	);
+	assert.deepEqual(slots[0].alternatives, [
+		{ movement_id: "lib-1", reason: null },
+	]);
 	assert.equal(plan.summary.places?.created.length, 2);
 });
 
@@ -1989,8 +2093,22 @@ test("the export writes places, variants' doses and where each session was done,
 		pathways: [],
 		activeProgramId: null,
 		places: [
-			{ name: "Lieu B", position: 1, equipment: [], band_levels: null, dumbbell_min_kg: null, dumbbell_step_kg: null },
-			{ name: "Lieu A", position: 0, equipment: ["bands"], band_levels: 4, dumbbell_min_kg: null, dumbbell_step_kg: null },
+			{
+				name: "Lieu B",
+				position: 1,
+				equipment: [],
+				band_levels: null,
+				dumbbell_min_kg: null,
+				dumbbell_step_kg: null,
+			},
+			{
+				name: "Lieu A",
+				position: 0,
+				equipment: ["bands"],
+				band_levels: 4,
+				dumbbell_min_kg: null,
+				dumbbell_step_kg: null,
+			},
 		],
 		programs: [
 			{
@@ -2022,7 +2140,14 @@ test("the export writes places, variants' doses and where each session was done,
 								movement: { name: "Autre mouvement" },
 								finisher_movement: null,
 								alternatives: [
-									{ position: 1, reason: null, movement: { name: "Alias 1" }, set_count: 2, hold_seconds: 5, label: null },
+									{
+										position: 1,
+										reason: null,
+										movement: { name: "Alias 1" },
+										set_count: 2,
+										hold_seconds: 5,
+										label: null,
+									},
 								],
 								set_prescriptions: [],
 							},
@@ -2066,10 +2191,19 @@ test("the export writes places, variants' doses and where each session was done,
 	assert.equal(data.sessions[0].exercises?.[0].variant_of, "Autre mouvement");
 
 	const plan = planned(
-		planImport(parsed(JSON.stringify(data)), emptyContext(), { today: TODAY, now: NOW, newId: ids() }),
+		planImport(parsed(JSON.stringify(data)), emptyContext(), {
+			today: TODAY,
+			now: NOW,
+			newId: ids(),
+		}),
 	);
-	assert.deepEqual(plan.summary.places, { created: ["Lieu A", "Lieu B"], existing: [] });
-	const slots = plan.steps.flatMap((step) => (step.kind === "slots" ? step.slots : []));
+	assert.deepEqual(plan.summary.places, {
+		created: ["Lieu A", "Lieu B"],
+		existing: [],
+	});
+	const slots = plan.steps.flatMap((step) =>
+		step.kind === "slots" ? step.slots : [],
+	);
 	assert.deepEqual(slots[0].alternatives[0].dose, {
 		label: null,
 		set_count: 2,
@@ -2270,4 +2404,105 @@ test("a performance within the tolerance is imported and read back", () => {
 		movements: new Map(account.movements.map((m) => [m.id, m.name])),
 	});
 	assert.deepEqual(exported, file.pathways);
+});
+
+test("the import never starts a pathway unless the user chose to carry on from the file", () => {
+	const file = (archived: boolean) =>
+		parsed(
+			JSON.stringify({
+				format: "hero-app.pathway",
+				version: 1,
+				pathways: [
+					{
+						name: "Parcours exemple",
+						archived,
+						stages: [{ name: "Étape 1" }, { name: "Étape 2" }],
+						history: [
+							{ kind: "start", stage: "Étape 1", effective_on: "2026-12-01" },
+							{ kind: "advance", stage: "Étape 2", effective_on: "2026-12-03" },
+						],
+					},
+				],
+			}),
+		);
+	const planWith = (
+		doc: ImportDocument,
+		ctx: ImportContext,
+		history?: "leave" | "apply",
+	) =>
+		planned(
+			planImport(doc, ctx, { today: TODAY, now: NOW, newId: ids(), history }),
+		);
+	const starts = [
+		{
+			name: "Parcours exemple",
+			startedOn: "2026-12-01",
+			stageName: "Étape 2",
+		},
+	];
+
+	// Nothing said: not started, and offered to be
+	const left = planWith(file(false), emptyContext());
+	assert.equal(
+		left.steps.some((step) => step.kind === "history"),
+		false,
+	);
+	assert.equal(left.summary.transitions, 0);
+	assert.deepEqual(left.fileStarts, starts);
+	assert.deepEqual(
+		left.followUp.pathways.map((row) => row.name),
+		["Parcours exemple"],
+	);
+
+	// Chosen: written, and nothing left to start
+	const applied = planWith(file(false), emptyContext(), "apply");
+	assert.equal(applied.summary.transitions, 2);
+	assert.deepEqual(applied.fileStarts, starts);
+	assert.deepEqual(applied.followUp.pathways, []);
+
+	// The same file later, the pathway still not started: the choice is offered again
+	const later = apply(emptyContext(), left.steps);
+	assert.deepEqual(planWith(file(false), later).steps, []);
+	assert.deepEqual(planWith(file(false), later).fileStarts, starts);
+	assert.equal(planWith(file(false), later, "apply").summary.transitions, 2);
+
+	// Archived: followed by nobody, its history is kept without a question
+	const archived = planWith(file(true), emptyContext());
+	assert.equal(archived.summary.transitions, 2);
+	assert.deepEqual(archived.fileStarts, []);
+	assert.deepEqual(archived.followUp.pathways, []);
+});
+
+test("a later file without a history leaves a started pathway as it is, and offers no start", () => {
+	const file = (history?: unknown[]) =>
+		parsed(
+			JSON.stringify({
+				format: "hero-app.pathway",
+				version: 1,
+				pathways: [
+					{ name: "Parcours exemple", stages: [{ name: "Étape 1" }], history },
+				],
+			}),
+		);
+	const plan = (doc: ImportDocument, ctx: ImportContext) =>
+		planned(
+			planImport(doc, ctx, {
+				today: TODAY,
+				now: NOW,
+				newId: ids(),
+				history: "apply",
+			}),
+		);
+	const started = apply(
+		emptyContext(),
+		plan(
+			file([{ kind: "start", stage: "Étape 1", effective_on: "2026-12-01" }]),
+			emptyContext(),
+		).steps,
+	);
+	const next = plan(file(), started);
+	assert.equal(started.pathways[0].transitions.length, 1);
+	assert.deepEqual(next.steps, []);
+	assert.deepEqual(next.fileStarts, []);
+	assert.deepEqual(next.followUp.pathways, []);
 });
