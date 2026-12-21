@@ -5,6 +5,8 @@ import type { ActiveDay } from "../pathway/model.ts";
 import { pathwayState, timeline } from "../pathway/position.ts";
 import { slotDoseLine } from "../program/dose-text.ts";
 import {
+	conditionCount,
+	conditionsText,
 	dayCadenceText,
 	dayNameInStage,
 	headlineGoal,
@@ -179,6 +181,36 @@ test("toNextText: one sentence, never a decision", () => {
 		text(7, 7, { kind: "alert", reasons: ["x"] }),
 		"7 conditions sur 7 remplies.",
 	);
+});
+
+test("conditionCount: a group counts for one, watch rules and other stages for none", () => {
+	const criterion = (
+		stage_id: string | null,
+		group_id: string | null = null,
+		role: "advance" | "watch" = "advance",
+	) => ({ stage_id, group_id, role });
+	const groups = [
+		{ id: "g1", stage_id: "s1" },
+		{ id: "g2", stage_id: "s2" },
+	];
+	assert.equal(
+		conditionCount(
+			[
+				criterion("s1"),
+				criterion("s1", "g1"),
+				criterion("s1", "g1"),
+				criterion("s1", null, "watch"),
+				criterion(null, null, "watch"),
+				criterion("s2"),
+			],
+			groups,
+			"s1",
+		),
+		2,
+	);
+	assert.equal(conditionsText(0), "Quand tu le décides");
+	assert.equal(conditionsText(1), "1 condition, comptée quand tu y seras");
+	assert.equal(conditionsText(7), "7 conditions, comptées quand tu y seras");
 });
 
 test("outsideDays: linked to no stage, with exercises, the regular ones first", () => {

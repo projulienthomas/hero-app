@@ -163,6 +163,36 @@ export function toNextText(input: {
 	return `${plural(input.met, "condition")} sur ${input.total} ${input.met > 1 ? "remplies" : "remplie"}.`;
 }
 
+/**
+ * How many conditions lead out of a stage: each of its own, and one for a group (« au moins 2 sur 3 »),
+ * as the evaluation counts them
+ */
+export function conditionCount(
+	criteria: {
+		stage_id: string | null;
+		group_id: string | null;
+		role: "advance" | "watch";
+	}[],
+	groups: { id: string; stage_id: string }[],
+	stageId: string,
+): number {
+	const own = groups.filter((group) => group.stage_id === stageId);
+	const alone = criteria.filter(
+		(criterion) =>
+			criterion.stage_id === stageId &&
+			criterion.role === "advance" &&
+			!own.some((group) => group.id === criterion.group_id),
+	);
+	return alone.length + own.length;
+}
+
+/** The conditions of a stage that is not current: « 7 conditions, comptées quand tu y seras » */
+export function conditionsText(count: number): string {
+	return count === 0
+		? "Quand tu le décides"
+		: `${plural(count, "condition")}, ${count > 1 ? "comptées" : "comptée"} quand tu y seras`;
+}
+
 export type OutsideDay<D extends ActiveDay = ActiveDay> = {
 	day: D;
 	/** The day's name, after its program's when several programs have one of that name */

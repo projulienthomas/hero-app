@@ -43,6 +43,8 @@ import {
 	useUndoTransition,
 } from "@/lib/queries/pathways";
 import {
+	conditionCount,
+	conditionsText,
 	dayNameInStage,
 	placeText,
 	stagePlaceText,
@@ -329,9 +331,6 @@ export default function StageScreen() {
 			transition.from_stage_id === stage.id,
 	);
 	const next = nextStage(pathway.stages, stage.id);
-	const conditionCount =
-		ownCriteria.filter((c) => !ownGroups.some((g) => g.id === c.group_id))
-			.length + ownGroups.length;
 	const hasTriggered =
 		evaluation?.watch.some((result) => result.status === "met") ?? false;
 	const evaluatedWatch =
@@ -545,7 +544,13 @@ export default function StageScreen() {
 											total: evaluation.total,
 											proposal,
 										})
-									: `${conditionCount} ${conditionCount > 1 ? "conditions" : "condition"}`
+									: conditionsText(
+											conditionCount(
+												pathway.criteria,
+												pathway.groups,
+												stage.id,
+											),
+										)
 							}
 							isInitiallyOpen={proposal?.kind === "confirm_needed"}
 						>

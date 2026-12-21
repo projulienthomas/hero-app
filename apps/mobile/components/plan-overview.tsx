@@ -20,7 +20,10 @@ import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import type { ActiveDay, DayKey } from "@/lib/pathway/model";
 import type { TimelineSegment } from "@/lib/pathway/position";
+import { pathwaySizeText } from "@/lib/pathway/start";
 import {
+	conditionCount,
+	conditionsText,
 	dayNameInStage,
 	namesText,
 	placeText,
@@ -196,8 +199,8 @@ function CurrentStage(props: {
 function OtherStage(props: {
 	segment: TimelineSegment;
 	sessions: SessionListItem[];
-	/** « phase » or « étape » */
-	word: string;
+	/** How many conditions lead to the next stage */
+	conditions: number;
 }) {
 	const router = useRouter();
 	const colors = useThemeColors();
@@ -236,14 +239,20 @@ function OtherStage(props: {
 					<Pressable
 						onPress={() => router.push(`/stage/${props.segment.stageId}`)}
 						accessibilityRole="button"
+						accessibilityHint="Ouvre le détail"
 						className={cn(
 							"min-h-14 flex-row items-center gap-3 py-3 active:opacity-70",
 							props.sessions.length > 0 && "border-t border-border",
 						)}
 					>
-						<Text className="flex-1 text-base text-accent">
-							Tout sur cette {props.word}
-						</Text>
+						<View className="flex-1 gap-0.5">
+							<Text className="text-base font-medium">
+								Pour passer à la suite
+							</Text>
+							<Text className="text-sm text-muted">
+								{conditionsText(props.conditions)}
+							</Text>
+						</View>
 						<ChevronRight size={18} color={colors.mutedForeground} />
 					</Pressable>
 				</View>
@@ -294,7 +303,6 @@ function WholeProgram(props: {
 	const segments = overview.segments;
 	const state = overview.state;
 	const total = totalLengthText(pathway.stages);
-	const word = stageWords(pathway.stages).one;
 	const isBehind = (segment: TimelineSegment) =>
 		segment.state === "past" || segment.state === "skipped";
 	const sessionsOf = (segment: TimelineSegment): SessionListItem[] => {
@@ -314,6 +322,11 @@ function WholeProgram(props: {
 					<Text className="text-2xl font-semibold" accessibilityRole="header">
 						{placeText(pathway.stages, state)}
 					</Text>
+					{state.status === "not_started" && (
+						<Text className="text-sm text-muted">
+							{pathwaySizeText(pathway.stages)}
+						</Text>
+					)}
 					{props.goal && (
 						<Text className="text-sm text-muted">Objectif : {props.goal}</Text>
 					)}
@@ -327,10 +340,6 @@ function WholeProgram(props: {
 					</View>
 				)}
 			</View>
-
-			{state.status === "not_started" && (
-				<StartPathway pathway={pathway} today={props.today} hideName />
-			)}
 
 			<View>
 				{segments.map((segment, index) => (
@@ -350,7 +359,11 @@ function WholeProgram(props: {
 							<OtherStage
 								segment={segment}
 								sessions={sessionsOf(segment)}
-								word={word}
+								conditions={conditionCount(
+									pathway.criteria,
+									pathway.groups,
+									segment.stageId,
+								)}
 							/>
 						)}
 					</RailRow>
@@ -383,13 +396,18 @@ function WholeProgram(props: {
 					</View>
 				</RailRow>
 			</View>
+
+			{/* Under the stages: the whole program is seen before the one tap that commits */}
+			{state.status === "not_started" && (
+				<StartPathway pathway={pathway} today={props.today} hideName />
+			)}
 		</>
 	);
 }
 
 // The Programme tab: the whole program on one screen, from its first stage to its end, with where the
-// user is in it. Under it, closed: what runs beside it and the sessions of no stage; then the links to
-// change the program.
+// user is in it. Under it, closed: what runs beside it and the sessions of no stage; then the way to
+// the journal, the progress, the settings and what changes the program.
 export function PlanOverview(props: {
 	main: PathwayWithOverview | null;
 	tracks: PathwayWithOverview[];
@@ -472,7 +490,31 @@ export function PlanOverview(props: {
 			)}
 
 			<View className="gap-2">
-				<SectionTitle title="Modifier" />
+				<SectionTitle title="Suivre" />
+				<View className="rounded-card bg-surface px-4">
+					<LinkRow
+						label="Journal"
+						detail="Ce que tu notes, jour par jour"
+						isFirst
+						onPress={() => router.push("/journal")}
+					/>
+					<LinkRow
+						label="Progrès et bilans"
+						detail="Résumé de la semaine, séances faites"
+						isFirst={false}
+						onPress={() => router.push("/progress")}
+					/>
+					<LinkRow
+						label="Courbes"
+						detail="L’évolution de ce que tu notes"
+						isFirst={false}
+						onPress={() => router.push("/journal-charts")}
+					/>
+				</View>
+			</View>
+
+			<View className="gap-2">
+				<SectionTitle title="Régler" />
 				<View className="rounded-card bg-surface px-4">
 					<LinkRow
 						label="Séances et exercices"
@@ -492,6 +534,11 @@ export function PlanOverview(props: {
 						label="Objectifs"
 						isFirst={false}
 						onPress={() => router.push("/plans")}
+					/>
+					<LinkRow
+						label="Réglages"
+						isFirst={false}
+						onPress={() => router.push("/settings")}
 					/>
 				</View>
 			</View>
