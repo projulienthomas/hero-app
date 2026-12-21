@@ -98,11 +98,14 @@ export default function StageScreen() {
 	);
 	const stage = pathway?.stages.find((item) => item.id === params.id);
 
-	if (data.isLoading || data.error || !pathway || !stage) {
+	// The stage shows as soon as it is read, mostly at once from the tab's cache; what is counted from
+	// the journal and the sessions follows
+	const isLoading = data.pathways.isLoading || data.programs.isLoading;
+	if (isLoading || data.error || !pathway || !stage) {
 		return (
 			<Screen
 				state={{
-					isLoading: data.isLoading,
+					isLoading,
 					error: data.error
 						? errorMessage(data.error, "Impossible de charger cette étape.")
 						: "Cette étape n’existe plus.",
@@ -126,8 +129,9 @@ export default function StageScreen() {
 	const overview = overviewOf(pathway, journal, data.snoozes);
 	const state = overview.state;
 	const isCurrent = state.status === "active" && state.stageId === stage.id;
-	const evaluation = isCurrent ? overview.evaluation : null;
-	const proposal = isCurrent ? overview.proposal : null;
+	const isCounted = isCurrent && !data.isLoading;
+	const evaluation = isCounted ? overview.evaluation : null;
+	const proposal = isCounted ? overview.proposal : null;
 	const segment = overview.segments.find((item) => item.stageId === stage.id);
 	const ordered = orderedTransitions(pathway.transitions, "9999-12-31");
 	const last = ordered[ordered.length - 1] ?? null;
