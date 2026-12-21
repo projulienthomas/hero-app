@@ -409,7 +409,10 @@ const slotSchema = z
 	})
 	.strict()
 	.superRefine((value, ctx) => {
-		if (value.progression_step != null && value.progression_rule !== "duration") {
+		if (
+			value.progression_step != null &&
+			value.progression_rule !== "duration"
+		) {
 			ctx.addIssue({
 				code: z.ZodIssueCode.custom,
 				path: ["progression_step"],
@@ -540,8 +543,14 @@ const performanceCriterion = z
 		movement: text(200),
 		measure: z.enum(["reps", "duration", "weight"]),
 		/** Sets of one session that must reach the target (1 when missing) */
-		sets: integer(PERFORMANCE_LIMITS.sets.min, PERFORMANCE_LIMITS.sets.max).nullish(),
-		reps: integer(PERFORMANCE_LIMITS.reps.min, PERFORMANCE_LIMITS.reps.max).nullish(),
+		sets: integer(
+			PERFORMANCE_LIMITS.sets.min,
+			PERFORMANCE_LIMITS.sets.max,
+		).nullish(),
+		reps: integer(
+			PERFORMANCE_LIMITS.reps.min,
+			PERFORMANCE_LIMITS.reps.max,
+		).nullish(),
 		weight: z
 			.number()
 			.min(PERFORMANCE_LIMITS.weight.min)

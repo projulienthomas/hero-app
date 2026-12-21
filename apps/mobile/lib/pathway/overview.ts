@@ -33,6 +33,8 @@ export type PathwayInput = {
 	id: string;
 	name: string;
 	archived_at: string | null;
+	/** The plan it is in (ADR-0011) */
+	plan_id?: string | null;
 	baseline_from: DayKey | null;
 	baseline_to: DayKey | null;
 	stages: (Stage & { day_ids: string[] })[];
@@ -149,7 +151,10 @@ export function overviewOf(
 export function stageLinks(
 	pathways: PathwayInput[],
 	today: DayKey,
-): { stageDays: StageDay[]; states: PathwayState[] } {
+): {
+	stageDays: StageDay[];
+	states: (PathwayState & { planId: string | null })[];
+} {
 	const current = currentPathways(pathways);
 	return {
 		stageDays: current.flatMap((pathway) =>
@@ -160,9 +165,10 @@ export function stageLinks(
 				})),
 			),
 		),
-		states: current.map((pathway) =>
-			pathwayState(pathway.id, pathway.stages, pathway.transitions, today),
-		),
+		states: current.map((pathway) => ({
+			...pathwayState(pathway.id, pathway.stages, pathway.transitions, today),
+			planId: pathway.plan_id ?? null,
+		})),
 	};
 }
 

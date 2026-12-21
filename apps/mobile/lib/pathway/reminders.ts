@@ -69,7 +69,7 @@ export const reminderDayText = (afterDays: number) => `Jour ${afterDays + 1}`;
 
 /**
  * When a reminder stands, in words: "Aujourd’hui", "Depuis le 3 déc.", "Le 10 déc. · dans 5 jours",
- * "Fait le 3 déc.", "Jour 43 du parcours" before the start. `format` writes a day (shortDay on screen).
+ * "Fait le 3 déc.", "Jour 43 du programme" before the start. `format` writes a day (shortDay on screen).
  */
 export function reminderWhenText(
 	state: ReminderState,
@@ -80,7 +80,7 @@ export function reminderWhenText(
 		return `Fait le ${format(state.reminder.done_on)}`;
 	}
 	if (state.day === null) {
-		return `${reminderDayText(state.reminder.after_days)} du parcours`;
+		return `${reminderDayText(state.reminder.after_days)} du programme`;
 	}
 	const gap = daysBetween(today, state.day);
 	if (gap === 0) return "Aujourd’hui";
@@ -136,7 +136,7 @@ export function validateReminderDraft(
 	) {
 		return {
 			ok: false,
-			message: `Indique le jour du parcours, de 1 à ${REMINDER_MAX_DAYS + 1}.`,
+			message: `Indique le jour du programme, de 1 à ${REMINDER_MAX_DAYS + 1}.`,
 			field: "day",
 		};
 	}

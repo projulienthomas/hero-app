@@ -255,7 +255,10 @@ test("reps: met once one session holds every set at the target, with the load as
 	]);
 	const result = evaluateCriterion(threeByTwenty, context(light));
 	assert.equal(result.status, "not_met");
-	assert.equal(result.text, "Actuel : aucune série à 0,5 kg ou plus (3×20 requis)");
+	assert.equal(
+		result.text,
+		"Actuel : aucune série à 0,5 kg ou plus (3×20 requis)",
+	);
 });
 
 test("performance: nothing logged is insufficient data, never a failure", () => {
@@ -280,8 +283,10 @@ test("performance: the window ends today and never reaches before the stage", ()
 	// Since the stage began: the session of June 10 counts, the one before the stage never does
 	assert.equal(evaluateCriterion(threeByTwenty, context(facts)).status, "met");
 	assert.equal(
-		evaluateCriterion(threeByTwenty, context(facts, { enteredOn: "2026-06-11" }))
-			.status,
+		evaluateCriterion(
+			threeByTwenty,
+			context(facts, { enteredOn: "2026-06-11" }),
+		).status,
 		"insufficient_data",
 	);
 	// Over the last 14 days only
@@ -304,10 +309,8 @@ test("performance: the window ends today and never reaches before the stage", ()
 		]),
 	]);
 	assert.equal(
-		evaluateCriterion(
-			{ ...threeByTwenty, window_days: 1 },
-			context(lateNight),
-		).status,
+		evaluateCriterion({ ...threeByTwenty, window_days: 1 }, context(lateNight))
+			.status,
 		"met",
 	);
 });
@@ -361,8 +364,16 @@ test("the best of the window: most sets that count, then the most the last of th
 		threeByTwenty,
 		performanceFacts([
 			exercise("m1", local(2026, 6, 20), [reps(25, 1), reps(25, 1)]),
-			exercise("m1", local(2026, 6, 21), [reps(15, 1), reps(17, 1), reps(16, 1)]),
-			exercise("m1", local(2026, 6, 22), [reps(14, 1), reps(16, 1), reps(30, 1)]),
+			exercise("m1", local(2026, 6, 21), [
+				reps(15, 1),
+				reps(17, 1),
+				reps(16, 1),
+			]),
+			exercise("m1", local(2026, 6, 22), [
+				reps(14, 1),
+				reps(16, 1),
+				reps(30, 1),
+			]),
 		]),
 	);
 	assert.deepEqual(best, { sets: 3, value: 15 });
@@ -439,7 +450,12 @@ test("a performance criterion counts toward passing the stage", () => {
 		exercise("m1", local(2026, 6, 25), [reps(20, 1), reps(20, 1), reps(20, 1)]),
 	]);
 	const minDays = criterion({ id: "d", kind: "min_days", count_min: 7 });
-	const stage = evaluateStage("e1", [threeByTwenty, minDays], [], context(facts));
+	const stage = evaluateStage(
+		"e1",
+		[threeByTwenty, minDays],
+		[],
+		context(facts),
+	);
 	assert.equal(stage.met, 2);
 	assert.equal(stage.passable, true);
 	const before = evaluateStage("e1", [threeByTwenty, minDays], [], context([]));
@@ -453,9 +469,10 @@ test("the movements performance criteria read, with their names", () => {
 		...threeByTwenty,
 		movement: { name: "Exercice B" },
 	};
-	assert.deepEqual(criterionMovements([named, criterion({ id: "m", kind: "manual" })]), [
-		{ id: "m1", name: "Exercice B" },
-	]);
+	assert.deepEqual(
+		criterionMovements([named, criterion({ id: "m", kind: "manual" })]),
+		[{ id: "m1", name: "Exercice B" }],
+	);
 	const pathway = (archived: string | null, movementId: string) => ({
 		id: movementId,
 		name: "Parcours A",
@@ -486,7 +503,9 @@ test("baseline in percent: the difference over the baseline's average", () => {
 		value_text: null,
 	});
 	const series = (to: string, values: number[]) =>
-		values.map((value, i) => valued("a", addDays(to, i - values.length + 1), value));
+		values.map((value, i) =>
+			valued("a", addDays(to, i - values.length + 1), value),
+		);
 	const rule = criterion({
 		id: "b1",
 		kind: "indicator",
@@ -513,11 +532,16 @@ test("baseline in percent: the difference over the baseline's average", () => {
 		met.text,
 		"Écart avec la référence : -33,3 % (-30 % ou moins requis)",
 	);
-	assert.equal(evaluateCriterion({ ...rule, threshold: -40 }, ctx).status, "not_met");
+	assert.equal(
+		evaluateCriterion({ ...rule, threshold: -40 }, ctx).status,
+		"not_met",
+	);
 	// The same rule in absolute reads the difference in the indicator's unit, as before
 	assert.equal(
-		evaluateCriterion({ ...rule, reference_mode: "absolute", threshold: -1 }, ctx)
-			.value,
+		evaluateCriterion(
+			{ ...rule, reference_mode: "absolute", threshold: -1 },
+			ctx,
+		).value,
 		-2,
 	);
 	assert.equal(
@@ -585,7 +609,11 @@ test("the editor: a performance criterion's checks, mirroring the database", () 
 	});
 	assert.equal(asDuration.perf_reps, null);
 	assert.equal(asDuration.perf_duration_seconds, 30);
-	const asManual = cleanCriterion({ ...rule, kind: "manual", label: "Point A" });
+	const asManual = cleanCriterion({
+		...rule,
+		kind: "manual",
+		label: "Point A",
+	});
 	assert.equal(asManual.movement_id, null);
 	assert.equal(asManual.perf_metric, null);
 	assert.equal(asManual.perf_sets, null);
@@ -612,7 +640,9 @@ test("the editor: a performance criterion's checks, mirroring the database", () 
 	assert.equal(bad.field, "perf_target");
 
 	// A row read before the columns existed is an absolute, non-performance criterion
-	const old = criterionDraft(criterion({ id: "o", kind: "min_days", count_min: 3 }));
+	const old = criterionDraft(
+		criterion({ id: "o", kind: "min_days", count_min: 3 }),
+	);
 	assert.equal(old.reference_mode, "absolute");
 	assert.equal(old.movement_id, null);
 	// Switching away from the baseline goes back to absolute
@@ -746,20 +776,35 @@ test("baseline: a percentage at a threshold written with many decimals meets it"
 
 test("a variant done for a slot of the criterion's movement counts; a variant's own criterion does not count the slot", () => {
 	const variant = {
-		...exercise("m2", local(2026, 6, 20), [reps(20, 1), reps(20, 1), reps(20, 1)]),
+		...exercise("m2", local(2026, 6, 20), [
+			reps(20, 1),
+			reps(20, 1),
+			reps(20, 1),
+		]),
 		slot: { movement_id: "m1" },
 	};
-	const own = { ...exercise("m1", local(2026, 6, 21), [reps(5, 1)]), slot: { movement_id: "m1" } };
+	const own = {
+		...exercise("m1", local(2026, 6, 21), [reps(5, 1)]),
+		slot: { movement_id: "m1" },
+	};
 	const facts = performanceFacts([variant, own]);
 	assert.equal(facts[0].slotMovementId, "m1");
 	// Its own movement: no slotMovementId
 	assert.equal("slotMovementId" in facts[1], false);
 	assert.equal(evaluateCriterion(threeByTwenty, context(facts)).status, "met");
 	const onVariant = { ...threeByTwenty, id: "p2", movement_id: "m3" };
-	const another = { ...exercise("m1", local(2026, 6, 22), [reps(20, 1), reps(20, 1), reps(20, 1)]), slot: { movement_id: "m3" } };
+	const another = {
+		...exercise("m1", local(2026, 6, 22), [
+			reps(20, 1),
+			reps(20, 1),
+			reps(20, 1),
+		]),
+		slot: { movement_id: "m3" },
+	};
 	// m1 done for a slot of m3 counts for m3; m2 done for m1's slot never counts for m3
 	assert.equal(
-		evaluateCriterion(onVariant, context(performanceFacts([variant, another]))).status,
+		evaluateCriterion(onVariant, context(performanceFacts([variant, another])))
+			.status,
 		"met",
 	);
 	assert.equal(
