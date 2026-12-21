@@ -1,5 +1,10 @@
 import { set as setDate } from "date-fns";
-import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import {
+	Redirect,
+	useLocalSearchParams,
+	useNavigation,
+	useRouter,
+} from "expo-router";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, RefreshControl, View } from "react-native";
 
@@ -24,15 +29,16 @@ import {
 } from "@/lib/queries/sessions";
 import type { Session } from "@/lib/queries/types";
 import { celebrateSession } from "@/lib/session/celebrate";
-import type { SessionDraft } from "@/lib/session/draft";
-import { loadDraft } from "@/lib/session/draft-storage";
+import { hasWork, type SessionDraft } from "@/lib/session/draft";
+import { getDraft, loadDraft } from "@/lib/session/draft-storage";
 import {
 	primaryAction,
 	progressText,
 	sessionList,
 	type SessionRow,
 } from "@/lib/session/session-list";
-import { dropDraft, useFinishSession } from "@/lib/session/use-finish-session";
+import { dropDraft } from "@/lib/session/session-sync";
+import { useFinishSession } from "@/lib/session/use-finish-session";
 import { useThemeColors } from "@/lib/theme";
 import { CheckCircleIcon, PlayIcon, PlusIcon } from "lucide-react-native";
 import { createTapGuard } from "@/lib/tap-guard";
@@ -393,6 +399,21 @@ export default function SessionDetail() {
 		return navigation.addListener("focus", refreshDraft);
 	}, [navigation, params.id]);
 
+	// Done on this phone and not on the server yet: its own screen has all of it
+	const local = getDraft(params.id);
+	if (!session && local?.session && hasWork(local) && !local.discarded) {
+		return (
+			<Redirect
+				href={{
+					pathname: local.session.isQuick
+						? "/(protected)/quick-session"
+						: "/(protected)/guided-session",
+					params: { sessionId: params.id },
+				}}
+			/>
+		);
+	}
+
 	if (!session) {
 		// PGRST116: no such session (deleted, or not this account's); anything else is a load failure
 		const notFound =
@@ -447,7 +468,7 @@ export default function SessionDetail() {
 				pathname: "/logged-exercise/[id]",
 				params: { id: row.id },
 			});
-		else if (row.kind === "started") openRun(false);
+		else if (row.kind === "started") openRun(isQuick);
 		else if (row.alternatives > 0) setChoosingSlotId(row.slotId);
 		else startExercise(row.movementId, row.slotId);
 	};
@@ -462,11 +483,11 @@ export default function SessionDetail() {
 	const primaryLabel = !primary
 		? ""
 		: primary.kind === "start"
-			? "Commencer la séance"
+			? "Commencer"
 			: primary.kind === "resume"
 				? `Reprendre · ${primary.name}`
 				: primary.kind === "routine"
-					? "Ouvrir la routine"
+					? "Commencer"
 					: primary.kind === "add"
 						? "Ajouter un exercice"
 						: isCompleting
@@ -514,12 +535,6 @@ export default function SessionDetail() {
 											{primaryLabel}
 										</Button.Label>
 									</Button>
-									{primary.kind === "start" && (
-										<Text className="px-1 text-sm text-muted">
-											Pas à pas : l’objectif de chaque série, puis le repos
-											chronométré.
-										</Text>
-									)}
 								</View>
 							)}
 
@@ -583,8 +598,7 @@ export default function SessionDetail() {
 
 								{hasTodo && (
 									<Text className="px-1 text-sm text-muted">
-										Touche un exercice pour le saisir à la main, hors{" "}
-										{isQuick ? "routine" : "séance guidée"}.
+										Touche un exercice pour noter à la main ce que tu as fait.
 									</Text>
 								)}
 							</View>

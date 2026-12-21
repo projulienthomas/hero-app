@@ -8,6 +8,11 @@ import {
 
 import { supabase } from "@/config/supabase";
 import { addDays, dateOfDayKey } from "@/lib/journal/dates";
+import { allDrafts } from "@/lib/session/draft-storage";
+import {
+	isEmptySession,
+	withLocalSessions,
+} from "@/lib/session/local-sessions";
 import { sessionPreview } from "@/lib/session/preview";
 
 import {
@@ -116,23 +121,37 @@ export function usePreviousSession(currentId: string) {
 
 // The sessions from a local day to another, both included: their day, program day and whether they are
 // done, for what is due today, the streaks and the day-by-day view. Bounds are the device's local
-// midnights, so a session late in the evening stays on its day.
+// midnights, so a session late in the evening stays on its day. What the phone holds and the server does
+// not have yet is laid over it, and a session opened then left without an exercise is not in it
+// (lib/session/local-sessions.ts).
 export function useSessionsRange(from: string, to: string) {
 	return useQuery({
 		queryKey: [...queryKeys.sessions, "range", from, to],
 		// Another week or month keeps the previous one on screen until it arrives
 		placeholderData: keepPreviousData,
-		queryFn: (): Promise<SessionRangeItem[]> =>
-			fetchAllPages((first, last) =>
+		queryFn: async (): Promise<SessionRangeItem[]> => {
+			const rows = await fetchAllPages((first, last) =>
 				supabase
 					.from("sessions")
-					.select("id, program_day_id, date_session, ended_at, is_done, label")
+					.select(
+						"id, program_day_id, date_session, ended_at, is_done, label, logged_exercises(count)",
+					)
 					.gte("date_session", dateOfDayKey(from).toISOString())
 					.lt("date_session", dateOfDayKey(addDays(to, 1)).toISOString())
 					.order("date_session", { ascending: true })
 					.order("id", { ascending: true })
 					.range(first, last),
-			),
+			);
+			const drafts = allDrafts();
+			return withLocalSessions(
+				rows
+					.filter((row) => !isEmptySession(row, drafts))
+					.map(({ logged_exercises: _, ...row }) => row),
+				drafts,
+				from,
+				to,
+			);
+		},
 	});
 }
 
@@ -149,9 +168,14 @@ function listedSession(id: string): SessionWithExercises | undefined {
 
 // `preview`: until the session arrives, show what a cached list knows of it (isPlaceholderData).
 // Only for a screen that reads the header alone meanwhile: the guided session must wait for the real one.
-export function useSession(id: string, options: { preview?: boolean } = {}) {
+// `isLocal`: the server does not have it yet, nothing is asked.
+export function useSession(
+	id: string,
+	options: { preview?: boolean; isLocal?: boolean } = {},
+) {
 	return useQuery({
 		queryKey: queryKeys.session(id),
+		enabled: !options.isLocal,
 		placeholderData: options.preview ? () => listedSession(id) : undefined,
 		queryFn: async (): Promise<SessionWithExercises> =>
 			unwrap(

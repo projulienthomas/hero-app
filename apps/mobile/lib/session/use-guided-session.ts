@@ -1,6 +1,6 @@
 import { useIsRestoring } from "@tanstack/react-query";
 import { randomUUID } from "expo-crypto";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 
 import {
@@ -11,13 +11,18 @@ import {
 } from "@/lib/progression/engine";
 import { fitTargets, isBandLevel } from "@/lib/equipment/loads";
 import {
+	presetPlace,
 	resolveDay,
 	resolveSlot,
 	swapsOf,
 	variantBadge,
 } from "@/lib/equipment/resolve";
 import { prescriptionTemplate } from "@/lib/equipment/template";
-import { alternativeDone, slotWithVariantDose } from "@/lib/equipment/variant";
+import {
+	alternativeDone,
+	slotAsVariant,
+	slotWithVariantDose,
+} from "@/lib/equipment/variant";
 import { performanceHistory } from "@/lib/progression/history";
 import { DEFAULT_SET_COUNT, targetsFor } from "@/lib/progression/slot-targets";
 import { queryClient } from "@/lib/queries/client";
@@ -25,40 +30,55 @@ import { useLastPerformances } from "@/lib/queries/exercises";
 import { lastPerformedSets } from "@/lib/logged-sets";
 import { slotWithMovementSettings } from "@/lib/movement-settings";
 import { useMovementSettings } from "@/lib/queries/movements";
-import { usePlaces } from "@/lib/queries/places";
-import { useProgram } from "@/lib/queries/programs";
-import { useSession, useUpdateSession } from "@/lib/queries/sessions";
-import {
-	hasNoLoad,
-	type Movement,
-	type Slot,
-	type Trophy,
-} from "@/lib/queries/types";
+import { useLastPlaceId, usePlaces } from "@/lib/queries/places";
+import { useProgram, usePrograms } from "@/lib/queries/programs";
+import { useSession } from "@/lib/queries/sessions";
+import { hasNoLoad, type Movement, type Slot } from "@/lib/queries/types";
 
 import {
 	applyPlaceSwaps,
+	beginDraft,
 	completeStep,
 	createDraft,
 	currentIndex,
-	exercisesToSend,
+	draftSlots,
+	finishDraft,
 	goToStep,
-	hasUnsent,
+	hasWork,
 	isFinished,
-	markSent,
+	isKept,
+	isSlotComplete,
+	pickPlace,
 	setExerciseFeel,
 	setRest,
 	sidesInDraft,
 	skipLoggedElsewhere,
 	skipStep,
+	storePayloads,
 	swapMovement,
+	undoStep,
+	unsentExercises,
+	type ExercisePayload,
 	type SessionDraft,
 } from "./draft";
+import {
+	clearDraft,
+	getDraft,
+	loadDraft,
+	putDraft,
+	subscribeDrafts,
+	updateDraft,
+} from "./draft-storage";
 import type { Feel } from "./feel";
-import { loadDraft, saveDraft } from "./draft-storage";
+import {
+	entrySets,
+	prefilledEntry,
+	quickQueue,
+	type QuickEntry,
+} from "./quick-routine";
 import { adjustRest, type RestTimer } from "./rest";
 import { scheduleRestNotification } from "./rest-notification";
-import { createSendGate } from "./send-gate";
-import { dropDraft, useFinishSession } from "./use-finish-session";
+import { abandonSession, syncSession, useSyncStatus } from "./session-sync";
 import {
 	buildSetQueue,
 	partLabel,
@@ -128,55 +148,78 @@ function queueSlots(
 	});
 }
 
+const quickSlot = (slot: Slot) => ({
+	id: slot.id,
+	movementId: slot.movement_id,
+	measure: slot.movement.measure,
+	unilateral: slot.movement.unilateral,
+	set_prescriptions: slot.set_prescriptions,
+});
+
 /**
- * State of a guided session: the day's set queue, the draft kept on the device, the rest timer and
- * the writes to the server (one logged exercise per slot, retried until confirmed). ADR-0002.
+ * State of a session being done, from the look at it to its end: the day's steps (the sets of a guided
+ * session, the exercises of a « Routine express »), the draft kept on the device and the rest timer.
+ * Every change goes to the draft; session-sync.ts sends it, whatever this screen becomes. ADR-0002.
  */
 export function useGuidedSession(sessionId: string) {
-	const sessionQuery = useSession(sessionId);
+	const draft = useSyncExternalStore(subscribeDrafts, () =>
+		getDraft(sessionId),
+	);
+	const sync = useSyncStatus(sessionId);
+	// Opened by the app: all it needs is in the draft, the server is not waited for
+	const local = draft?.session ?? null;
+	const sessionQuery = useSession(sessionId, {
+		isLocal: !draft || Boolean(draft.pending),
+	});
 	// The program of the session's day, whichever program is active: a session of another program runs
 	// the same way, and resuming a draft does not depend on the profile
+	const programsQuery = usePrograms();
 	const programQuery = useProgram(
-		sessionQuery.data?.program_day?.program_id ?? null,
+		local?.programId ??
+			(local &&
+				programsQuery.data?.find((program) =>
+					program.program_days.some((d) => d.id === local.dayId),
+				)?.id) ??
+			sessionQuery.data?.program_day?.program_id ??
+			null,
 	);
 	const settingsQuery = useMovementSettings();
 	const placesQuery = usePlaces();
-	const updateSession = useUpdateSession();
-	const finishing = useFinishSession();
+	const lastPlaceId = useLastPlaceId();
 	// The device copy of the queries is being read back (lib/queries/persist.ts)
 	const isRestoring = useIsRestoring();
 
+	const dayId = local?.dayId ?? sessionQuery.data?.program_day_id ?? null;
+	const isQuick =
+		local?.isQuick ??
+		sessionQuery.data?.program_day?.execution_mode === "quick";
 	const day =
-		programQuery.data?.program_days.find(
-			(d) => d.id === sessionQuery.data?.program_day_id,
-		) ?? null;
+		programQuery.data?.program_days.find((d) => d.id === dayId) ?? null;
 	// The user's settings for library movements: sides and load step
 	const settings = settingsQuery.data ?? new Map();
 	const baseSlots = (day?.slots ?? []).map((slot) =>
 		slotWithMovementSettings(slot, settings),
 	);
 	// Where the session is done (ADR-0013): its equipment picks the variants and rounds the targets
-	const placeId = sessionQuery.data?.place_id ?? null;
+	const placeId = local ? local.placeId : (sessionQuery.data?.place_id ?? null);
 	const place =
 		(placesQuery.data ?? []).find((item) => item.id === placeId) ?? null;
 
-	const [draft, setDraft] = useState<SessionDraft | null>(null);
 	const [now, setNow] = useState(() => Date.now());
-	const [sendError, setSendError] = useState<string | null>(null);
-	const [isSending, setIsSending] = useState(false);
 	const [waitedTooLong, setWaitedTooLong] = useState(false);
-	const draftRef = useRef<SessionDraft | null>(null);
-	// One send at a time; finishing waits for the one in flight (send-gate.ts)
-	const gateRef = useRef(createSendGate());
-	// Every trophy unlocked by this screen's sends, for the alert when the session is finished
-	const trophiesRef = useRef<Trophy[]>([]);
-	// False once the screen is gone: a request still running must not write the draft back
-	const mountedRef = useRef(true);
 
 	const swaps = draft?.swaps ?? {};
 	// Each slot with the dose of the variant done today, when it has its own
 	const slots = baseSlots.map((slot) =>
 		slotWithVariantDose(
+			slot,
+			swaps[slot.id],
+			prescriptionTemplate(slot, movementFor(slot, swaps)),
+		),
+	);
+	// A « Routine express » reads the slot as the variant makes it, movement included
+	const quickSlots = baseSlots.map((slot) =>
+		slotAsVariant(
 			slot,
 			swaps[slot.id],
 			prescriptionTemplate(slot, movementFor(slot, swaps)),
@@ -213,7 +256,7 @@ export function useGuidedSession(sessionId: string) {
 	};
 	// The badge of a variant the place chose, and the label of the variant done
 	const variantOf = (step: QueueStep) => {
-		const slot = slotOf(step);
+		const slot = baseSlots.find((item) => item.id === step.slotId);
 		const swapped = slot ? swaps[slot.id] : undefined;
 		if (!slot || !swapped || step.kind === "switch") return null;
 		return {
@@ -253,23 +296,72 @@ export function useGuidedSession(sessionId: string) {
 		),
 		draft,
 	);
-	const queue = buildSetQueue(slotQueue);
+	const queue = isQuick
+		? quickQueue(quickSlots.map(quickSlot))
+		: buildSetQueue(slotQueue);
 
-	// Every change goes through here: state, then device storage
-	const apply = (change: (current: SessionDraft) => SessionDraft) => {
-		if (!draftRef.current) return;
-		const next = change(draftRef.current);
-		draftRef.current = next;
-		setDraft(next);
-		// A rest may have just started: render it from the current clock, not the last tick
-		setNow(() => Date.now());
-		saveDraft(next).catch((error) =>
-			console.warn("Guided session draft:", error),
-		);
+	// What a step of a « Routine express » records: the prescription (with the variant's own load), or
+	// what was changed by hand
+	const entryOf = (slotId: string): QuickEntry | null => {
+		const slot = quickSlots.find((item) => item.id === slotId);
+		if (!slot) return null;
+		const changed = draft?.entries?.[slotId];
+		if (changed) return changed;
+		const prefilled = prefilledEntry(quickSlot(slot));
+		const load = alternativeDone(slot.alternatives, slot.movement_id)?.load_kg;
+		return load != null && !hasNoLoad(slot.movement)
+			? { ...prefilled, weight: load }
+			: prefilled;
 	};
 
+	// What the server is to receive of each exercise changed since it last confirmed it
+	const unsentOf = (current: SessionDraft): ExercisePayload[] => {
+		if (!isQuick)
+			return unsentExercises(current, draftSlots(baseSlots, current)).payloads;
+		return quickSlots.flatMap((slot): ExercisePayload[] => {
+			const exercise = current.exercises[slot.id];
+			const set = current.sets[slot.id];
+			const entry = current.entries?.[slot.id] ?? entryOf(slot.id);
+			if (!exercise || !set || !entry) return [];
+			if (exercise.sentRevision === exercise.revision) return [];
+			return [
+				{
+					slotId: slot.id,
+					movementId: slot.movement_id,
+					id: exercise.id,
+					revision: exercise.revision,
+					effort: exercise.effort ?? null,
+					feel: exercise.feel ?? null,
+					sets: entrySets(quickSlot(slot), entry, set.completedAt),
+				},
+			];
+		});
+	};
+
+	// Every change goes through here: the draft, with what is to send of it, then the sending. An
+	// exercise of a routine leaves at its end: until then it can be taken back.
+	const apply = (change: (current: SessionDraft) => SessionDraft) => {
+		updateDraft(sessionId, (current) => {
+			const next = change(current);
+			if (next === current || !day) return next;
+			return storePayloads(
+				next,
+				unsentOf(next),
+				(slotId) => !isQuick && isSlotComplete(next, queue, slotId),
+			);
+		});
+		// A rest may have just started: render it from the current clock, not the last tick
+		setNow(() => Date.now());
+	};
+	// After a set: the last one ends the session by itself, a set corrected after the end leads back to it
+	const settle = (current: SessionDraft) =>
+		current.finishedAt || isFinished(current, queue)
+			? finishDraft(current, queue, new Date())
+			: current;
+
 	const slotOf = (step: QueueStep) =>
-		slots.find((slot) => slot.id === step.slotId) ?? null;
+		(isQuick ? quickSlots : slots).find((slot) => slot.id === step.slotId) ??
+		null;
 	const movementOf = (step: QueueStep): Movement | null => {
 		const slot = slotOf(step);
 		if (!slot) return null;
@@ -320,43 +412,15 @@ export function useGuidedSession(sessionId: string) {
 				reason: "derived",
 			};
 		}
-		if (step.kind !== "working") return null;
+		if (step.kind !== "working" || isQuick) return null;
 		return workingTargets(slot)?.[step.setIndex] ?? null;
 	};
 
 	const alternativesOf = (step: QueueStep) => {
-		const slot = slotOf(step);
+		const slot = baseSlots.find((item) => item.id === step.slotId);
 		return slot
 			? [slot.movement, ...slot.alternatives.map((a) => a.movement)]
 			: [];
-	};
-
-	// Sends the exercises ready to go; never throws, the error is kept in sendError
-	const sendNow = async (options: { includeIncomplete?: boolean }) => {
-		if (!draftRef.current) return;
-		const payloads = exercisesToSend(draftRef.current, queue, options);
-		if (payloads.length === 0) return;
-		setIsSending(true);
-		try {
-			for (const payload of payloads) {
-				const trophies = await finishing.sendExercise(sessionId, payload);
-				// The screen left, or the draft dropped (session finished, discarded or deleted) while the
-				// request ran: nothing to record, and the draft must not be written back
-				if (!mountedRef.current || !draftRef.current) return;
-				trophiesRef.current = [...trophiesRef.current, ...trophies];
-				apply((current) => markSent(current, payload.slotId, payload.revision));
-			}
-			setSendError(null);
-		} catch (error) {
-			if (!mountedRef.current) return;
-			setSendError(error instanceof Error ? error.message : "Envoi impossible");
-		} finally {
-			if (mountedRef.current) setIsSending(false);
-		}
-	};
-	// Automatic: dropped while a send runs, which picks up the next change itself
-	const send = async () => {
-		await gateRef.current.tryRun(() => sendNow({}));
 	};
 
 	const nextLabel = (index: number) => {
@@ -373,33 +437,63 @@ export function useGuidedSession(sessionId: string) {
 		const step = queue[index];
 		const target = step ? targetOf(step) : null;
 		apply((current) =>
-			completeStep(
-				current,
-				queue,
-				index,
-				{
-					...values,
-					target: target
-						? {
-								weight: target.weight,
-								repMin: target.repMin,
-								repMax: target.repMax,
-								reason: target.reason,
-							}
-						: null,
-				},
-				new Date(),
-				randomUUID,
+			settle(
+				completeStep(
+					current,
+					queue,
+					index,
+					{
+						...values,
+						target: target
+							? {
+									weight: target.weight,
+									repMin: target.repMin,
+									repMax: target.repMax,
+									reason: target.reason,
+								}
+							: null,
+					},
+					new Date(),
+					randomUUID,
+				),
 			),
 		);
 	};
-	// The effort and the ressenti noted at the end of a slot's exercise: it is sent again with them
+	/** « Routine express »: an exercise done, as prescribed or as the entry says */
+	const completeQuick = (index: number, entry?: QuickEntry) =>
+		apply((current) =>
+			settle(
+				completeStep(
+					entry
+						? {
+								...current,
+								entries: { ...current.entries, [queue[index].slotId]: entry },
+							}
+						: current,
+					queue,
+					index,
+					{ weight: 0, reps: 0 },
+					new Date(),
+					randomUUID,
+				),
+			),
+		);
+	const undo = (index: number) =>
+		apply((current) => undoStep(current, queue, index, new Date()));
+	// The effort and the ressenti noted at the end of an exercise: it is sent again with them. Those of a
+	// routine are its exercises' all together (slotId null).
 	const noteFeel = (
-		slotId: string,
+		slotId: string | null,
 		values: { effort: number | null; feel: Feel | null },
-	) => apply((current) => setExerciseFeel(current, slotId, values, new Date()));
+	) =>
+		apply((current) =>
+			(slotId ? [slotId] : Object.keys(current.exercises)).reduce(
+				(next, id) => setExerciseFeel(next, id, values, new Date()),
+				current,
+			),
+		);
 	const skip = (index: number) =>
-		apply((current) => skipStep(current, queue, index, new Date()));
+		apply((current) => settle(skipStep(current, queue, index, new Date())));
 	const goTo = (index: number) =>
 		apply((current) => goToStep(current, queue, index, new Date()));
 	const changeRest = (deltaSeconds: number) =>
@@ -417,88 +511,63 @@ export function useGuidedSession(sessionId: string) {
 	const swap = (slotId: string, movementId: string) =>
 		apply((current) => {
 			const slot = slots.find((s) => s.id === slotId);
-			return swapMovement(
+			const next = swapMovement(
 				current,
 				queue,
 				slotId,
 				slot && movementId !== slot.movement_id ? movementId : null,
 				new Date(),
 			);
+			// What was noted was about the movement before
+			const { [slotId]: _, ...entries } = next.entries ?? {};
+			return next === current ? next : { ...next, entries };
 		});
 
-	// Waits for the send in flight, sends what is left, then closes the session. Not closed when
-	// something could not be sent. The trophies are every one this screen's sends unlocked, those of
-	// this last send included.
-	const finish = async (): Promise<{ closed: boolean; trophies: Trophy[] }> => {
-		await gateRef.current.runAfter(() => sendNow({ includeIncomplete: true }));
-		const trophies = trophiesRef.current;
-		if (!draftRef.current || hasUnsent(draftRef.current)) {
-			return { closed: false, trophies };
-		}
-		const session = sessionQuery.data;
-		if (!session) return { closed: false, trophies };
-		// The same end time as a session finished from its screen (use-finish-session.ts)
-		await finishing.markDone(session);
-		// Closed: later changes (a late confirmation, an effect) must not write the draft back
-		draftRef.current = null;
-		await dropDraft(sessionId);
-		return { closed: true, trophies };
-	};
-
-	const discard = async () => {
-		draftRef.current = null;
-		await dropDraft(sessionId);
-	};
+	const begin = () => apply((current) => beginDraft(current, new Date()));
+	const choosePlace = (id: string | null) =>
+		apply((current) => pickPlace(current, id, true));
+	/** Ends the session here: the sets left are skipped. Also the way back to its end after a correction. */
+	const finish = () =>
+		apply((current) => finishDraft(current, queue, new Date()));
+	const abandon = () => abandonSession(sessionId);
 
 	useEffect(() => {
 		const timer = setTimeout(() => setWaitedTooLong(true), LOAD_TIMEOUT_MS);
 		return () => clearTimeout(timer);
 	}, [sessionId]);
 
+	// The draft of this session, or a new one for a session of the server. Left without anything done, it
+	// is forgotten: looking at a session leaves no trace.
 	useEffect(() => {
-		mountedRef.current = true;
-		return () => {
-			mountedRef.current = false;
-		};
-	}, []);
-
-	// Load the draft of this session, or start one
-	useEffect(() => {
-		let cancelled = false;
+		let isLeft = false;
 		loadDraft(sessionId).then((stored) => {
-			if (cancelled) return;
-			const initial = stored ?? createDraft(sessionId, new Date());
-			draftRef.current = initial;
-			setDraft(initial);
-			if (!stored) saveDraft(initial).catch(() => {});
+			if (!stored && !isLeft) putDraft(createDraft(sessionId, new Date()));
 		});
 		return () => {
-			cancelled = true;
+			isLeft = true;
+			const left = getDraft(sessionId);
+			if (left && !isKept(left)) clearDraft(sessionId);
 		};
 	}, [sessionId]);
+
+	// The place offered first, when it was not known yet as the session opened
+	const presetId =
+		presetPlace(placesQuery.data ?? [], lastPlaceId.data ?? null)?.id ?? null;
+	useEffect(() => {
+		if (!local || local.placeId || draft?.placePicked || draft?.begun) return;
+		if (presetId) apply((current) => pickPlace(current, presetId, false));
+	}, [presetId, draft === null]);
 
 	// The variants of the session's place, put in the draft once the day and the place are known
 	const placeReady =
 		day !== null &&
-		sessionQuery.data !== undefined &&
+		(local !== null || sessionQuery.data !== undefined) &&
 		(placeId === null || placesQuery.data !== undefined);
 	useEffect(() => {
-		if (!draftRef.current || draftRef.current.placeApplied || !placeReady)
-			return;
+		if (!draft || draft.placeApplied || !placeReady) return;
 		const placeSwaps = swapsOf(resolveDay(baseSlots, place));
 		apply((current) => applyPlaceSwaps(current, queue, placeSwaps, new Date()));
-	}, [placeReady, draft === null]);
-
-	// Record when the guided session started
-	const startedAt = sessionQuery.data?.started_at;
-	const draftStartedAt = draft?.startedAt;
-	useEffect(() => {
-		if (!sessionQuery.data || startedAt || !draftStartedAt) return;
-		updateSession.mutate({
-			id: sessionId,
-			changes: { started_at: draftStartedAt },
-		});
-	}, [sessionQuery.data, startedAt, draftStartedAt]);
+	}, [placeReady, placeId, draft === null]);
 
 	// Exercises of this session logged outside the guided session (classic exercise screen): their
 	// slots are skipped here so they are not logged twice
@@ -510,21 +579,21 @@ export function useGuidedSession(sessionId: string) {
 		.map((e) => e.slot_id as string);
 	const loggedElsewhereKey = loggedElsewhere.join();
 	useEffect(() => {
-		if (!draftRef.current || loggedElsewhere.length === 0 || queue.length === 0)
-			return;
-		const next = skipLoggedElsewhere(
-			draftRef.current,
-			queue,
-			loggedElsewhere,
-			new Date(),
+		if (loggedElsewhere.length === 0 || queue.length === 0) return;
+		apply((current) =>
+			skipLoggedElsewhere(current, queue, loggedElsewhere, new Date()),
 		);
-		if (next !== draftRef.current) apply(() => next);
 	}, [loggedElsewhereKey, queue.length, draft === null]);
 
-	// Write each exercise as soon as its slot is done
+	// Sent after each change; a draft of an older build first learns what it has to send
 	useEffect(() => {
-		if (draft && day) send();
-	}, [draft, day]);
+		if (!draft || !hasWork(draft)) return;
+		const isUnknown = (payload: ExercisePayload) =>
+			draft.payloads?.[payload.slotId]?.revision !== payload.revision;
+		if (day && unsentOf(draft).some(isUnknown))
+			apply((current) => ({ ...current }));
+		else syncSession(sessionId);
+	}, [draft, day === null]);
 
 	// One notification for the end of the rest and its Live Activity, replaced whenever the timer changes
 	const rest: RestTimer | null = draft?.rest ?? null;
@@ -547,54 +616,65 @@ export function useGuidedSession(sessionId: string) {
 		const subscription = AppState.addEventListener("change", (state) => {
 			if (state !== "active") return;
 			setNow(Date.now());
-			send();
 		});
 		return () => subscription.remove();
-	}, [day]);
+	}, []);
 
-	const sessionReady = Boolean(sessionQuery.data);
+	const sessionReady = local !== null || Boolean(sessionQuery.data);
 	// Loaded or read back from the device copy; null when the session has no program day (or the
 	// program is gone), undefined while it is unknown. A failed load with no device copy is ready too,
 	// so the screen can say the program is missing instead of loading forever
 	const programReady = programQuery.data !== undefined || programQuery.isError;
 	// The server says the session no longer exists (deleted, or another account's): the device copy is stale
 	const isGone =
-		(sessionQuery.error as { code?: string } | null)?.code === "PGRST116";
+		sync.isGone ||
+		(!draft?.pending &&
+			(sessionQuery.error as { code?: string } | null)?.code === "PGRST116");
 	// Neither the server nor the device copy has the session or the program
 	const isUnavailable =
 		!isRestoring &&
-		!(sessionReady && programReady) &&
+		!(sessionReady && programQuery.data !== undefined) &&
 		(sessionQuery.isError || programQuery.isError || waitedTooLong);
 
 	return {
+		/** The day's name, known before its exercises */
+		name:
+			local?.label ??
+			sessionQuery.data?.program_day?.name ??
+			sessionQuery.data?.label ??
+			"Séance",
+		isQuick,
 		isLoading:
 			!isUnavailable &&
-			(isRestoring ||
-				!sessionReady ||
-				!programReady ||
-				(lastPerformances.isLoading && !waitedTooLong) ||
-				(settingsQuery.isLoading && !waitedTooLong) ||
-				!draft),
+			(isRestoring || !draft || !sessionReady || !programReady),
 		isUnavailable,
 		isGone,
-		// Past the wait, the screen renders while the last performances may still arrive
-		targetsPending: lastPerformances.isLoading,
+		/** Finished before, elsewhere than in this draft */
+		isDone:
+			Boolean(sessionQuery.data?.is_done) &&
+			draft !== null &&
+			!draft.finishedAt &&
+			!hasWork(draft),
+		// The targets arrive after the exercises when they were never read on this phone
+		targetsPending: lastPerformances.isLoading && !waitedTooLong,
 		reload: () => queryClient.refetchQueries({ type: "active" }),
-		session: sessionQuery.data ?? null,
 		day,
+		/** The day's slots as they are done today: the variant's dose, and its movement for a routine */
+		slots: isQuick ? quickSlots : slots,
+		baseSlots,
 		queue,
 		draft,
 		now,
-		isFinished: draft ? isFinished(draft, queue) : false,
-		unsentCount: draft ? exercisesToSend(draft, queue).length : 0,
-		hasUnsent: draft ? hasUnsent(draft) : false,
-		isSending,
-		sendError,
+		sync,
 		slotOf,
 		movementOf,
 		targetOf,
 		lastOf,
+		entryOf,
+		begin,
 		complete,
+		completeQuick,
+		undo,
 		noteFeel,
 		skip,
 		goTo,
@@ -603,10 +683,15 @@ export function useGuidedSession(sessionId: string) {
 		swap,
 		alternativesOf,
 		place,
+		places: placesQuery.data ?? [],
+		/** The place can still be changed: nothing is done yet, and the app opened the session */
+		canChoosePlace: local !== null && draft !== null && !hasWork(draft),
+		choosePlace,
 		variantOf,
 		isLevel,
-		retry: () => send(),
 		finish,
-		discard,
+		abandon,
 	};
 }
+
+export type GuidedSession = ReturnType<typeof useGuidedSession>;

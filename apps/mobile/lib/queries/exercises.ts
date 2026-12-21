@@ -88,30 +88,27 @@ function performancesQuery(movementId: string) {
 		.or(PERFORMED_SET, { referencedTable: "working" });
 }
 
-// The newest performances of a movement, `beforeSessionId`'s own left out. An exercise logged without a
-// session (the Mongo era's) has no session date to order by: the newest of each kind are read apart,
-// then merged by the device's rule, so neither kind hides the other.
+// The newest performances of a movement. An exercise logged without a session (the Mongo era's) has no
+// session date to order by: the newest of each kind are read apart, then merged by the device's rule, so
+// neither kind hides the other.
 async function readPerformances(
 	movementId: string,
-	beforeSessionId?: string,
+	count: number,
 ): Promise<LoggedExerciseWithSession[]> {
-	const inSessions = performancesQuery(movementId);
 	const [dated, undated]: LoggedExerciseWithSession[][] = await Promise.all([
-		(beforeSessionId
-			? inSessions.neq("session_id", beforeSessionId)
-			: inSessions.not("session_id", "is", null)
-		)
+		performancesQuery(movementId)
+			.not("session_id", "is", null)
 			.order("sessions(date_session)", { ascending: false })
 			.order("created_at", { ascending: false })
-			.limit(PERFORMANCES_READ)
+			.limit(count)
 			.then(unwrap),
 		performancesQuery(movementId)
 			.is("session_id", null)
 			.order("created_at", { ascending: false })
-			.limit(PERFORMANCES_READ)
+			.limit(count)
 			.then(unwrap),
 	]);
-	return newestOf(dated, undated, PERFORMANCES_READ);
+	return newestOf(dated, undated, count);
 }
 
 // The last performances on a movement, newest first: the first is the base of the next targets
@@ -119,31 +116,37 @@ export function useRecentPerformances(movementId: string | null) {
 	return useQuery({
 		queryKey: [...queryKeys.exercises, "last", movementId, PERFORMANCES_READ],
 		enabled: Boolean(movementId),
-		queryFn: () => readPerformances(movementId as string),
+		queryFn: () => readPerformances(movementId as string, PERFORMANCES_READ),
 	});
 }
 
+/** A session does a movement in two of its slots at most, as a rule: read past its own exercises */
+const OWN_EXERCISES_READ = 2;
+
 // The last performances of several movements before a session (guided session), newest first: the
-// session's own exercises are left out, so its targets do not change while it is being done
+// session's own exercises are left out, so its targets do not change while it is being done. The rows are
+// shared by every session (left out here, not in the request): a session just opened shows its targets
+// at once, and without a network.
 export function useLastPerformances(
 	movementIds: string[],
 	beforeSessionId: string,
 ) {
+	const count = PERFORMANCES_READ + OWN_EXERCISES_READ;
 	return useQueries({
 		queries: movementIds.map((movementId) => ({
-			queryKey: [
-				...queryKeys.exercises,
-				"last",
-				movementId,
-				"before",
-				beforeSessionId,
-				PERFORMANCES_READ,
-			],
-			queryFn: () => readPerformances(movementId, beforeSessionId),
+			queryKey: [...queryKeys.exercises, "last", movementId, count],
+			queryFn: () => readPerformances(movementId, count),
 		})),
 		combine: (results) => ({
 			// undefined: not loaded yet (or not cached offline); empty: never performed
-			byMovement: new Map(movementIds.map((id, i) => [id, results[i]?.data])),
+			byMovement: new Map(
+				movementIds.map((id, i) => [
+					id,
+					results[i]?.data
+						?.filter((row) => row.session_id !== beforeSessionId)
+						.slice(0, PERFORMANCES_READ),
+				]),
+			),
 			isLoading: results.some((result) => result.isLoading),
 		}),
 	});
@@ -178,27 +181,29 @@ export type SaveExerciseInput = {
 
 // save_exercise writes the logged exercise and its sets in one transaction; trophies are
 // re-evaluated by the database and the ones this save unlocked are returned
+export async function saveExercise(
+	input: SaveExerciseInput,
+): Promise<{ id: string; new_trophies: Trophy[] }> {
+	const result = unwrap(
+		await supabase.rpc("save_exercise", {
+			p_movement_id: input.movementId,
+			p_sets: input.sets,
+			p_session_id: input.sessionId,
+			p_comment: input.comment,
+			p_id: input.id,
+			p_slot_id: input.slotId ?? undefined,
+			p_effort: input.effort ?? undefined,
+			p_feel: (input.feel ?? undefined) as Json | undefined,
+		}),
+	);
+	return result as unknown as { id: string; new_trophies: Trophy[] };
+}
+
 export function useSaveExercise() {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		mutationFn: async (
-			input: SaveExerciseInput,
-		): Promise<{ id: string; new_trophies: Trophy[] }> => {
-			const result = unwrap(
-				await supabase.rpc("save_exercise", {
-					p_movement_id: input.movementId,
-					p_sets: input.sets,
-					p_session_id: input.sessionId,
-					p_comment: input.comment,
-					p_id: input.id,
-					p_slot_id: input.slotId ?? undefined,
-					p_effort: input.effort ?? undefined,
-					p_feel: (input.feel ?? undefined) as Json | undefined,
-				}),
-			);
-			return result as unknown as { id: string; new_trophies: Trophy[] };
-		},
+		mutationFn: saveExercise,
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: queryKeys.exercises });
 			queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
