@@ -20,6 +20,7 @@ import {
 	JOURNAL_TITLE,
 	journalText,
 	occurrenceText,
+	type DoneItem,
 	type HomeTask,
 } from "@/lib/pathway/home";
 import { useThemeColors } from "@/lib/theme";
@@ -32,8 +33,6 @@ export type TaskContext = {
 	shared: Set<string>;
 	/** The minutes of a program day; null while unknown */
 	minutesOf: (dayId: string) => number | null;
-	/** A routine done before: one tap can say it is done, without opening it */
-	isKnown: (dayId: string) => boolean;
 };
 
 export const taskKey = (task: HomeTask) =>
@@ -94,9 +93,9 @@ function Card(props: { children: ViewProps["children"] }) {
 	);
 }
 
-// « Maintenant »: the one thing to do, and the only filled button of the screen. A routine the user knows
-// is done away from the phone: one tap says so (components/routine-done.tsx), and its sheet stays a tap
-// away for the gestures or to note something else.
+// « Maintenant »: the one thing to do, and the only filled button of the screen. For a program day the
+// action is components/routine-done.tsx: « Fait comme prévu » for a routine already known, its sheet
+// first otherwise.
 export function NowCard(props: {
 	task: HomeTask;
 	context: TaskContext;
@@ -112,7 +111,6 @@ export function NowCard(props: {
 			: task.kind === "next"
 				? task.day.id
 				: null;
-	const isKnown = dayId !== null && props.context.isKnown(dayId);
 	const label =
 		task.kind === "resume"
 			? "Reprendre"
@@ -136,18 +134,8 @@ export function NowCard(props: {
 				</Text>
 				{detail ? <Text className="text-base text-muted">{detail}</Text> : null}
 			</View>
-			{isKnown ? (
-				<View className="gap-2">
-					<RoutineDone key={dayId} dayId={dayId} />
-					<Button
-						variant="ghost"
-						size="sm"
-						onPress={props.onPress}
-						accessibilityLabel={`Voir les gestes ou noter autrement ${title}`}
-					>
-						<Button.Label>Voir ou faire autrement</Button.Label>
-					</Button>
-				</View>
+			{dayId !== null ? (
+				<RoutineDone key={dayId} dayId={dayId} />
 			) : (
 				<Button
 					onPress={props.onPress}
@@ -409,18 +397,49 @@ export function OtherwiseCard(
 	);
 }
 
-/** « Fait aujourd’hui : Routine A, Journal » */
-export function DoneLine(props: { done: string[] }) {
+/** « Fait aujourd’hui (3) », folded: each session opens, to check it or correct it */
+export function DoneCard(props: {
+	done: DoneItem[];
+	onPress: (item: DoneItem) => void;
+}) {
 	const colors = useThemeColors();
+	const [isOpen, setIsOpen] = useState(false);
+	const Icon = isOpen ? ChevronDown : ChevronRight;
 	if (props.done.length === 0) return null;
 	return (
-		<View className="flex-row gap-2 px-1" accessible>
-			<View className="pt-0.5">
-				<Check size={16} color={colors.mutedForeground} strokeWidth={2.5} />
-			</View>
-			<Text className="flex-1 text-sm text-muted">
-				Fait aujourd’hui : {props.done.join(", ")}
-			</Text>
+		<View className="rounded-card bg-surface px-4">
+			<Pressable
+				onPress={() => setIsOpen(!isOpen)}
+				accessibilityRole="button"
+				accessibilityState={{ expanded: isOpen }}
+				className="min-h-14 flex-row items-center gap-3 py-3 active:opacity-70"
+			>
+				<Check size={18} color={colors.brand} strokeWidth={2.5} />
+				<Text className="flex-1 text-base">
+					Fait aujourd’hui ({props.done.length})
+				</Text>
+				<Icon size={16} color={colors.mutedForeground} />
+			</Pressable>
+			{isOpen &&
+				props.done.map((item) => (
+					<Pressable
+						key={item.kind === "session" ? item.sessionId : item.moment}
+						onPress={() => props.onPress(item)}
+						accessibilityRole="button"
+						accessibilityHint="Ouvre pour vérifier ou corriger"
+						className="min-h-11 flex-row items-center gap-3 border-t border-border py-3 active:opacity-70"
+					>
+						<Text className="flex-1 text-sm">
+							{item.kind === "session" ? item.name : JOURNAL_TITLE[item.moment]}
+						</Text>
+						{item.kind === "session" && (
+							<Text className="text-sm text-muted">
+								{clockText(new Date(item.at))}
+							</Text>
+						)}
+						<ChevronRight size={16} color={colors.mutedForeground} />
+					</Pressable>
+				))}
 		</View>
 	);
 }

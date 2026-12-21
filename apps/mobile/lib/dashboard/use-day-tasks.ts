@@ -3,9 +3,19 @@ import { useRouter } from "expo-router";
 import type { TaskContext } from "@/components/home-now";
 import { estimatedMinutes } from "@/lib/dashboard/duration";
 import type { useHomeData } from "@/lib/dashboard/use-home-data";
-import { shortDays, type HomeTask } from "@/lib/pathway/home";
+import {
+	shortDays,
+	type HomeTask,
+	type JournalMoment,
+} from "@/lib/pathway/home";
 import { useProgramDays } from "@/lib/queries/programs";
 import { useStartSession } from "@/lib/session/use-start-session";
+
+/** The journal, on the questions of one moment when it is divided */
+export const journalHref = (moment: JournalMoment) => ({
+	pathname: "/journal" as const,
+	params: moment === "day" ? {} : { moment },
+});
 
 /** What the tasks of the day are written with, and what a tap on one opens */
 export function useDayTasks(home: ReturnType<typeof useHomeData>, now: Date) {
@@ -15,7 +25,6 @@ export function useDayTasks(home: ReturnType<typeof useHomeData>, now: Date) {
 	const listedDays = useProgramDays(home.doableDays.map((day) => day.id));
 	const programDays = home.programs.flatMap((program) => program.program_days);
 	const done = home.facts.filter((session) => session.done);
-	const known = new Set(done.map((session) => session.programDayId));
 	const isQuick = (dayId: string) =>
 		programDays.find((day) => day.id === dayId)?.execution_mode === "quick";
 
@@ -25,17 +34,11 @@ export function useDayTasks(home: ReturnType<typeof useHomeData>, now: Date) {
 			estimatedMinutes(
 				listedDays.data?.find((day) => day.id === dayId)?.slots ?? [],
 			),
-		// The first time, the user reads what to do; then one tap says it is done
-		isKnown: (dayId) => isQuick(dayId) && known.has(dayId),
 	};
 
 	const open = (task: HomeTask) => {
 		if (task.kind === "journal") {
-			const moment = task.journal.moment;
-			router.push({
-				pathname: "/journal",
-				params: moment === "day" ? {} : { moment },
-			});
+			router.push(journalHref(task.journal.moment));
 		} else if (task.kind === "day") {
 			startSession.start({ id: task.item.dayId, name: task.item.name });
 		} else if (task.kind === "next") {

@@ -122,6 +122,10 @@ const idOf = (task: HomeTask | null) =>
 			: task.kind === "next"
 				? task.day.id
 				: task.kind;
+const doneNames = (result: HomeDay) =>
+	result.done.map((item) =>
+		item.kind === "session" ? item.name : item.moment,
+	);
 const ids = (tasks: HomeTask[]) => tasks.map(idOf);
 
 test("one thing now, in the program's order, then the rest of the day, the journal last", () => {
@@ -130,7 +134,7 @@ test("one thing now, in the program's order, then the rest of the day, the journ
 	});
 	assert.equal(idOf(result.now), "d1");
 	assert.deepEqual(ids(result.later), ["d2", "journal"]);
-	assert.deepEqual(result.done, []);
+	assert.deepEqual(doneNames(result), []);
 	assert.equal(result.isComplete, false);
 });
 
@@ -143,7 +147,7 @@ test("a session that waits for its hour leaves its place to the next one", () =>
 	const result = plan(days, rows, now);
 	assert.equal(idOf(result.now), "d1");
 	assert.deepEqual(ids(result.later), ["d2"]);
-	assert.deepEqual(result.done, ["d2"]);
+	assert.deepEqual(doneNames(result), ["d2"]);
 	// Only waiting is left: nothing to do now, not even the journal, and the day is not over
 	const waiting = plan(
 		days,
@@ -183,7 +187,7 @@ test("the day is over once everything is done, with what was done", () => {
 	});
 	assert.equal(result.now, null);
 	assert.deepEqual(result.later, []);
-	assert.deepEqual(result.done, ["d1", "d2 (2 fois)", "Journal"]);
+	assert.deepEqual(doneNames(result), ["d1", "d2", "d2", "day"]);
 	assert.equal(result.isComplete, true);
 	// Nothing expected and nothing done is not a day over
 	assert.equal(plan([], [], local(2026, 6, 10)).isComplete, false);
@@ -301,7 +305,7 @@ test("the morning's questions come first until noon, then after the sessions", (
 	assert.deepEqual(ids(afternoon.later), ["journal"]);
 	const noted = at(8, [{ ...morning, filled: 4 }]);
 	assert.equal(idOf(noted.now), "d1");
-	assert.deepEqual(noted.done, ["Point du matin"]);
+	assert.deepEqual(doneNames(noted), ["morning"]);
 });
 
 test("the evening's questions wait for the evening, and keep the day open", () => {

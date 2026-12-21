@@ -4,7 +4,6 @@ import { LinkRow } from "@/components/home-now";
 import { SectionLabel } from "@/components/home-section";
 import { RoutineDone } from "@/components/routine-done";
 import { Screen, ScreenMessage } from "@/components/screen";
-import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { aboutText } from "@/lib/dashboard/duration";
 import { useDayTasks } from "@/lib/dashboard/use-day-tasks";
@@ -24,7 +23,6 @@ export default function ShortDay() {
 	}
 	const [first, ...others] = tasks.short;
 	const minutes = first ? tasks.context.minutesOf(first.id) : null;
-	const isKnown = first !== undefined && tasks.context.isKnown(first.id);
 
 	return (
 		<Screen edges={[]} contentContainerClassName="gap-6">
@@ -38,18 +36,7 @@ export default function ShortDay() {
 							<Text className="text-base text-muted">{aboutText(minutes)}</Text>
 						)}
 					</View>
-					<View className="gap-2">
-						{isKnown && <RoutineDone dayId={first.id} />}
-						<Button
-							variant={isKnown ? "ghost" : "primary"}
-							size={isKnown ? "sm" : "md"}
-							onPress={() => tasks.open({ kind: "next", day: first })}
-						>
-							<Button.Label>
-								{isKnown ? "Voir ou faire autrement" : "Commencer"}
-							</Button.Label>
-						</Button>
-					</View>
+					<RoutineDone dayId={first.id} />
 				</View>
 			)}
 			{others.length > 0 && (

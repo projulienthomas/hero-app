@@ -10,7 +10,7 @@ import { Pressable, RefreshControl, View } from "react-native";
 import {
 	AlertCard,
 	CalmCard,
-	DoneLine,
+	DoneCard,
 	GapCard,
 	LaterList,
 	NowCard,
@@ -29,7 +29,7 @@ import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { isWatchProposal } from "@/lib/dashboard/registry";
 import { useDayChoice } from "@/lib/dashboard/use-day-choice";
-import { useDayTasks } from "@/lib/dashboard/use-day-tasks";
+import { journalHref, useDayTasks } from "@/lib/dashboard/use-day-tasks";
 import { useHomeData, useNow, useWakeUp } from "@/lib/dashboard/use-home-data";
 import { errorMessage } from "@/lib/errors";
 import { addDays } from "@/lib/journal/dates";
@@ -341,7 +341,14 @@ export default function Home() {
 						))}
 					</View>
 				)}
-				<DoneLine done={day.done} />
+				<DoneCard
+					done={day.done}
+					onPress={(item) =>
+						item.kind === "session"
+							? router.push(`/session/${item.sessionId}`)
+							: router.push(journalHref(item.moment))
+					}
+				/>
 				<OtherwiseCard
 					tasks={day.others}
 					{...list}

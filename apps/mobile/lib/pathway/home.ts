@@ -38,6 +38,11 @@ export type HomeTask =
 	| { kind: "next"; day: ActiveDay }
 	| { kind: "journal"; journal: JournalProgress };
 
+/** Something done today */
+export type DoneItem =
+	| { kind: "session"; sessionId: string; name: string; at: number }
+	| { kind: "journal"; moment: JournalMoment };
+
 export type HomeDay = {
 	/** The one thing to do now; null when nothing is, or everything left today has to wait */
 	now: HomeTask | null;
@@ -45,8 +50,8 @@ export type HomeDay = {
 	later: HomeTask[];
 	/** What can be done too, without being expected today */
 	others: HomeTask[];
-	/** What was done today, in words: "Routine A", "Routine B (2 fois)", "Journal" */
-	done: string[];
+	/** What was done today: the sessions in their order, then the parts of the journal */
+	done: DoneItem[];
 	/** Something was expected today and nothing is left */
 	isComplete: boolean;
 };
@@ -56,6 +61,7 @@ export type HomeSession = RotationSession & {
 	id: string;
 	label: string | null;
 	is_done: boolean;
+	ended_at: string | null;
 };
 
 /** What each part of the journal is called */
@@ -215,16 +221,17 @@ export function homeDay(input: {
 	const isOther = (task: HomeTask) =>
 		!open?.program_day_id || dayIdOf(task) !== open.program_day_id;
 
-	const counts = new Map<string, number>();
-	for (const session of doneSessions) {
-		const name = session.label ?? "Séance";
-		counts.set(name, (counts.get(name) ?? 0) + 1);
-	}
-	const done = [...counts].map(([name, count]) =>
-		count > 1 ? `${name} (${count} fois)` : name,
-	);
+	const done: DoneItem[] = doneSessions
+		.map((session): DoneItem & { at: number } => ({
+			kind: "session",
+			sessionId: session.id,
+			name: session.label ?? "Séance",
+			at: new Date(session.ended_at ?? session.date_session).getTime(),
+		}))
+		.sort((a, b) => a.at - b.at);
 	for (const part of parts) {
-		if (isJournalDone(part)) done.push(JOURNAL_TITLE[part.moment]);
+		if (isJournalDone(part))
+			done.push({ kind: "journal", moment: part.moment });
 	}
 
 	if (input.isNotStarted) {
