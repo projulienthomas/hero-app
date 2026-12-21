@@ -395,6 +395,8 @@ export default function Home() {
 			/>
 			{/* The native tab bar leaves room for itself at the bottom */}
 			<Screen
+				// Remounted when the day is stopped from « Journée difficile »: back at the top, where it is said
+				key={isStopped ? "stopped" : "day"}
 				edges={[]}
 				contentContainerClassName="gap-6"
 				refreshControl={
