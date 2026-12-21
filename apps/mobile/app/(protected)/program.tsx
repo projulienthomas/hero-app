@@ -1,36 +1,31 @@
-import { MenuView, type MenuAction } from "@expo/ui/community/menu";
-import { useRouter } from "expo-router";
-import {
-	ChevronDown,
-	ChevronUp,
-	InfoIcon,
-	Minus,
-	PlusCircle,
-	SlidersHorizontal,
-	XIcon,
-} from "lucide-react-native";
-import { useRef, useState } from "react";
-import {
-	ActivityIndicator,
-	Alert,
-	ScrollView,
-	TouchableOpacity,
-	useWindowDimensions,
-	View,
-	type ScrollViewInstance,
-} from "react-native";
+import type { MenuAction } from "@expo/ui/community/menu";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { PlusCircle } from "lucide-react-native";
+import { useState } from "react";
+import { ActivityIndicator, Alert, View } from "react-native";
 
 import { errorMessage } from "@/lib/errors";
 import { CuesSheet } from "@/components/cues-sheet";
 import { DayCadenceCard } from "@/components/day-cadence-card";
 import { DayModeCard } from "@/components/day-mode-card";
 import { useUnsavedChangesGuard } from "@/components/form-guard";
+import { Fold } from "@/components/fold";
 import { FormHeader } from "@/components/form-header";
 import { MovementPicker } from "@/components/movement-picker";
-import { Screen } from "@/components/screen";
+import { Screen, ScreenLoading } from "@/components/screen";
 import { Sheet } from "@/components/sheet";
-import { Button, Input, useToast } from "heroui-native";
+import { useToast } from "heroui-native";
+import {
+	NameField,
+	PickerRow,
+	ProgramExerciseRow,
+	type ExerciseAction,
+	type ExerciseProgram,
+	type MovementRef,
+} from "@/components/program-parts";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
+import { cadenceText } from "@/lib/pathway/cadence";
 import { activeProgramFirst, currentPrograms } from "@/lib/program/rotation";
 import { useMovements } from "@/lib/queries/movements";
 import { useProfile } from "@/lib/queries/profile";
@@ -49,32 +44,14 @@ import {
 	useSetActiveProgram,
 	useUnarchiveProgram,
 } from "@/lib/queries/programs";
-import { hasCues } from "@/lib/program/cues";
 import { slotDoseLine } from "@/lib/program/dose-text";
-import {
-	type Movement,
-	type ProgramDay,
-	type ProgramListItem,
-} from "@/lib/queries/types";
-import { useThemeColors } from "@/lib/theme";
+import { type ProgramDay, type ProgramListItem } from "@/lib/queries/types";
+
+// Prefix of a menu's action that shows another program or session
+const SHOW = "show:";
 
 // Fixed height: the picker can list more movements than fit on screen
 const PICKER_SNAP_POINTS = ["90%"];
-
-type MovementRef = Pick<Movement, "id" | "name">;
-
-interface ExerciseProgram {
-	/** Existing slot: keeps its set prescriptions when saved */
-	slotId?: string;
-	/** "3 × 8–12 · repos 1 min 30 s", for existing slots */
-	summary?: string;
-	/** The « Consignes » and the note of an existing slot */
-	cues?: unknown;
-	note?: string | null;
-	movement: MovementRef;
-	alternatives: MovementRef[];
-	order: number;
-}
 
 // The programs and their days, edited in place (a push, not a modal): the exercises of the day shown are
 // a draft saved with « Enregistrer » in the header; leaving or showing another day asks first.
@@ -83,10 +60,9 @@ const sameName = (a: string, b: string) =>
 	a.trim().toLocaleLowerCase("fr") === b.trim().toLocaleLowerCase("fr");
 
 export default function ProgramPage() {
-	const themeColors = useThemeColors();
+	// Opened on a program and one of its sessions, or on the active program
+	const params = useLocalSearchParams<{ programId?: string; dayId?: string }>();
 	const { toast } = useToast();
-	// At large text sizes, an exercise's buttons go under its name instead of squeezing it
-	const { fontScale } = useWindowDimensions();
 
 	// The user's programs, the active one first, archived ones last. The one shown here is edited without
 	// becoming active.
@@ -98,16 +74,19 @@ export default function ProgramPage() {
 		activeProgramId,
 	);
 	const [selectedProgramId, setSelectedProgramId] = useState<string | null>(
-		null,
+		params.programId ?? null,
 	);
 	const programId =
 		programs.find((p) => p.id === selectedProgramId)?.id ??
 		activeProgramId ??
 		programs[0]?.id ??
 		null;
+	const program = programs.find((p) => p.id === programId) ?? null;
 	const programQuery = useProgram(programId);
 	const days = programQuery.data?.program_days ?? [];
-	const [selectedDayId, setSelectedDayId] = useState<string | null>(null);
+	const [selectedDayId, setSelectedDayId] = useState<string | null>(
+		params.dayId ?? null,
+	);
 	const day = days.find((d) => d.id === selectedDayId) ?? days[0] ?? null;
 	const movementsQuery = useMovements();
 	const saveProgramMutation = useSaveProgramDay();
@@ -136,9 +115,6 @@ export default function ProgramPage() {
 		id: string | null;
 		value: string;
 	} | null>(null);
-	const programChipsRef = useRef<ScrollViewInstance>(null);
-	// A program just created: its chip is scrolled into view once laid out
-	const newProgramId = useRef<string | null>(null);
 
 	const availableExercises = movementsQuery.data ?? [];
 	const isLoading =
@@ -200,7 +176,7 @@ export default function ProgramPage() {
 	const showError = (fallback: string) => (error: unknown) =>
 		Alert.alert("Erreur", errorMessage(error, fallback));
 
-	// Names a new day or renames one, from the inline field under the day chips
+	// Names a new day or renames one, from the inline field under the pickers
 	const submitDayName = () => {
 		if (!dayName) return;
 		const name = dayName.value.trim();
@@ -210,13 +186,16 @@ export default function ProgramPage() {
 		}
 		// Two days of a program with one name could not be told apart when a session starts
 		if (days.some((d) => d.id !== dayName.id && sameName(d.name, name))) {
-			Alert.alert("Nom déjà pris", `Ce programme a déjà un jour « ${name} ».`);
+			Alert.alert(
+				"Nom déjà pris",
+				`Ce programme a déjà une séance « ${name} ».`,
+			);
 			return;
 		}
 		if (dayName.id) {
 			renameDay.mutate(
 				{ id: dayName.id, name },
-				{ onError: showError("Impossible de renommer le jour.") },
+				{ onError: showError("Impossible de renommer la séance.") },
 			);
 		} else {
 			if (!programId) return;
@@ -229,7 +208,7 @@ export default function ProgramPage() {
 				},
 				{
 					onSuccess: (created) => setSelectedDayId(created.id),
-					onError: showError("Impossible d’ajouter le jour."),
+					onError: showError("Impossible d’ajouter la séance."),
 				},
 			);
 		}
@@ -244,7 +223,7 @@ export default function ProgramPage() {
 		setProgramName(null);
 	};
 
-	// Names a new program or renames one, from the inline field under the program chips
+	// Names a new program or renames one, from the inline field under the pickers
 	const submitProgramName = () => {
 		if (!programName) return;
 		const name = programName.value.trim();
@@ -266,12 +245,9 @@ export default function ProgramPage() {
 		} else {
 			// The new program is shown to be filled in; the active one stays
 			createProgram.mutate(
-				{ name, dayName: "Jour 1" },
+				{ name, dayName: "Séance 1" },
 				{
-					onSuccess: (createdId) => {
-						newProgramId.current = createdId;
-						selectProgram(createdId);
-					},
+					onSuccess: selectProgram,
 					onError: showError("Impossible de créer le programme."),
 				},
 			);
@@ -285,11 +261,8 @@ export default function ProgramPage() {
 		setActiveProgram.mutate(
 			{ profileId, programId: target.id },
 			{
-				// Still shown after the list is reordered around the new active program, whose chip is first
-				onSuccess: () => {
-					setSelectedProgramId(target.id);
-					programChipsRef.current?.scrollTo({ x: 0, animated: true });
-				},
+				// Still shown after the list is reordered around the new active program
+				onSuccess: () => setSelectedProgramId(target.id),
 				onError: showError("Impossible de changer de programme actif."),
 			},
 		);
@@ -306,7 +279,7 @@ export default function ProgramPage() {
 				: null;
 		Alert.alert(
 			`Supprimer « ${target.name} » ?`,
-			"Ses jours, leurs exercices et leurs réglages sont supprimés. Les séances déjà faites restent dans l’historique.",
+			"Ses séances, leurs exercices et leurs réglages sont supprimés. Ce que tu as déjà fait reste dans l’historique.",
 			[
 				{ text: "Annuler", style: "cancel" },
 				{
@@ -333,7 +306,7 @@ export default function ProgramPage() {
 	const confirmArchiveProgram = (target: ProgramListItem) => {
 		Alert.alert(
 			`Archiver « ${target.name} » ?`,
-			"Ses jours ne seront plus proposés ni attendus. L’historique est conservé.",
+			"Ses séances ne seront plus proposées ni attendues. L’historique est conservé.",
 			[
 				{ text: "Annuler", style: "cancel" },
 				{
@@ -355,8 +328,8 @@ export default function ProgramPage() {
 			onError: showError("Impossible de désarchiver le programme."),
 		});
 
-	// Tapping the program shown opens its menu
-	const programMenuActions = (target: ProgramListItem): MenuAction[] => [
+	// What can be done to the program shown, under the programs to pick from
+	const programActions = (target: ProgramListItem): MenuAction[] => [
 		{ id: "rename", title: "Renommer", image: "pencil" },
 		...(target.id !== activeProgramId && !target.archived_at
 			? [
@@ -399,8 +372,43 @@ export default function ProgramPage() {
 			: []),
 	];
 
-	const onProgramMenuAction = (target: ProgramListItem, action: string) => {
+	const programMenuActions = (): MenuAction[] => [
+		...programs.map((p) => ({
+			id: `${SHOW}${p.id}`,
+			title: p.archived_at
+				? `${p.name} (archivé)`
+				: programs.length > 1 && p.id === activeProgramId
+					? `${p.name} (actif)`
+					: p.name,
+			state: p.id === programId ? ("on" as const) : ("off" as const),
+		})),
+		{ id: "new", title: "Nouveau programme", image: "plus" },
+		...(program
+			? [
+					{
+						id: "manage",
+						title: "Modifier ce programme",
+						image: "ellipsis.circle" as const,
+						subactions: programActions(program),
+					},
+				]
+			: []),
+	];
+
+	const onProgramMenuAction = (action: string) => {
+		if (action.startsWith(SHOW)) {
+			const id = action.slice(SHOW.length);
+			if (id !== programId) confirmDiscard(() => selectProgram(id));
+			return;
+		}
 		if (blockedByDraft()) return;
+		if (action === "new") {
+			setDayName(null);
+			setProgramName({ id: null, value: "" });
+			return;
+		}
+		const target = program;
+		if (!target) return;
 		if (action === "rename") {
 			setDayName(null);
 			setProgramName({ id: target.id, value: target.name });
@@ -424,14 +432,14 @@ export default function ProgramPage() {
 		// The moved day stays selected (the default selection is the first day)
 		setSelectedDayId(dayId);
 		reorderDays.mutate(ids, {
-			onError: showError("Impossible de déplacer le jour."),
+			onError: showError("Impossible de déplacer la séance."),
 		});
 	};
 
 	const confirmDeleteDay = (target: ProgramDay) => {
 		Alert.alert(
 			`Supprimer « ${target.name} » ?`,
-			"Ses exercices et leurs réglages sont supprimés. Les séances déjà faites restent dans l’historique.",
+			"Ses exercices et leurs réglages sont supprimés. Ce que tu as déjà fait reste dans l’historique.",
 			[
 				{ text: "Annuler", style: "cancel" },
 				{
@@ -440,7 +448,7 @@ export default function ProgramPage() {
 					onPress: () =>
 						deleteDay.mutate(target.id, {
 							onSuccess: () => setSelectedDayId(null),
-							onError: showError("Impossible de supprimer le jour."),
+							onError: showError("Impossible de supprimer la séance."),
 						}),
 				},
 			],
@@ -452,7 +460,7 @@ export default function ProgramPage() {
 		if (!isDirty) return false;
 		Alert.alert(
 			"Modifications non enregistrées",
-			"Enregistre d’abord les exercices du jour.",
+			"Enregistre d’abord les exercices de la séance.",
 		);
 		return true;
 	};
@@ -465,7 +473,7 @@ export default function ProgramPage() {
 		}
 		Alert.alert(
 			"Abandonner les modifications ?",
-			"Les exercices du jour ne sont pas enregistrés.",
+			"Les exercices de la séance ne sont pas enregistrés.",
 			[
 				{ text: "Continuer", style: "cancel" },
 				{ text: "Abandonner", style: "destructive", onPress: then },
@@ -473,8 +481,8 @@ export default function ProgramPage() {
 		);
 	};
 
-	// Tapping the selected day opens its menu
-	const dayMenuActions = (target: ProgramDay): MenuAction[] => {
+	// What can be done to the session shown, under the sessions to pick from
+	const dayActions = (target: ProgramDay): MenuAction[] => {
 		const index = days.findIndex((d) => d.id === target.id);
 		return [
 			{ id: "rename", title: "Renommer", image: "pencil" },
@@ -482,8 +490,8 @@ export default function ProgramPage() {
 				? [
 						{
 							id: "move-before",
-							title: "Déplacer avant",
-							image: "arrow.left" as const,
+							title: "Placer avant",
+							image: "arrow.up" as const,
 						},
 					]
 				: []),
@@ -491,8 +499,8 @@ export default function ProgramPage() {
 				? [
 						{
 							id: "move-after",
-							title: "Déplacer après",
-							image: "arrow.right" as const,
+							title: "Placer après",
+							image: "arrow.down" as const,
 						},
 					]
 				: []),
@@ -509,8 +517,39 @@ export default function ProgramPage() {
 		];
 	};
 
-	const onDayMenuAction = (target: ProgramDay, action: string) => {
+	const dayMenuActions = (): MenuAction[] => [
+		...days.map((d) => ({
+			id: `${SHOW}${d.id}`,
+			title: d.name,
+			state: d.id === day?.id ? ("on" as const) : ("off" as const),
+		})),
+		{ id: "new", title: "Nouvelle séance", image: "plus" },
+		...(day
+			? [
+					{
+						id: "manage",
+						title: "Modifier cette séance",
+						image: "ellipsis.circle" as const,
+						subactions: dayActions(day),
+					},
+				]
+			: []),
+	];
+
+	const onDayMenuAction = (action: string) => {
+		if (action.startsWith(SHOW)) {
+			const id = action.slice(SHOW.length);
+			if (id !== day?.id) confirmDiscard(() => setSelectedDayId(id));
+			return;
+		}
 		if (blockedByDraft()) return;
+		if (action === "new") {
+			setProgramName(null);
+			setDayName({ id: null, value: `Séance ${days.length + 1}` });
+			return;
+		}
+		const target = day;
+		if (!target) return;
 		if (action === "rename") {
 			setProgramName(null);
 			setDayName({ id: target.id, value: target.name });
@@ -527,7 +566,7 @@ export default function ProgramPage() {
 		if (isDirty) {
 			Alert.alert(
 				"Modifications non enregistrées",
-				"Enregistre d’abord le jour, puis règle l’exercice.",
+				"Enregistre d’abord la séance, puis règle l’exercice.",
 			);
 			return;
 		}
@@ -597,32 +636,43 @@ export default function ProgramPage() {
 		setExercises(updated);
 	};
 
-	const moveAlternativeUp = (exerciseIndex: number, altIndex: number) => {
-		if (altIndex === 0) return;
-		const updated = [...exercises];
-		const alts = updated[exerciseIndex].alternatives;
-		const temp = alts[altIndex - 1];
-		alts[altIndex - 1] = alts[altIndex];
-		alts[altIndex] = temp;
-		setExercises(updated);
+	const moveAlternative = (index: number, from: number, offset: -1 | 1) => {
+		const alternatives = [...exercises[index].alternatives];
+		const to = from + offset;
+		if (to < 0 || to >= alternatives.length) return;
+		[alternatives[from], alternatives[to]] = [
+			alternatives[to],
+			alternatives[from],
+		];
+		setExercises(
+			exercises.map((e, i) => (i === index ? { ...e, alternatives } : e)),
+		);
 	};
 
-	const moveAlternativeDown = (exerciseIndex: number, altIndex: number) => {
-		const updated = [...exercises];
-		const alts = updated[exerciseIndex].alternatives;
-		if (altIndex === alts.length - 1) return;
-		const temp = alts[altIndex + 1];
-		alts[altIndex + 1] = alts[altIndex];
-		alts[altIndex] = temp;
-		setExercises(updated);
-	};
+	const removeAlternative = (index: number, altIndex: number) =>
+		setExercises(
+			exercises.map((e, i) =>
+				i === index
+					? {
+							...e,
+							alternatives: e.alternatives.filter((_, j) => j !== altIndex),
+						}
+					: e,
+			),
+		);
 
-	const removeAlternative = (exerciseIndex: number, altIndex: number) => {
-		const updated = [...exercises];
-		updated[exerciseIndex].alternatives = updated[
-			exerciseIndex
-		].alternatives.filter((_, i) => i !== altIndex);
-		setExercises(updated);
+	const onExerciseAction = (index: number, action: ExerciseAction) => {
+		if (action.kind === "alternative") openAddAlternative(index);
+		else if (action.kind === "cues") setCuesOf(exercises[index]);
+		else if (action.kind === "up") moveExerciseUp(index);
+		else if (action.kind === "down") moveExerciseDown(index);
+		else if (action.kind === "remove") removeExercise(index);
+		else if (action.kind === "alternative-up")
+			moveAlternative(index, action.index, -1);
+		else if (action.kind === "alternative-down")
+			moveAlternative(index, action.index, 1);
+		else if (action.kind === "alternative-remove")
+			removeAlternative(index, action.index);
 	};
 
 	const saveProgram = () => {
@@ -639,11 +689,11 @@ export default function ProgramPage() {
 			{
 				// The screen stays: the draft starts again from the saved day once it reloads
 				onSuccess: () =>
-					toast.show({ variant: "success", label: "Jour enregistré" }),
+					toast.show({ variant: "success", label: "Séance enregistrée" }),
 				onError: (error) =>
 					Alert.alert(
 						"Erreur",
-						errorMessage(error, "Impossible d’enregistrer le jour."),
+						errorMessage(error, "Impossible d’enregistrer la séance."),
 					),
 			},
 		);
@@ -652,443 +702,102 @@ export default function ProgramPage() {
 	return (
 		<View className="flex-1 bg-background">
 			<FormHeader canSave={isDirty} isSaving={isSaving} onSave={saveProgram} />
-			<Screen keyboard>
-				{/* Program days */}
-				<View className="mb-4">
-					{/* Programs: the one shown is edited; the active one is suggested first for a session */}
-					<Text className="text-sm text-muted mb-3">Programmes</Text>
-					<ScrollView
-						ref={programChipsRef}
-						horizontal
-						showsHorizontalScrollIndicator={false}
-						className="mb-4"
-					>
-						<View className="flex-row gap-2">
-							{programs.map((p) => {
-								const shown = p.id === programId;
-								const chip = (
-									<>
-										<Text
-											className={
-												shown
-													? "text-background font-medium"
-													: "text-foreground"
-											}
-										>
-											{p.name}
-										</Text>
-										{programs.length > 1 && p.id === activeProgramId && (
-											<Text
-												className={
-													shown
-														? "text-xs text-background"
-														: "text-xs text-muted"
-												}
-											>
-												· actif
-											</Text>
-										)}
-										{p.archived_at && (
-											<Text
-												className={
-													shown
-														? "text-xs text-background"
-														: "text-xs text-muted"
-												}
-											>
-												· archivé
-											</Text>
-										)}
-										{shown && (
-											<ChevronDown size={14} color={themeColors.background} />
-										)}
-									</>
-								);
-								// The program shown opens its menu (native, anchored on the chip)
-								if (shown) {
-									return (
-										<View
-											key={p.id}
-											// A new program's chip, and an archived one's (listed last), is brought into
-											// view once laid out, when it is created, picked or archived
-											onLayout={(event) => {
-												const isNew = newProgramId.current === p.id;
-												if (!isNew && !p.archived_at) return;
-												if (isNew) newProgramId.current = null;
-												programChipsRef.current?.scrollTo({
-													x: Math.max(0, event.nativeEvent.layout.x - 16),
-													animated: true,
-												});
-											}}
-										>
-											<MenuView
-												title={p.name}
-												actions={programMenuActions(p)}
-												onPressAction={(event) =>
-													onProgramMenuAction(p, event.nativeEvent.event)
-												}
-											>
-												<View
-													accessible
-													accessibilityRole="button"
-													accessibilityState={{ selected: true }}
-													accessibilityHint="Renommer, rendre actif, archiver ou supprimer ce programme"
-													className="flex-row items-center gap-1 px-4 py-2 rounded-lg border bg-foreground border-foreground"
-												>
-													{chip}
-												</View>
-											</MenuView>
-										</View>
-									);
-								}
-								return (
-									<TouchableOpacity
-										key={p.id}
-										onPress={() => confirmDiscard(() => selectProgram(p.id))}
-										accessibilityState={{ selected: false }}
-										className="flex-row items-center gap-1 px-4 py-2 rounded-lg border border-border bg-default/30"
-									>
-										{chip}
-									</TouchableOpacity>
-								);
-							})}
-							<TouchableOpacity
-								onPress={() => {
-									if (blockedByDraft()) return;
-									setDayName(null);
-									setProgramName({ id: null, value: "" });
-								}}
-								className="px-4 py-2 rounded-lg border border-dashed border-border"
-							>
-								<Text className="text-muted">+ Programme</Text>
-							</TouchableOpacity>
-						</View>
-					</ScrollView>
-					{programName && (
-						<View className="mb-4 flex-row items-center gap-2">
-							<Input
-								className="flex-1"
-								value={programName.value}
-								onChangeText={(value) =>
-									setProgramName({ ...programName, value })
-								}
-								placeholder="Nom du programme"
-								autoFocus
-								selectTextOnFocus
-								clearButtonMode="while-editing"
-								returnKeyType="done"
-								onSubmitEditing={submitProgramName}
-							/>
-							<Button size="sm" onPress={submitProgramName}>
-								<Button.Label>
-									{programName.id ? "Renommer" : "Créer"}
-								</Button.Label>
-							</Button>
-							<TouchableOpacity
-								onPress={() => setProgramName(null)}
-								accessibilityRole="button"
-								accessibilityLabel="Annuler"
-								hitSlop={8}
-							>
-								<XIcon size={18} color={themeColors.mutedForeground} />
-							</TouchableOpacity>
-						</View>
-					)}
-					<Text className="text-sm text-muted mb-3">
-						Jours d&apos;entraînement
-					</Text>
-					<ScrollView
-						horizontal
-						showsHorizontalScrollIndicator={false}
-						className="mb-4"
-					>
-						<View className="flex-row gap-2">
-							{days.map((d) =>
-								// The selected day opens its menu (native, anchored on the chip)
-								day?.id === d.id ? (
-									<MenuView
-										key={d.id}
-										title={d.name}
-										actions={dayMenuActions(d)}
-										onPressAction={(event) =>
-											onDayMenuAction(d, event.nativeEvent.event)
-										}
-									>
-										<View
-											accessible
-											accessibilityRole="button"
-											accessibilityState={{ selected: true }}
-											accessibilityHint="Renommer, déplacer ou supprimer ce jour"
-											className="flex-row items-center gap-1 px-4 py-2 rounded-lg border bg-foreground border-foreground"
-										>
-											<Text className="text-background font-medium">
-												{d.name}
-											</Text>
-											<ChevronDown size={14} color={themeColors.background} />
-										</View>
-									</MenuView>
-								) : (
-									<TouchableOpacity
-										key={d.id}
-										onPress={() => confirmDiscard(() => setSelectedDayId(d.id))}
-										className="flex-row items-center gap-1 px-4 py-2 rounded-lg border border-border bg-default/30"
-									>
-										<Text className="text-foreground">{d.name}</Text>
-									</TouchableOpacity>
-								),
-							)}
-							<TouchableOpacity
-								onPress={() => {
-									if (blockedByDraft()) return;
-									setProgramName(null);
-									setDayName({ id: null, value: `Jour ${days.length + 1}` });
-								}}
-								className="px-4 py-2 rounded-lg border border-dashed border-border"
-							>
-								<Text className="text-muted">+ Jour</Text>
-							</TouchableOpacity>
-						</View>
-					</ScrollView>
-					{dayName && (
-						<View className="mb-4 flex-row items-center gap-2">
-							<Input
-								className="flex-1"
-								value={dayName.value}
-								onChangeText={(value) => setDayName({ ...dayName, value })}
-								placeholder="Nom du jour"
-								autoFocus
-								selectTextOnFocus
-								clearButtonMode="while-editing"
-								returnKeyType="done"
-								onSubmitEditing={submitDayName}
-							/>
-							<Button size="sm" onPress={submitDayName}>
-								<Button.Label>
-									{dayName.id ? "Renommer" : "Ajouter"}
-								</Button.Label>
-							</Button>
-							<TouchableOpacity
-								onPress={() => setDayName(null)}
-								accessibilityRole="button"
-								accessibilityLabel="Annuler"
-								hitSlop={8}
-							>
-								<XIcon size={18} color={themeColors.mutedForeground} />
-							</TouchableOpacity>
-						</View>
-					)}
+			<Screen keyboard contentContainerClassName="gap-5">
+				{/* Which program, which session: each a menu, with what can be done to it */}
+				<View className="rounded-card bg-surface px-4">
+					<PickerRow
+						label="Programme"
+						value={program?.name ?? ""}
+						actions={programMenuActions()}
+						onAction={onProgramMenuAction}
+						isFirst
+					/>
+					<PickerRow
+						label="Séance"
+						value={day?.name ?? ""}
+						actions={dayMenuActions()}
+						onAction={onDayMenuAction}
+					/>
 				</View>
-
-				{/* How often the day is meant to be done: a reload of the day would reset unsaved exercises */}
-				{day && (
-					<DayCadenceCard
-						key={`${day.id}:${day.cadence}:${day.cadence_count}:${day.min_gap_hours}`}
-						day={day}
-						canChange={() => !blockedByDraft()}
+				{programName && (
+					<NameField
+						value={programName.value}
+						placeholder="Nom du programme"
+						submitLabel={programName.id ? "Renommer" : "Créer"}
+						onChange={(value) => setProgramName({ ...programName, value })}
+						onSubmit={submitProgramName}
+						onCancel={() => setProgramName(null)}
 					/>
 				)}
-				{day && (
-					<DayModeCard
-						key={`${day.id}:${day.execution_mode}`}
-						day={day}
-						canChange={() => !blockedByDraft()}
+				{dayName && (
+					<NameField
+						value={dayName.value}
+						placeholder="Nom de la séance"
+						submitLabel={dayName.id ? "Renommer" : "Ajouter"}
+						onChange={(value) => setDayName({ ...dayName, value })}
+						onSubmit={submitDayName}
+						onCancel={() => setDayName(null)}
 					/>
 				)}
 
-				{/* Add Exercise Button */}
-				<Button onPress={openAddExercise} className="mb-4">
-					<PlusCircle size={18} color={themeColors.accentForeground} />
-					<Button.Label>Ajouter un exercice</Button.Label>
-				</Button>
-
-				{/* Exercises List */}
+				{/* The session's exercises: a tap opens the settings of one */}
 				{isLoading ? (
-					<View className="flex-1 items-center justify-center py-8">
-						<ActivityIndicator size="large" />
-						<Text className="text-muted mt-2">Chargement du programme…</Text>
-					</View>
-				) : exercises.length === 0 ? (
-					<View className="bg-default/30 rounded-lg p-6 items-center">
-						<Text className="text-muted text-center">
-							Aucun exercice ce jour-là. Ajoute le premier !
-						</Text>
-					</View>
+					<ScreenLoading className="py-8" />
 				) : (
-					<View>
-						{exercises.map((exercise, index) => (
-							<View
-								key={index}
-								className="mb-3 rounded-xl border border-border bg-surface p-4"
-							>
-								<View
-									className={
-										fontScale > 1.2
-											? "gap-2"
-											: "flex-row items-center justify-between"
-									}
-								>
-									<View className="flex-1">
-										<Text className="text-lg font-semibold text-foreground">
-											{exercise.order}. {exercise.movement.name}
-										</Text>
-										<Text className="text-sm text-muted">
-											{exercise.summary ?? "3 × 8–12 (par défaut)"}
-										</Text>
-										{exercise.note ? (
-											<Text className="text-sm text-muted" numberOfLines={2}>
-												{exercise.note}
-											</Text>
-										) : null}
-										{hasCues(exercise.cues, exercise.note ?? null) && (
-											<TouchableOpacity
-												onPress={() => setCuesOf(exercise)}
-												accessibilityRole="button"
-												accessibilityLabel={`Consignes de ${exercise.movement.name}`}
-												className="mt-1 flex-row items-center gap-1 self-start"
-												hitSlop={6}
-											>
-												<InfoIcon size={14} color={themeColors.brand} />
-												<Text className="text-sm text-accent">Consignes</Text>
-											</TouchableOpacity>
-										)}
-									</View>
-									<View className="flex-row items-center gap-1">
-										{exercise.slotId && (
-											<TouchableOpacity
-												onPress={() => openSlotSettings(exercise.slotId!)}
-												accessibilityRole="button"
-												accessibilityLabel={`Régler ${exercise.movement.name}`}
-												className="p-2 rounded-lg bg-default/50"
-											>
-												<SlidersHorizontal
-													size={16}
-													color={themeColors.foreground}
-												/>
-											</TouchableOpacity>
-										)}
-										<TouchableOpacity
-											onPress={() => openAddAlternative(index)}
-											accessibilityRole="button"
-											accessibilityLabel={`Ajouter une alternative à ${exercise.movement.name}`}
-											className="p-2 rounded-lg bg-foreground/10"
-										>
-											<PlusCircle size={16} color={themeColors.brand} />
-										</TouchableOpacity>
-										<TouchableOpacity
-											disabled={index === 0}
-											onPress={() => moveExerciseUp(index)}
-											accessibilityRole="button"
-											accessibilityLabel={`Monter ${exercise.movement.name}`}
-											className={`p-2 rounded-lg ${
-												index === 0 ? "bg-default/30" : "bg-default/50"
-											}`}
-										>
-											<ChevronUp
-												size={16}
-												color={
-													index === 0
-														? themeColors.mutedForeground
-														: themeColors.foreground
-												}
-											/>
-										</TouchableOpacity>
-										<TouchableOpacity
-											disabled={index === exercises.length - 1}
-											onPress={() => moveExerciseDown(index)}
-											accessibilityRole="button"
-											accessibilityLabel={`Descendre ${exercise.movement.name}`}
-											className={`p-2 rounded-lg ${
-												index === exercises.length - 1
-													? "bg-default/30"
-													: "bg-default/50"
-											}`}
-										>
-											<ChevronDown
-												size={16}
-												color={
-													index === exercises.length - 1
-														? themeColors.mutedForeground
-														: themeColors.foreground
-												}
-											/>
-										</TouchableOpacity>
-										<TouchableOpacity
-											onPress={() => removeExercise(index)}
-											accessibilityRole="button"
-											accessibilityLabel={`Retirer ${exercise.movement.name}`}
-											className="p-2 rounded-lg bg-danger-soft"
-										>
-											<Minus size={16} color={themeColors.destructive} />
-										</TouchableOpacity>
-									</View>
+					day && (
+						<View className="gap-3">
+							{exercises.length > 0 ? (
+								<View className="rounded-card bg-surface pl-4 pr-1">
+									{exercises.map((exercise, index) => (
+										<ProgramExerciseRow
+											key={exercise.slotId ?? `new-${index}`}
+											exercise={exercise}
+											index={index}
+											count={exercises.length}
+											onOpen={openSlotSettings}
+											onAction={(action) => onExerciseAction(index, action)}
+										/>
+									))}
 								</View>
+							) : (
+								<Text className="py-4 text-center text-muted">
+									Aucun exercice dans cette séance.
+								</Text>
+							)}
+							<Button variant="secondary" onPress={openAddExercise}>
+								<Button.Icon icon={PlusCircle} />
+								<Button.Label>Ajouter un exercice</Button.Label>
+							</Button>
+						</View>
+					)
+				)}
 
-								{exercise.alternatives.length > 0 && (
-									<View className="mt-3 ml-4">
-										{exercise.alternatives.map((alt, altIndex) => (
-											<View
-												key={alt.id}
-												className="flex-row items-center justify-between border-l-2 border-border py-2 px-3 bg-default/20 rounded-r-lg"
-											>
-												<Text className="text-foreground flex-1">
-													{exercise.order}.{altIndex + 1}. {alt.name}
-												</Text>
-												<View className="flex-row items-center gap-1">
-													<TouchableOpacity
-														disabled={altIndex === 0}
-														onPress={() => moveAlternativeUp(index, altIndex)}
-														accessibilityRole="button"
-														accessibilityLabel={`Monter ${alt.name}`}
-														className={`p-1 rounded ${
-															altIndex === 0 ? "bg-default/30" : "bg-default/50"
-														}`}
-													>
-														<ChevronUp
-															size={14}
-															color={
-																altIndex === 0
-																	? themeColors.mutedForeground
-																	: themeColors.foreground
-															}
-														/>
-													</TouchableOpacity>
-													<TouchableOpacity
-														disabled={
-															altIndex === exercise.alternatives.length - 1
-														}
-														onPress={() => moveAlternativeDown(index, altIndex)}
-														accessibilityRole="button"
-														accessibilityLabel={`Descendre ${alt.name}`}
-														className={`p-1 rounded ${
-															altIndex === exercise.alternatives.length - 1
-																? "bg-default/30"
-																: "bg-default/50"
-														}`}
-													>
-														<ChevronDown
-															size={14}
-															color={
-																altIndex === exercise.alternatives.length - 1
-																	? themeColors.mutedForeground
-																	: themeColors.foreground
-															}
-														/>
-													</TouchableOpacity>
-													<TouchableOpacity
-														onPress={() => removeAlternative(index, altIndex)}
-														accessibilityRole="button"
-														accessibilityLabel={`Retirer l’alternative ${alt.name}`}
-														className="p-1 rounded bg-danger-soft"
-													>
-														<Minus size={14} color={themeColors.destructive} />
-													</TouchableOpacity>
-												</View>
-											</View>
-										))}
-									</View>
-								)}
+				{/* How often and how the session is done: a reload of the day would reset unsaved exercises */}
+				{day && (
+					<View className="rounded-card bg-surface px-4">
+						<Fold
+							title="Fréquence et déroulé"
+							summary={[
+								cadenceText(day.cadence, day.cadence_count, day.min_gap_hours),
+								day.execution_mode === "quick"
+									? "liste à cocher"
+									: "série après série",
+							].join(" · ")}
+							isFirst
+						>
+							<View className="gap-6">
+								<DayCadenceCard
+									key={`cadence:${day.id}:${day.cadence}:${day.cadence_count}:${day.min_gap_hours}`}
+									day={day}
+									canChange={() => !blockedByDraft()}
+								/>
+								<DayModeCard
+									key={`mode:${day.id}:${day.execution_mode}`}
+									day={day}
+									canChange={() => !blockedByDraft()}
+								/>
 							</View>
-						))}
+						</Fold>
 					</View>
 				)}
 			</Screen>
@@ -1138,10 +847,9 @@ export default function ProgramPage() {
 				)}
 				<Button
 					onPress={() => setIsPickerOpen(false)}
-					variant="outline"
+					variant="secondary"
 					className="mt-4"
 				>
-					<XIcon size={16} color={themeColors.mutedForeground} />
 					<Button.Label>Fermer</Button.Label>
 				</Button>
 			</Sheet>

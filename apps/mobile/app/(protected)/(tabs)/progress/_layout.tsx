@@ -13,6 +13,7 @@ export default function ProgressStackLayout() {
 			}}
 		>
 			<Stack.Screen name="index" options={{ title: "Progrès" }} />
+			<Stack.Screen name="sessions" options={{ title: "Mes séances" }} />
 		</Stack>
 	);
 }

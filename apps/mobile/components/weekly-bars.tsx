@@ -15,7 +15,7 @@ export function WeeklyBars(props: {
 }) {
 	const last = props.weeks[props.weeks.length - 1];
 	return (
-		<View className="gap-3 rounded-card bg-surface p-4">
+		<View className="gap-3">
 			<View className="flex-row flex-wrap items-baseline justify-between gap-x-3">
 				<Text className="text-sm font-medium text-muted">
 					Jours actifs par semaine

@@ -1,17 +1,19 @@
 import { Host, Switch } from "@expo/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Button, Input, TextArea } from "heroui-native";
+import { Input, TextArea } from "heroui-native";
 import { Minus, Plus } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, View } from "react-native";
 
 import { Chip } from "@/components/chip";
+import { Fold } from "@/components/fold";
 import { FormError } from "@/components/form-error";
 import { useUnsavedChangesGuard } from "@/components/form-guard";
 import { CloseHeader, FormHeader } from "@/components/form-header";
 import { FormScreen, useFormScroll } from "@/components/form-screen";
 import { VariantDoses } from "@/components/variant-dose-sheet";
 import { MovementPicker } from "@/components/movement-picker";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import { issueFor, isSameForm, parseOptional } from "@/lib/form";
@@ -144,6 +146,16 @@ const FINISHERS: { value: FinisherKind | null; label: string; help: string }[] =
 		},
 	];
 
+/** The folded part of the form a problem is in; null when its field is always shown */
+function foldOf(field: string): "progression" | "advanced" | null {
+	if (field === "progression-step") return "progression";
+	return ["finisher", "finisher-movement", "effort-cap", "tolerance"].includes(
+		field,
+	)
+		? "advanced"
+		: null;
+}
+
 function formFromSlot(slot: Slot, daySlots: Slot[]): FormState {
 	const partner = slot.superset_group
 		? daySlots.find(
@@ -246,6 +258,22 @@ export default function SlotSettings() {
 	// Problems are shown once a save was tried, and follow the edits from then on
 	const [submitted, setSubmitted] = useState(false);
 	const scroll = useFormScroll();
+	const [openFolds, setOpenFolds] = useState({
+		progression: false,
+		advanced: false,
+	});
+	const [showDetails, setShowDetails] = useState(false);
+	// The problem to scroll to once its fold is open and laid out
+	const [toReveal, setToReveal] = useState<string | null>(null);
+
+	useEffect(() => {
+		if (toReveal === null) return;
+		const frame = requestAnimationFrame(() => {
+			scroll.reveal(toReveal);
+			setToReveal(null);
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [toReveal]);
 
 	const isDirty = form !== null && !isSameForm(form, initialForm);
 	const guard = useUnsavedChangesGuard(isDirty);
@@ -309,7 +337,10 @@ export default function SlotSettings() {
 		if (found.length > 0) {
 			setSubmitted(true);
 			// A set's problem focuses the input it is about
-			scroll.reveal(found[0].input ?? found[0].field);
+			if (found[0].input) setShowDetails(true);
+			const fold = foldOf(found[0].field);
+			if (fold) setOpenFolds({ ...openFolds, [fold]: true });
+			setToReveal(found[0].input ?? found[0].field);
 			return;
 		}
 		const restSeconds = parseOptional(form.restSeconds);
@@ -387,6 +418,16 @@ export default function SlotSettings() {
 		);
 	}
 
+	// A set's load, hold and distance: asked for, unless one is already set
+	const withDetails =
+		showDetails ||
+		form.sets.some(
+			(set) =>
+				set.holdSeconds !== "" ||
+				set.distanceM !== "" ||
+				(set.loadRule !== "same" && set.loadValue !== ""),
+		);
+	const cueCount = CUE_KEYS.filter((key) => form.cues[key].trim()).length;
 	const rule = PROGRESSION_RULES.find((r) => r.value === form.progressionRule);
 	// A timed movement's range is in seconds
 	const isTimed = slot.movement.measure === "duration";
@@ -480,43 +521,43 @@ export default function SlotSettings() {
 									/>
 								</View>
 							</View>
-							<View className="flex-row items-center gap-2">
-								{!isTimed && (
+							{withDetails && (
+								<View className="flex-row items-center gap-2">
+									{!isTimed && (
+										<View className="flex-1">
+											<Text className="text-xs text-muted mb-1">
+												Tenue par rep (s)
+											</Text>
+											<Input
+												variant="secondary"
+												ref={scroll.input(`set:${index}:hold`)}
+												value={set.holdSeconds}
+												onChangeText={(holdSeconds) =>
+													updateSet(index, { holdSeconds })
+												}
+												keyboardType="number-pad"
+												placeholder="—"
+											/>
+										</View>
+									)}
 									<View className="flex-1">
 										<Text className="text-xs text-muted mb-1">
-											Tenue par rep (s)
+											Distance (m)
 										</Text>
 										<Input
 											variant="secondary"
-											ref={scroll.input(`set:${index}:hold`)}
-											value={set.holdSeconds}
-											onChangeText={(holdSeconds) =>
-												updateSet(index, { holdSeconds })
+											ref={scroll.input(`set:${index}:distance`)}
+											value={set.distanceM}
+											onChangeText={(distanceM) =>
+												updateSet(index, { distanceM })
 											}
-											keyboardType="number-pad"
+											keyboardType="decimal-pad"
 											placeholder="—"
 										/>
 									</View>
-								)}
-								<View className="flex-1">
-									<Text className="text-xs text-muted mb-1">Distance (m)</Text>
-									<Input
-										variant="secondary"
-										ref={scroll.input(`set:${index}:distance`)}
-										value={set.distanceM}
-										onChangeText={(distanceM) =>
-											updateSet(index, { distanceM })
-										}
-										keyboardType="decimal-pad"
-										placeholder="—"
-									/>
 								</View>
-							</View>
-							{index === 0 ? (
-								<Text className="text-xs text-muted">
-									Première série : la charge vient de ta dernière performance.
-								</Text>
-							) : (
+							)}
+							{withDetails && index > 0 && (
 								<View className="gap-2">
 									<Text className="text-xs text-muted">
 										Charge par rapport à la série précédente
@@ -560,54 +601,20 @@ export default function SlotSettings() {
 						</View>
 					);
 				})}
+				{!withDetails && (
+					<Button
+						variant="ghost"
+						size="sm"
+						className="self-start"
+						onPress={() => setShowDetails(true)}
+					>
+						<Button.Label>Régler charge, tenue et distance</Button.Label>
+					</Button>
+				)}
 				<Button variant="secondary" onPress={addSet}>
-					<Plus size={16} color={themeColors.foreground} />
+					<Button.Icon icon={Plus} />
 					<Button.Label>Ajouter une série</Button.Label>
 				</Button>
-			</View>
-
-			<View className="gap-2">
-				<Text className="text-lg font-semibold">Progression</Text>
-				<View className="flex-row flex-wrap gap-2">
-					{PROGRESSION_RULES.filter(
-						// « Durée » raises seconds: only for a timed movement (or a rule already set)
-						(option) =>
-							option.value !== "duration" ||
-							isTimed ||
-							form.progressionRule === "duration",
-					).map((option) => (
-						<Chip
-							key={option.value}
-							label={option.label}
-							isSelected={form.progressionRule === option.value}
-							onPress={() =>
-								setForm({ ...form, progressionRule: option.value })
-							}
-						/>
-					))}
-				</View>
-				{rule && <Text className="text-sm text-muted">{rule.help}</Text>}
-				{form.progressionRule === "duration" && (
-					<View ref={scroll.field("progression-step")} className="gap-2">
-						<View className="flex-row items-center gap-2">
-							<Text className="text-muted">Monter de</Text>
-							<View className="w-20">
-								<Input
-									ref={scroll.input("progression-step")}
-									isInvalid={issueFor(issues, "progression-step") !== null}
-									value={form.progressionStep}
-									onChangeText={(progressionStep) =>
-										setForm({ ...form, progressionStep })
-									}
-									keyboardType="number-pad"
-									placeholder={DEFAULT_STEP}
-								/>
-							</View>
-							<Text className="text-muted">secondes</Text>
-						</View>
-						<FormError message={issueFor(issues, "progression-step")} />
-					</View>
-				)}
 			</View>
 
 			<View ref={scroll.field("rest")} className="gap-2">
@@ -642,248 +649,6 @@ export default function SlotSettings() {
 			</View>
 
 			<View className="gap-2">
-				<Text className="text-lg font-semibold">Superset</Text>
-				<Text className="text-sm text-muted">
-					Enchaîne cet exercice en alternance avec un autre du jour.
-				</Text>
-				<View className="flex-row flex-wrap gap-2">
-					<Chip
-						label="Aucun"
-						isSelected={form.supersetWith === null}
-						onPress={() => setForm({ ...form, supersetWith: null })}
-					/>
-					{otherSlots.map((other) => (
-						<Chip
-							key={other.id}
-							label={other.movement.name}
-							isSelected={form.supersetWith === other.id}
-							onPress={() => setForm({ ...form, supersetWith: other.id })}
-						/>
-					))}
-				</View>
-			</View>
-
-			<View className="flex-row items-center justify-between gap-4">
-				<View className="flex-1">
-					<Text className="text-lg font-semibold">Exercice clé</Text>
-					<Text className="text-sm text-muted">
-						La priorité du jour : la séance guidée propose un échauffement
-						jusqu’à la première charge.
-					</Text>
-				</View>
-				<Host matchContents>
-					<Switch
-						value={form.isKeyLift}
-						onValueChange={(isKeyLift: boolean) =>
-							setForm({ ...form, isKeyLift })
-						}
-					/>
-				</Host>
-			</View>
-
-			<View ref={scroll.field("finisher")} className="gap-2">
-				<Text className="text-lg font-semibold">Finisher</Text>
-				<View className="flex-row flex-wrap gap-2">
-					{FINISHERS.map((option) => (
-						<Chip
-							key={option.value ?? "none"}
-							label={option.label}
-							isSelected={form.finisherKind === option.value}
-							onPress={() => setForm({ ...form, finisherKind: option.value })}
-						/>
-					))}
-				</View>
-				{finisher?.help ? (
-					<Text className="text-sm text-muted">{finisher.help}</Text>
-				) : null}
-				{(form.finisherKind === "drop_sets" ||
-					form.finisherKind === "mini_sets") && (
-					<View className="flex-row gap-2">
-						<View className="flex-1">
-							<Text className="text-xs text-muted mb-1">
-								{form.finisherKind === "drop_sets" ? "Drops" : "Mini-séries"}
-							</Text>
-							<Input
-								variant="secondary"
-								value={form.finisherCount}
-								onChangeText={(finisherCount) =>
-									setForm({ ...form, finisherCount })
-								}
-								keyboardType="number-pad"
-								placeholder={form.finisherKind === "drop_sets" ? "2" : "3"}
-							/>
-						</View>
-						{form.finisherKind === "drop_sets" ? (
-							<View className="flex-1">
-								<Text className="text-xs text-muted mb-1">
-									kg en moins (vide : −20 %)
-								</Text>
-								<Input
-									variant="secondary"
-									value={form.finisherLoadStep}
-									onChangeText={(finisherLoadStep) =>
-										setForm({ ...form, finisherLoadStep })
-									}
-									keyboardType="decimal-pad"
-									placeholder="4"
-								/>
-							</View>
-						) : (
-							<View className="flex-1">
-								<Text className="text-xs text-muted mb-1">Pause (s)</Text>
-								<Input
-									variant="secondary"
-									value={form.finisherRestSeconds}
-									onChangeText={(finisherRestSeconds) =>
-										setForm({ ...form, finisherRestSeconds })
-									}
-									keyboardType="number-pad"
-									placeholder="10"
-								/>
-							</View>
-						)}
-					</View>
-				)}
-				<FormError message={issueFor(issues, "finisher")} />
-				{form.finisherKind === "switch" && (
-					<View ref={scroll.field("finisher-movement")} className="gap-2">
-						<Text className="text-sm">
-							Enchaîner sur :{" "}
-							<Text className="font-medium">
-								{switchMovement?.name ?? "à choisir"}
-							</Text>
-						</Text>
-						<View>
-							<MovementPicker
-								movements={movementsQuery.data ?? []}
-								selectedId={form.finisherMovementId}
-								onPick={(m) => setForm({ ...form, finisherMovementId: m.id })}
-							/>
-						</View>
-						<FormError message={issueFor(issues, "finisher-movement")} />
-					</View>
-				)}
-			</View>
-
-			<View className="gap-2">
-				<Text className="text-lg font-semibold">Tempo</Text>
-				<Input
-					value={form.tempo}
-					onChangeText={(tempo) => setForm({ ...form, tempo })}
-					placeholder="3010"
-				/>
-			</View>
-
-			<View ref={scroll.field("effort-cap")} className="gap-2">
-				<Text className="text-lg font-semibold">Plafond d’effort</Text>
-				<View className="flex-row items-center gap-2">
-					<View className="w-28">
-						<Input
-							ref={scroll.input("effort-cap")}
-							isInvalid={issueFor(issues, "effort-cap") !== null}
-							value={form.effortCap}
-							onChangeText={(effortCap) => setForm({ ...form, effortCap })}
-							keyboardType="decimal-pad"
-							placeholder="—"
-							accessibilityLabel="Plafond d’effort sur 10"
-						/>
-					</View>
-					<Text className="text-muted">sur 10, affiché avec la dose</Text>
-				</View>
-				<FormError message={issueFor(issues, "effort-cap")} />
-			</View>
-
-			<View ref={scroll.field("tolerance")} className="gap-3">
-				<View>
-					<Text className="text-lg font-semibold">Tolérance</Text>
-					<Text className="text-sm text-muted">
-						Tes limites pour cet exercice, comparées au ressenti noté en séance.
-						Toutes sont facultatives.
-					</Text>
-				</View>
-				<View className="flex-row items-center gap-2">
-					<View className="w-28">
-						<Input
-							ref={scroll.input("tolerance")}
-							isInvalid={issueFor(issues, "tolerance") !== null}
-							value={form.tolerancePainMax}
-							onChangeText={(tolerancePainMax) =>
-								setForm({ ...form, tolerancePainMax })
-							}
-							keyboardType="decimal-pad"
-							placeholder="—"
-							accessibilityLabel="Douleur locale tolérée sur 10"
-						/>
-					</View>
-					<Text className="text-muted">douleur locale au plus, sur 10</Text>
-				</View>
-				<View className="flex-row items-center gap-2">
-					<View className="w-28">
-						<Input
-							isInvalid={issueFor(issues, "tolerance") !== null}
-							value={form.toleranceRecoveryMinutes}
-							onChangeText={(toleranceRecoveryMinutes) =>
-								setForm({ ...form, toleranceRecoveryMinutes })
-							}
-							keyboardType="number-pad"
-							placeholder="—"
-							accessibilityLabel="Minutes pour revenir au calme"
-						/>
-					</View>
-					<Text className="text-muted">minutes au plus pour revenir</Text>
-				</View>
-				<FormError message={issueFor(issues, "tolerance")} />
-				<View className="flex-row items-center justify-between gap-4">
-					<Text className="flex-1 text-sm">Pas plus forte le lendemain</Text>
-					<Host matchContents>
-						<Switch
-							value={form.toleranceNextDay}
-							onValueChange={(toleranceNextDay: boolean) =>
-								setForm({ ...form, toleranceNextDay })
-							}
-						/>
-					</Host>
-				</View>
-				<View className="gap-1">
-					<Text className="text-sm font-medium">Si c’est dépassé</Text>
-					<TextArea
-						value={form.toleranceConsequence}
-						onChangeText={(toleranceConsequence) =>
-							setForm({ ...form, toleranceConsequence })
-						}
-						maxLength={TOLERANCE_LIMITS.consequenceMaxLength}
-						placeholder="Ce que tu as prévu de faire"
-						accessibilityLabel="Ce que tu as prévu si la tolérance est dépassée"
-					/>
-				</View>
-			</View>
-
-			<View className="gap-3">
-				<View>
-					<Text className="text-lg font-semibold">Consignes</Text>
-					<Text className="text-sm text-muted">
-						Tes consignes, partie par partie : elles s’ouvrent pendant la
-						séance. Toutes sont facultatives.
-					</Text>
-				</View>
-				{CUE_KEYS.map((key) => (
-					<View key={key} className="gap-1">
-						<Text className="text-sm font-medium">{CUE_LABELS[key]}</Text>
-						<TextArea
-							value={form.cues[key]}
-							onChangeText={(text) =>
-								setForm({ ...form, cues: { ...form.cues, [key]: text } })
-							}
-							maxLength={CUE_MAX_LENGTH}
-							accessibilityLabel={CUE_LABELS[key]}
-						/>
-					</View>
-				))}
-			</View>
-
-			{daySlot && <VariantDoses slot={daySlot} />}
-
-			<View className="gap-2">
 				<Text className="text-lg font-semibold">Note</Text>
 				<TextArea
 					value={form.note}
@@ -891,6 +656,326 @@ export default function SlotSettings() {
 					placeholder="Réglages, consignes d’exécution…"
 				/>
 			</View>
+			{/* What can wait: each opens in place, and says what it holds without being opened */}
+			<View className="rounded-card bg-surface px-4">
+				<Fold
+					title="Consignes"
+					summary={
+						cueCount === 0
+							? "Aucune"
+							: `${cueCount} sur ${CUE_KEYS.length} remplies`
+					}
+					isFirst
+				>
+					<View className="gap-3">
+						{CUE_KEYS.map((key) => (
+							<View key={key} className="gap-1">
+								<Text className="text-sm font-medium">{CUE_LABELS[key]}</Text>
+								<TextArea
+									value={form.cues[key]}
+									onChangeText={(text) =>
+										setForm({ ...form, cues: { ...form.cues, [key]: text } })
+									}
+									maxLength={CUE_MAX_LENGTH}
+									accessibilityLabel={CUE_LABELS[key]}
+								/>
+							</View>
+						))}
+					</View>
+				</Fold>
+				<Fold
+					title="Progression"
+					summary={rule?.label}
+					isOpen={openFolds.progression}
+					onToggle={(progression) =>
+						setOpenFolds({ ...openFolds, progression })
+					}
+				>
+					<View className="gap-2">
+						<View className="flex-row flex-wrap gap-2">
+							{PROGRESSION_RULES.filter(
+								// « Durée » raises seconds: only for a timed movement (or a rule already set)
+								(option) =>
+									option.value !== "duration" ||
+									isTimed ||
+									form.progressionRule === "duration",
+							).map((option) => (
+								<Chip
+									key={option.value}
+									label={option.label}
+									isSelected={form.progressionRule === option.value}
+									onPress={() =>
+										setForm({ ...form, progressionRule: option.value })
+									}
+								/>
+							))}
+						</View>
+						{rule && <Text className="text-sm text-muted">{rule.help}</Text>}
+						{form.progressionRule === "duration" && (
+							<View ref={scroll.field("progression-step")} className="gap-2">
+								<View className="flex-row items-center gap-2">
+									<Text className="text-muted">Monter de</Text>
+									<View className="w-20">
+										<Input
+											ref={scroll.input("progression-step")}
+											isInvalid={issueFor(issues, "progression-step") !== null}
+											value={form.progressionStep}
+											onChangeText={(progressionStep) =>
+												setForm({ ...form, progressionStep })
+											}
+											keyboardType="number-pad"
+											placeholder={DEFAULT_STEP}
+										/>
+									</View>
+									<Text className="text-muted">secondes</Text>
+								</View>
+								<FormError message={issueFor(issues, "progression-step")} />
+							</View>
+						)}
+					</View>
+				</Fold>
+				<Fold
+					title="Avancé"
+					summary={"Superset, échauffement, finisher, tempo, limites d’effort"}
+					isOpen={openFolds.advanced}
+					onToggle={(advanced) => setOpenFolds({ ...openFolds, advanced })}
+				>
+					<View className="gap-6">
+						<View className="gap-2">
+							<Text className="text-lg font-semibold">Superset</Text>
+							<Text className="text-sm text-muted">
+								Enchaîne cet exercice en alternance avec un autre du jour.
+							</Text>
+							<View className="flex-row flex-wrap gap-2">
+								<Chip
+									label="Aucun"
+									isSelected={form.supersetWith === null}
+									onPress={() => setForm({ ...form, supersetWith: null })}
+								/>
+								{otherSlots.map((other) => (
+									<Chip
+										key={other.id}
+										label={other.movement.name}
+										isSelected={form.supersetWith === other.id}
+										onPress={() => setForm({ ...form, supersetWith: other.id })}
+									/>
+								))}
+							</View>
+						</View>
+
+						<View className="flex-row items-center justify-between gap-4">
+							<View className="flex-1">
+								<Text className="text-lg font-semibold">Exercice clé</Text>
+								<Text className="text-sm text-muted">
+									La priorité du jour : la séance guidée propose un échauffement
+									jusqu’à la première charge.
+								</Text>
+							</View>
+							<Host matchContents>
+								<Switch
+									value={form.isKeyLift}
+									onValueChange={(isKeyLift: boolean) =>
+										setForm({ ...form, isKeyLift })
+									}
+								/>
+							</Host>
+						</View>
+
+						<View ref={scroll.field("finisher")} className="gap-2">
+							<Text className="text-lg font-semibold">Finisher</Text>
+							<View className="flex-row flex-wrap gap-2">
+								{FINISHERS.map((option) => (
+									<Chip
+										key={option.value ?? "none"}
+										label={option.label}
+										isSelected={form.finisherKind === option.value}
+										onPress={() =>
+											setForm({ ...form, finisherKind: option.value })
+										}
+									/>
+								))}
+							</View>
+							{finisher?.help ? (
+								<Text className="text-sm text-muted">{finisher.help}</Text>
+							) : null}
+							{(form.finisherKind === "drop_sets" ||
+								form.finisherKind === "mini_sets") && (
+								<View className="flex-row gap-2">
+									<View className="flex-1">
+										<Text className="text-xs text-muted mb-1">
+											{form.finisherKind === "drop_sets"
+												? "Drops"
+												: "Mini-séries"}
+										</Text>
+										<Input
+											variant="secondary"
+											value={form.finisherCount}
+											onChangeText={(finisherCount) =>
+												setForm({ ...form, finisherCount })
+											}
+											keyboardType="number-pad"
+											placeholder={
+												form.finisherKind === "drop_sets" ? "2" : "3"
+											}
+										/>
+									</View>
+									{form.finisherKind === "drop_sets" ? (
+										<View className="flex-1">
+											<Text className="text-xs text-muted mb-1">
+												kg en moins (vide : −20 %)
+											</Text>
+											<Input
+												variant="secondary"
+												value={form.finisherLoadStep}
+												onChangeText={(finisherLoadStep) =>
+													setForm({ ...form, finisherLoadStep })
+												}
+												keyboardType="decimal-pad"
+												placeholder="4"
+											/>
+										</View>
+									) : (
+										<View className="flex-1">
+											<Text className="text-xs text-muted mb-1">Pause (s)</Text>
+											<Input
+												variant="secondary"
+												value={form.finisherRestSeconds}
+												onChangeText={(finisherRestSeconds) =>
+													setForm({ ...form, finisherRestSeconds })
+												}
+												keyboardType="number-pad"
+												placeholder="10"
+											/>
+										</View>
+									)}
+								</View>
+							)}
+							<FormError message={issueFor(issues, "finisher")} />
+							{form.finisherKind === "switch" && (
+								<View ref={scroll.field("finisher-movement")} className="gap-2">
+									<Text className="text-sm">
+										Enchaîner sur :{" "}
+										<Text className="font-medium">
+											{switchMovement?.name ?? "à choisir"}
+										</Text>
+									</Text>
+									<View>
+										<MovementPicker
+											movements={movementsQuery.data ?? []}
+											selectedId={form.finisherMovementId}
+											onPick={(m) =>
+												setForm({ ...form, finisherMovementId: m.id })
+											}
+										/>
+									</View>
+									<FormError message={issueFor(issues, "finisher-movement")} />
+								</View>
+							)}
+						</View>
+
+						<View className="gap-2">
+							<Text className="text-lg font-semibold">Tempo</Text>
+							<Input
+								value={form.tempo}
+								onChangeText={(tempo) => setForm({ ...form, tempo })}
+								placeholder="3010"
+							/>
+						</View>
+
+						<View ref={scroll.field("effort-cap")} className="gap-2">
+							<Text className="text-lg font-semibold">Plafond d’effort</Text>
+							<View className="flex-row items-center gap-2">
+								<View className="w-28">
+									<Input
+										ref={scroll.input("effort-cap")}
+										isInvalid={issueFor(issues, "effort-cap") !== null}
+										value={form.effortCap}
+										onChangeText={(effortCap) =>
+											setForm({ ...form, effortCap })
+										}
+										keyboardType="decimal-pad"
+										placeholder="—"
+										accessibilityLabel="Plafond d’effort sur 10"
+									/>
+								</View>
+								<Text className="text-muted">sur 10, affiché avec la dose</Text>
+							</View>
+							<FormError message={issueFor(issues, "effort-cap")} />
+						</View>
+
+						<View ref={scroll.field("tolerance")} className="gap-3">
+							<View>
+								<Text className="text-lg font-semibold">Tolérance</Text>
+								<Text className="text-sm text-muted">
+									Tes limites pour cet exercice, comparées au ressenti noté en
+									séance. Toutes sont facultatives.
+								</Text>
+							</View>
+							<View className="flex-row items-center gap-2">
+								<View className="w-28">
+									<Input
+										ref={scroll.input("tolerance")}
+										isInvalid={issueFor(issues, "tolerance") !== null}
+										value={form.tolerancePainMax}
+										onChangeText={(tolerancePainMax) =>
+											setForm({ ...form, tolerancePainMax })
+										}
+										keyboardType="decimal-pad"
+										placeholder="—"
+										accessibilityLabel="Douleur locale tolérée sur 10"
+									/>
+								</View>
+								<Text className="text-muted">
+									douleur locale au plus, sur 10
+								</Text>
+							</View>
+							<View className="flex-row items-center gap-2">
+								<View className="w-28">
+									<Input
+										isInvalid={issueFor(issues, "tolerance") !== null}
+										value={form.toleranceRecoveryMinutes}
+										onChangeText={(toleranceRecoveryMinutes) =>
+											setForm({ ...form, toleranceRecoveryMinutes })
+										}
+										keyboardType="number-pad"
+										placeholder="—"
+										accessibilityLabel="Minutes pour revenir au calme"
+									/>
+								</View>
+								<Text className="text-muted">minutes au plus pour revenir</Text>
+							</View>
+							<FormError message={issueFor(issues, "tolerance")} />
+							<View className="flex-row items-center justify-between gap-4">
+								<Text className="flex-1 text-sm">
+									Pas plus forte le lendemain
+								</Text>
+								<Host matchContents>
+									<Switch
+										value={form.toleranceNextDay}
+										onValueChange={(toleranceNextDay: boolean) =>
+											setForm({ ...form, toleranceNextDay })
+										}
+									/>
+								</Host>
+							</View>
+							<View className="gap-1">
+								<Text className="text-sm font-medium">Si c’est dépassé</Text>
+								<TextArea
+									value={form.toleranceConsequence}
+									onChangeText={(toleranceConsequence) =>
+										setForm({ ...form, toleranceConsequence })
+									}
+									maxLength={TOLERANCE_LIMITS.consequenceMaxLength}
+									placeholder="Ce que tu as prévu de faire"
+									accessibilityLabel="Ce que tu as prévu si la tolérance est dépassée"
+								/>
+							</View>
+						</View>
+					</View>
+				</Fold>
+			</View>
+
+			{daySlot && <VariantDoses slot={daySlot} />}
 		</FormScreen>
 	);
 }

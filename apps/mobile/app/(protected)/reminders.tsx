@@ -1,6 +1,5 @@
 import { Host, Switch } from "@expo/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { Button } from "heroui-native";
 import {
 	BellOff,
 	CalendarCheck,
@@ -12,6 +11,7 @@ import { Alert, View } from "react-native";
 
 import { Screen, ScreenLoading } from "@/components/screen";
 import { TimeField } from "@/components/time-field";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import {
 	notificationsAvailable,
@@ -43,7 +43,7 @@ function ReminderCard(props: {
 }) {
 	const colors = useThemeColors();
 	return (
-		<View className="gap-3 rounded-xl border border-border bg-surface p-4">
+		<View className="gap-3 rounded-card bg-surface p-4">
 			<View className="flex-row items-center gap-3">
 				<props.icon size={28} strokeWidth={1.3} color={colors.foreground} />
 				<Text className="flex-1 text-lg font-semibold">{props.title}</Text>
@@ -52,12 +52,14 @@ function ReminderCard(props: {
 				</Host>
 			</View>
 			<Text className="text-sm text-muted">{props.description}</Text>
-			<TimeField
-				label="Heure"
-				value={props.time}
-				disabled={!props.enabled || props.disabled}
-				onChange={props.onTime}
-			/>
+			{props.enabled && (
+				<TimeField
+					label="Heure"
+					value={props.time}
+					disabled={props.disabled}
+					onChange={props.onTime}
+				/>
+			)}
 		</View>
 	);
 }
@@ -75,7 +77,7 @@ export default function Reminders() {
 	if (!notificationsAvailable()) {
 		return (
 			<Screen>
-				<View className="gap-3 rounded-xl border border-border bg-surface p-4">
+				<View className="gap-3 rounded-card bg-surface p-4">
 					<BellOff size={28} strokeWidth={1.3} color={themeColors.foreground} />
 					<Text className="text-lg font-semibold">
 						Une mise à jour est nécessaire
@@ -134,13 +136,8 @@ export default function Reminders() {
 
 	return (
 		<Screen contentContainerClassName="gap-4">
-			<Text className="text-muted">
-				Un rappel discret, seulement les jours où il y a quelque chose à faire.
-				Rien n’est envoyé si c’est déjà fait.
-			</Text>
-
 			{denied && (
-				<View className="gap-3 rounded-xl border border-border bg-surface p-4">
+				<View className="gap-3 rounded-card bg-surface p-4">
 					<Text className="font-semibold">Notifications désactivées</Text>
 					<Text className="text-sm text-muted">
 						{anyEnabled
@@ -156,7 +153,7 @@ export default function Reminders() {
 			<ReminderCard
 				icon={CalendarCheck}
 				title="Séances du jour"
-				description="Les jours où une séance est prévue selon la cadence de tes jours de programme, et tant qu’elle n’est pas faite."
+				description="Quand une séance est prévue et pas encore faite."
 				enabled={current.sessions.enabled}
 				time={current.sessions}
 				disabled={asking}
@@ -167,7 +164,7 @@ export default function Reminders() {
 			<ReminderCard
 				icon={NotebookPen}
 				title="Journal du soir"
-				description="Si le journal du jour n’est pas encore complet."
+				description="Quand le journal du jour n’est pas complet."
 				enabled={current.journal.enabled}
 				time={current.journal}
 				disabled={asking}
@@ -176,9 +173,8 @@ export default function Reminders() {
 			/>
 
 			<Text className="text-sm text-muted">
-				Les rappels restent sur ce téléphone. Ils sont préparés pour les{" "}
-				{PLANNED_DAYS} prochains jours et mis à jour à chaque ouverture de l’app
-				: sans ouverture pendant une semaine, ils s’arrêtent d’eux-mêmes.
+				Ils restent sur ce téléphone et s’arrêtent si tu n’ouvres pas l’app
+				pendant {PLANNED_DAYS} jours.
 			</Text>
 		</Screen>
 	);

@@ -1,108 +1,44 @@
 import { type Href, useRouter } from "expo-router";
 import { ListGroup, Separator } from "heroui-native";
 import {
-	BarChart3,
 	Bell,
 	Dumbbell,
-	FileDown,
-	FileJson,
-	FileSpreadsheet,
-	Info,
-	LineChart,
 	LogOut,
 	type LucideIcon,
 	MapPin,
 	MessageSquare,
 	SlidersHorizontal,
 	Timer,
-	Trophy,
 	UserRound,
+	Wrench,
 } from "lucide-react-native";
-import { Fragment, type ReactNode } from "react";
-import { Alert, View } from "react-native";
+import { Alert } from "react-native";
 
 import { Screen } from "@/components/screen";
-import { SectionTitle } from "@/components/section-title";
 import { SettingsAppearance } from "@/components/settings-appearance";
 import { Text } from "@/components/ui/text";
 import { useAuth } from "@/context/supabase-provider";
+import { usePlaces } from "@/lib/queries/places";
+import { useProfile } from "@/lib/queries/profile";
+import { useReminderSettings } from "@/lib/queries/reminders";
+import { remindersText } from "@/lib/reminders/plan";
 import { hasUnsent } from "@/lib/session/draft";
 import { loadActiveDraft } from "@/lib/session/draft-storage";
 import { useThemeColors } from "@/lib/theme";
 
-type Link = {
+function LinkRow(props: {
 	label: string;
-	description?: string;
+	/** Where the setting stands, or what is behind the row */
+	description?: string | null;
 	icon: LucideIcon;
 	href: Href;
-};
-
-// The plan, its programs and its pathways are opened from the Mon plan tab
-const TRAINING: Link[] = [
-	{ label: "Mes exercices", icon: Dumbbell, href: "/movements" },
-	{
-		label: "Mon matériel",
-		description: "Tes lieux et leur matériel",
-		icon: MapPin,
-		href: "/places",
-	},
-	{ label: "Statistiques", icon: BarChart3, href: "/stats" },
-	{ label: "Trophées", icon: Trophy, href: "/trophies" },
-	{ label: "Minuteur", icon: Timer, href: "/timer" },
-];
-
-const JOURNAL: Link[] = [
-	{ label: "Indicateurs", icon: SlidersHorizontal, href: "/indicators" },
-	{ label: "Courbes", icon: LineChart, href: "/journal-charts" },
-	{ label: "Rappels", icon: Bell, href: "/reminders" },
-];
-
-const DATA: Link[] = [
-	{
-		label: "Exporter mes données",
-		description: "JSON complet ou CSV du journal",
-		icon: FileDown,
-		href: "/export",
-	},
-	{
-		label: "Importer des données",
-		description: "Fichier JSON : un parcours ou un export complet",
-		icon: FileJson,
-		href: "/import",
-	},
-	{
-		label: "Importer un journal",
-		description: "Fichier CSV : les valeurs du journal",
-		icon: FileSpreadsheet,
-		href: "/import-journal",
-	},
-];
-
-const ACCOUNT_BEFORE_APPEARANCE: Link[] = [
-	{ label: "Profil", icon: UserRound, href: "/profile" },
-];
-
-const ACCOUNT_AFTER_APPEARANCE: Link[] = [
-	{ label: "Feedback", icon: MessageSquare, href: "/feedback" },
-	{ label: "Crédits", icon: Info, href: "/credits" },
-];
-
-function Section(props: { title: string; children: ReactNode }) {
-	return (
-		<View className="gap-2">
-			<SectionTitle title={props.title} />
-			<ListGroup>{props.children}</ListGroup>
-		</View>
-	);
-}
-
-function LinkRow(props: { link: Link }) {
+}) {
 	const router = useRouter();
 	const colors = useThemeColors();
-	const Icon = props.link.icon;
+	const Icon = props.icon;
 	return (
 		<ListGroup.Item
-			onPress={() => router.push(props.link.href)}
+			onPress={() => router.push(props.href)}
 			accessibilityRole="button"
 			className="active:opacity-70"
 		>
@@ -110,33 +46,35 @@ function LinkRow(props: { link: Link }) {
 				<Icon size={22} color={colors.foreground} />
 			</ListGroup.ItemPrefix>
 			<ListGroup.ItemContent>
-				<ListGroup.ItemTitle>{props.link.label}</ListGroup.ItemTitle>
-				{props.link.description && (
+				<ListGroup.ItemTitle>{props.label}</ListGroup.ItemTitle>
+				{props.description ? (
 					<ListGroup.ItemDescription>
-						{props.link.description}
+						{props.description}
 					</ListGroup.ItemDescription>
-				)}
+				) : null}
 			</ListGroup.ItemContent>
 			<ListGroup.ItemSuffix />
 		</ListGroup.Item>
 	);
 }
 
-// Rows separated by a thin line
-function LinkRows(props: { links: Link[] }) {
-	return props.links.map((link, index) => (
-		<Fragment key={link.label}>
-			{index > 0 && <Separator className="mx-4" />}
-			<LinkRow link={link} />
-		</Fragment>
-	));
-}
+const Line = () => <Separator className="mx-4" />;
 
-// « Réglages », pushed from the gear of Aujourd’hui: the rare destinations (exercises, journal setup,
-// data, account)
+// « Réglages », pushed from the gear of Aujourd’hui, on one screen: what is set often with its current
+// value, what the user made (exercises, indicators), then the rest behind « Avancé »
+// (settings-advanced.tsx). Curves, statistics and trophies are in Progrès.
 export default function Settings() {
-	const { signOut } = useAuth();
+	const { session, signOut } = useAuth();
 	const colors = useThemeColors();
+	const profile = useProfile();
+	const reminders = useReminderSettings();
+	const places = usePlaces();
+
+	const name = [profile.data?.first_name, profile.data?.last_name]
+		.filter(Boolean)
+		.join(" ");
+	const email = profile.data?.email ?? session?.user.email;
+	const placeNames = (places.data ?? []).map((place) => place.name).join(", ");
 
 	// Signing out drops the guided session draft (ADR-0002): unsent sets would be lost
 	const confirmSignOut = async () => {
@@ -156,26 +94,60 @@ export default function Settings() {
 	};
 
 	return (
-		<Screen contentContainerClassName="gap-6">
-			<Section title="Entraînement">
-				<LinkRows links={TRAINING} />
-			</Section>
+		<Screen contentContainerClassName="gap-5">
+			<ListGroup>
+				<LinkRow
+					label={name || "Mon profil"}
+					description={email}
+					icon={UserRound}
+					href="/profile"
+				/>
+			</ListGroup>
 
-			<Section title="Journal">
-				<LinkRows links={JOURNAL} />
-			</Section>
-
-			<Section title="Données">
-				<LinkRows links={DATA} />
-			</Section>
-
-			<Section title="Compte">
-				<LinkRows links={ACCOUNT_BEFORE_APPEARANCE} />
-				<Separator className="mx-4" />
+			<ListGroup>
+				<LinkRow
+					label="Rappels"
+					description={reminders.data && remindersText(reminders.data)}
+					icon={Bell}
+					href="/reminders"
+				/>
+				<Line />
+				<LinkRow
+					label="Lieux et matériel"
+					description={placeNames || "Aucun lieu"}
+					icon={MapPin}
+					href="/places"
+				/>
+				<Line />
 				<SettingsAppearance />
-				<Separator className="mx-4" />
-				<LinkRows links={ACCOUNT_AFTER_APPEARANCE} />
-				<Separator className="mx-4" />
+			</ListGroup>
+
+			<ListGroup>
+				<LinkRow
+					label="Ce que je note"
+					icon={SlidersHorizontal}
+					href="/indicators"
+				/>
+				<Line />
+				<LinkRow label="Mes exercices" icon={Dumbbell} href="/movements" />
+				<Line />
+				<LinkRow label="Minuteur" icon={Timer} href="/timer" />
+			</ListGroup>
+
+			<ListGroup>
+				<LinkRow
+					label="Donner mon avis"
+					icon={MessageSquare}
+					href="/feedback"
+				/>
+				<Line />
+				<LinkRow
+					label="Avancé"
+					description="Importer, exporter, crédits"
+					icon={Wrench}
+					href="/settings-advanced"
+				/>
+				<Line />
 				<ListGroup.Item
 					onPress={confirmSignOut}
 					accessibilityRole="button"
@@ -190,7 +162,7 @@ export default function Settings() {
 						</Text>
 					</ListGroup.ItemContent>
 				</ListGroup.Item>
-			</Section>
+			</ListGroup>
 		</Screen>
 	);
 }
