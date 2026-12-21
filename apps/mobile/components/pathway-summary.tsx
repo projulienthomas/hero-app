@@ -46,8 +46,8 @@ export function proposalText(item: PathwayWithOverview): string | null {
 		(stage) => stage.id === proposal.toStageId,
 	);
 	return target
-		? `Passage proposé vers « ${target.name} »`
-		: "Fin du parcours proposée";
+		? `Tu peux passer à « ${target.name} »`
+		: "Tu es au bout de ton programme";
 }
 
 /** Where a pathway opens: its current stage, else the pathway */
@@ -56,10 +56,11 @@ const hrefOf = (item: PathwayWithOverview) =>
 		? (`/stage/${item.overview.state.stageId}` as const)
 		: (`/pathway/${item.pathway.id}` as const);
 
-// A proposal inside the card, under the pathway it is for: tinted, it opens the stage
+// A proposal, on « Aujourd’hui » or under the pathway it is for: tinted, it opens the stage
 export function ProposalRow(props: {
 	item: PathwayWithOverview;
 	text: string;
+	className?: string;
 }) {
 	const router = useRouter();
 	const colors = useThemeColors();
@@ -71,8 +72,9 @@ export function ProposalRow(props: {
 			accessibilityRole="button"
 			accessibilityLabel={`${props.item.pathway.name} : ${props.text}`}
 			className={cn(
-				"mb-3 flex-row items-center gap-3 rounded-xl p-3 active:opacity-70",
+				"flex-row items-center gap-3 rounded-xl p-3 active:opacity-70",
 				watch ? "bg-warning-soft" : "bg-accent-soft",
+				props.className,
 			)}
 		>
 			{watch ? (
@@ -80,22 +82,22 @@ export function ProposalRow(props: {
 			) : (
 				<Flag size={18} color={colors.brand} />
 			)}
-			<Text className="flex-1 text-sm font-medium">{props.text}</Text>
+			<Text className="flex-1 text-sm font-medium" numberOfLines={3}>
+				{props.text}
+			</Text>
 			<ChevronRight size={16} color={colors.mutedForeground} />
 		</Pressable>
 	);
 }
 
-// « Mon parcours » on the home screen: the main pathway's current stage in one row (its day, the
+// « Mon programme » in « Vue détaillée »: the main pathway's current stage in one row (its day, the
 // criteria met and a thin bar of them), then one compact line per parallel track. The app's proposal
 // for a pathway stands under it, inside the card. Everything opens the stage, or the pathway when none
-// is current. Hidden without a pathway. `remaining`: the criteria left to pass the stage, listed under
-// it; `hideWatch`: the watch proposals stand elsewhere (the home screen's « Points de vigilance »).
+// is current. Hidden without a pathway. `remaining`: the criteria left to pass the stage, listed under it.
 export function PathwayCard(props: {
 	main: PathwayWithOverview | null;
 	tracks: PathwayWithOverview[];
 	remaining?: string[];
-	hideWatch?: boolean;
 }) {
 	const router = useRouter();
 	const colors = useThemeColors();
@@ -117,14 +119,7 @@ export function PathwayCard(props: {
 		evaluation && evaluation.total > 0
 			? evaluation.met / evaluation.total
 			: null;
-	const shownProposal = (item: PathwayWithOverview) => {
-		const kind = item.overview.proposal?.kind;
-		if (props.hideWatch && (kind === "alert" || kind === "retreat")) {
-			return null;
-		}
-		return proposalText(item);
-	};
-	const mainProposal = shownProposal(main);
+	const mainProposal = proposalText(main);
 	const remaining = props.remaining ?? [];
 	const today = dayKeyOf(new Date());
 	// The reminders due of a pathway, under it until the user says they are done
@@ -143,7 +138,7 @@ export function PathwayCard(props: {
 		));
 
 	return (
-		<HomeSection label="Mon parcours">
+		<HomeSection label="Mon programme">
 			<Pressable
 				onPress={() => router.push(hrefOf(main))}
 				accessibilityRole="button"
@@ -185,10 +180,10 @@ export function PathwayCard(props: {
 				<View
 					className="mb-3 gap-1"
 					accessible
-					accessibilityLabel={`Reste pour passer : ${remaining.join(", ")}`}
+					accessibilityLabel={`Pour passer à la suite : ${remaining.join(", ")}`}
 				>
 					<Text className="text-xs font-medium uppercase tracking-[0.5px] text-muted">
-						Reste pour passer
+						Pour passer à la suite
 					</Text>
 					{remaining.slice(0, 3).map((rule) => (
 						<Text key={rule} className="text-sm" numberOfLines={2}>
@@ -203,7 +198,9 @@ export function PathwayCard(props: {
 					)}
 				</View>
 			)}
-			{mainProposal && <ProposalRow item={main} text={mainProposal} />}
+			{mainProposal && (
+				<ProposalRow item={main} text={mainProposal} className="mb-3" />
+			)}
 			{dueOf(main, false)}
 
 			{props.tracks.map((track) => {
@@ -212,13 +209,13 @@ export function PathwayCard(props: {
 					trackState.status === "active"
 						? (trackState.stageName ?? "Étape supprimée")
 						: positionText(track);
-				const proposal = shownProposal(track);
+				const proposal = proposalText(track);
 				return (
 					<View key={track.pathway.id}>
 						<Pressable
 							onPress={() => router.push(hrefOf(track))}
 							accessibilityRole="button"
-							accessibilityLabel={`Piste ${track.pathway.name} : ${where}`}
+							accessibilityLabel={`${track.pathway.name} : ${where}`}
 							className="flex-row items-center gap-2 border-t border-border py-3 active:opacity-70"
 						>
 							<Text className="flex-1 text-sm" numberOfLines={2}>
@@ -229,7 +226,9 @@ export function PathwayCard(props: {
 							</Text>
 							<ChevronRight size={15} color={colors.mutedForeground} />
 						</Pressable>
-						{proposal && <ProposalRow item={track} text={proposal} />}
+						{proposal && (
+							<ProposalRow item={track} text={proposal} className="mb-3" />
+						)}
 						{dueOf(track, true)}
 					</View>
 				);

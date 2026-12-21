@@ -1,68 +1,48 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale/fr";
-import { Stack, useNavigation, useRouter } from "expo-router";
-import { Button } from "heroui-native";
+import * as Haptics from "expo-haptics";
+import { Stack, useRouter } from "expo-router";
 import { Settings } from "lucide-react-native";
-import { useEffect, useState } from "react";
-import { AppState, Pressable, RefreshControl, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Pressable, RefreshControl, View } from "react-native";
 
-import { CopyForClaude } from "@/components/copy-for-claude";
-import { HomeLayoutSheet } from "@/components/home-layout-sheet";
+import {
+	CalmCard,
+	DoneLine,
+	LaterList,
+	NowCard,
+	OtherList,
+	type TaskContext,
+} from "@/components/home-now";
+import { HomePosition } from "@/components/home-position";
 import { HomeRow, HomeSection, RowMark } from "@/components/home-section";
 import { HomeSkeleton } from "@/components/home-skeleton";
-import {
-	WIDGET_COMPONENTS,
-	type HomeWidgetData,
-} from "@/components/home-widgets";
+import { DueReminderRow } from "@/components/pathway-reminders";
+import { ProposalRow, proposalText } from "@/components/pathway-summary";
 import { Screen } from "@/components/screen";
-import type { Starter } from "@/components/today-card";
+import { StartPathway } from "@/components/start-pathway";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
-import { RECENT_DAYS, resolveDashboard } from "@/lib/dashboard/registry";
+import { estimatedMinutes } from "@/lib/dashboard/duration";
+import { isWatchProposal } from "@/lib/dashboard/registry";
+import { useHomeData, useNow, useWakeUp } from "@/lib/dashboard/use-home-data";
 import { errorMessage } from "@/lib/errors";
-import { addDays, dateOfDayKey, dayKeyOf } from "@/lib/journal/dates";
 import {
-	activeIndicators,
-	askedIndicators,
-	pinnedIndicators,
-	routineIndicators,
-} from "@/lib/journal/indicators";
-import { journalProgress } from "@/lib/journal/values";
-import { milestones, recentMilestones } from "@/lib/motivation/milestones";
-import { personalRecords, recentRecords } from "@/lib/motivation/records";
-import {
-	regularity,
-	watchHolds,
-	withProgramStart,
-} from "@/lib/motivation/regularity";
-import { dueToday } from "@/lib/pathway/cadence";
-import { homePlan, isEmptyHome } from "@/lib/pathway/home";
-import { activeDays, criteriaDays, sessionFacts } from "@/lib/pathway/model";
-import {
-	currentPathways,
-	overviewOf,
-	stageLinks,
-} from "@/lib/pathway/overview";
-import { dayStatuses } from "@/lib/pathway/streaks";
+	homeDay,
+	isEmptyHome,
+	nextAvailable,
+	programPosition,
+	sharedNames,
+	shownPathway,
+	type HomeTask,
+} from "@/lib/pathway/home";
+import { dueReminders } from "@/lib/pathway/reminders";
 import { activeProgramOf } from "@/lib/program/rotation";
-import { useHomeLayout } from "@/lib/queries/home-layout";
-import { useIndicatorEntries, useIndicators } from "@/lib/queries/journal";
-import { useGoals } from "@/lib/queries/plans";
-import {
-	PATHWAY_HISTORY_DAYS,
-	usePathways,
-	usePerformances,
-	useSnoozes,
-} from "@/lib/queries/pathways";
 import { useProfile } from "@/lib/queries/profile";
-import { usePrograms } from "@/lib/queries/programs";
-import { useRecordRows } from "@/lib/queries/records";
-import { useSessionsRange } from "@/lib/queries/sessions";
+import { useProgramDays } from "@/lib/queries/programs";
 import { useStartSession } from "@/lib/session/use-start-session";
 import { useThemeColors } from "@/lib/theme";
-
-// Streaks look back a year at most (the pathway screens read the same range)
-const HISTORY_DAYS = PATHWAY_HISTORY_DAYS;
 
 /** « Lundi 7 décembre »: only the first letter is a capital */
 function dateTitle(date: Date): string {
@@ -79,8 +59,8 @@ function FirstSteps() {
 				isFirst
 				mark={<RowMark state="next" />}
 				title="Écris ton programme"
-				subtitle="Tes jours d’entraînement et leurs exercices : l’accueil te proposera la séance du jour."
-				accessibilityLabel="Écris ton programme : tes jours d’entraînement et leurs exercices"
+				subtitle="Tes séances et leurs exercices : tu verras ici quoi faire chaque jour."
+				accessibilityLabel="Écris ton programme : tes séances et leurs exercices"
 				action={
 					<Button size="sm" onPress={() => router.push("/program")}>
 						<Button.Label>Ouvrir</Button.Label>
@@ -107,207 +87,139 @@ function FirstSteps() {
 	);
 }
 
-// « Aujourd’hui », the home screen as widgets (lib/dashboard/registry.ts): a watch rule that holds on top, then the one
-// thing to do now (the routines of the day, else the next session), then three other widgets at most,
-// unless the user arranged them (« Personnaliser l’accueil »). « Copier pour Claude » at the foot.
+// « Aujourd’hui » answers one question: where am I, and what do I do now? The position in the program,
+// the watch rules that hold, one card with the only filled button, then the rest of the day as a light
+// list. Everything else is one level down, in « Vue détaillée ».
 export default function Home() {
 	const router = useRouter();
-	const navigation = useNavigation();
 	const queryClient = useQueryClient();
 	const colors = useThemeColors();
 	const startSession = useStartSession();
-	// The moment the screen computes from: refreshed on focus, when the app comes back, at midnight and
-	// when a waiting day becomes available
-	const [now, setNow] = useState(() => new Date());
-	const today = dayKeyOf(now);
-	const since = addDays(today, -(HISTORY_DAYS - 1));
-
 	const profile = useProfile();
-	const programs = usePrograms();
-	const sessionsRange = useSessionsRange(since, today);
-	const indicatorsQuery = useIndicators();
-	// Every entry up to today: the Progression screen reads the same query to compare with the start
-	const entriesQuery = useIndicatorEntries(null, today);
-	const pathwaysQuery = usePathways();
-	const performances = usePerformances(pathwaysQuery.data ?? []);
-	const snoozes = useSnoozes();
-	// The milestones and the records: their widgets show once they have something recent
-	const goals = useGoals();
-	const recordRows = useRecordRows();
-	const layout = useHomeLayout();
+	const { now, refresh } = useNow();
+	const home = useHomeData(now);
 	const [refreshing, setRefreshing] = useState(false);
-	const [customizing, setCustomizing] = useState(false);
+	// Whether the day was over at the last render: the haptic is for the moment it becomes so
+	const wasComplete = useRef<boolean | null>(null);
 
-	const sessions = sessionsRange.data ?? [];
-	const facts = sessionFacts(sessions);
-	const pathways = pathwaysQuery.data ?? [];
-	// A program day linked to stages is only due while one of them is current
-	const links = stageLinks(pathways, today);
-	const days = activeDays(programs.data ?? [], links.stageDays, links.states);
-	const items = dueToday(days, facts, now);
-
-	const allIndicators = indicatorsQuery.data ?? [];
-	const indicators = activeIndicators(allIndicators);
-	const entries = entriesQuery.data ?? [];
-
-	// The profile's active program when it is not archived, else the oldest one not archived
+	const shown = shownPathway(home.followed);
+	const isNotStarted = shown?.overview.state.status === "not_started";
 	const activeProgram = activeProgramOf(
-		programs.data ?? [],
+		home.programs,
 		profile.data?.active_program_id ?? null,
 	);
-	const plan = homePlan({
-		days,
-		items,
+	const day = homeDay({
+		now,
+		days: home.days,
+		items: home.items,
 		activeProgramId: activeProgram?.id ?? null,
-		sessions,
-		// A periodic indicator is noted when its day comes: never counted as missing here
-		journal:
-			routineIndicators(indicators).length > 0
-				? journalProgress(
-						askedIndicators(routineIndicators(indicators), today, {
-							sessions: facts,
-							entries,
-						}),
-						entries,
-						today,
-					)
-				: null,
+		sessions: home.sessions,
+		journal: home.journal,
+		isNotStarted,
 	});
 
-	// The pathways: the main one first, the others as parallel tracks
-	const journalData = {
-		today,
-		indicators: allIndicators,
-		entries,
-		sessions: facts,
-		// Archived programs' days too, for the names and the sessions a criterion counts
-		programDays: criteriaDays(programs.data ?? []),
-		performances: performances.data ?? [],
+	// Every day that can be listed, so that the durations are read once and not again after each session
+	const listedDays = useProgramDays(home.days.map((item) => item.id));
+	const programDays = home.programs.flatMap((program) => program.program_days);
+	const context: TaskContext = {
+		now,
+		shared: sharedNames(day),
+		minutesOf: (dayId) =>
+			estimatedMinutes(
+				listedDays.data?.find((item) => item.id === dayId)?.slots ?? [],
+			),
+		exercisesOf: (dayId) =>
+			programDays.find((item) => item.id === dayId)?.slots?.[0]?.count ?? 0,
 	};
-	const followed = currentPathways(pathways).map((pathway) => ({
-		pathway,
-		overview: overviewOf(pathway, journalData, snoozes.data ?? {}),
-	}));
-	const statuses = dayStatuses(since, today, facts, allIndicators, entries);
 
 	const isEmpty = isEmptyHome({
-		programs: programs.data ?? [],
-		sessionCount: sessions.length,
-		indicatorCount: indicators.length,
-		pathwayCount: followed.length,
+		programs: home.programs,
+		sessionCount: home.sessions.length,
+		indicatorCount: home.indicators.length,
+		pathwayCount: home.followed.length,
 	});
-	const data: HomeWidgetData = {
-		now,
-		today,
-		plan,
-		pathways: followed,
-		pinned: pinnedIndicators(allIndicators),
-		statuses,
-		entries,
-		regularity: regularity({
-			today,
-			days: withProgramStart(days, programs.data ?? []),
-			sessions: facts,
-			indicators: allIndicators,
-			entries,
-			statuses,
-			watch: watchHolds(followed),
-		}),
-		milestones: recentMilestones(
-			milestones(pathways, goals.data ?? []),
-			today,
-			RECENT_DAYS,
-		),
-		records: recentRecords(
-			personalRecords(recordRows.data ?? []),
-			today,
-			RECENT_DAYS,
-		),
+	const isReady = !home.isLoading && !home.error;
+	const next = nextAvailable(day);
+
+	const open = (task: HomeTask) => {
+		if (task.kind === "journal") router.push("/journal");
+		else if (task.kind === "day") {
+			startSession.start({ id: task.item.dayId, name: task.item.name });
+		} else if (task.kind === "next") {
+			startSession.start({ id: task.day.id, name: task.day.name });
+		} else {
+			// Straight back to where the session is done, not to its summary
+			const mode = programDays.find(
+				(item) => item.id === task.dayId,
+			)?.execution_mode;
+			if (task.dayId === null || mode === undefined) {
+				router.push(`/session/${task.sessionId}`);
+			} else {
+				router.push({
+					pathname:
+						mode === "quick"
+							? "/(protected)/quick-session"
+							: "/(protected)/guided-session",
+					params: { sessionId: task.sessionId },
+				});
+			}
+		}
 	};
-	const dashboard = resolveDashboard(data, layout.data);
-	const widgets = [
-		dashboard.alert,
-		dashboard.primary,
-		...dashboard.secondary,
-	].filter((id) => id !== null);
-
-	const starter: Starter = {
-		pendingDayId: startSession.pendingDayId,
-		start: (day) => startSession.start(day),
-		resume: (sessionId) => router.push(`/session/${sessionId}`),
-	};
-
-	const isLoading =
-		programs.isLoading ||
-		sessionsRange.isLoading ||
-		indicatorsQuery.isLoading ||
-		entriesQuery.isLoading ||
-		// Without the pathways, days linked to a stage would show as due
-		pathwaysQuery.isLoading;
-	const error =
-		(!programs.data && programs.error) ||
-		(!sessionsRange.data && sessionsRange.error) ||
-		(!indicatorsQuery.data && indicatorsQuery.error) ||
-		(!entriesQuery.data && entriesQuery.error) ||
-		(!pathwaysQuery.data && pathwaysQuery.error) ||
-		null;
-
-	// The next moment something changes on its own: a waiting day available again, or midnight
-	const wakeAt = Math.min(
-		dateOfDayKey(addDays(today, 1)).getTime(),
-		...items.flatMap((item) =>
-			item.availableAt !== null ? [item.availableAt] : [],
-		),
-	);
 
 	const onRefresh = async () => {
 		setRefreshing(true);
-		setNow(new Date());
+		refresh();
 		await queryClient.invalidateQueries();
 		setRefreshing(false);
 	};
 
-	const retry = () => {
-		programs.refetch();
-		sessionsRange.refetch();
-		indicatorsQuery.refetch();
-		entriesQuery.refetch();
-		pathwaysQuery.refetch();
-	};
-
-	// The tab's stack passes the tab's focus on to this screen: coming back to the tab, or back from a
-	// screen pushed over the tabs, both refresh it. (useFocusEffect listens to the same event, but needs
-	// a memoised callback.)
-	useEffect(
-		() => navigation.addListener("focus", () => setNow(new Date())),
-		[navigation],
+	useWakeUp(
+		now,
+		home.items.flatMap((item) =>
+			item.availableAt !== null ? [item.availableAt] : [],
+		),
+		refresh,
 	);
 
 	useEffect(() => {
-		const subscription = AppState.addEventListener("change", (state) => {
-			if (state === "active") setNow(new Date());
-		});
-		return () => subscription.remove();
-	}, []);
+		if (!isReady) return;
+		if (wasComplete.current === false && day.isComplete) {
+			Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+		}
+		wasComplete.current = day.isComplete;
+	}, [isReady, day.isComplete]);
 
-	useEffect(() => {
-		const timer = setTimeout(
-			() => setNow(new Date()),
-			Math.max(1000, wakeAt - Date.now() + 500),
-		);
-		return () => clearTimeout(timer);
-	}, [wakeAt]);
+	// A watch rule that holds comes before anything else; the other proposals after the day
+	const proposals = home.followed.flatMap((item) => {
+		const text = proposalText(item);
+		return text ? [{ item, text }] : [];
+	});
+	const alerts = proposals.filter(({ item }) =>
+		isWatchProposal(item.overview.proposal),
+	);
+	const reminders = home.followed.flatMap((item) =>
+		dueReminders(
+			item.pathway.reminders,
+			item.overview.state.startedOn,
+			home.today,
+		).map((state) => ({ item, state })),
+	);
+	const list = {
+		context,
+		isDisabled: startSession.isPending,
+		onPress: open,
+	};
 
 	let content;
-	if (isLoading) {
+	if (home.isLoading) {
 		content = <HomeSkeleton />;
-	} else if (error) {
+	} else if (home.error) {
 		content = (
 			<View className="items-center gap-4 rounded-card bg-surface p-6">
 				<Text className="text-center text-muted">
-					{errorMessage(error, "Impossible de charger la journée.")}
+					{errorMessage(home.error, "Impossible de charger la journée.")}
 				</Text>
-				<Button variant="secondary" onPress={retry}>
+				<Button variant="secondary" onPress={home.retry}>
 					<Button.Label>Réessayer</Button.Label>
 				</Button>
 			</View>
@@ -317,24 +229,53 @@ export default function Home() {
 	} else {
 		content = (
 			<>
-				{widgets.map((id) => {
-					const Widget = WIDGET_COMPONENTS[id];
-					return <Widget key={id} data={data} starter={starter} />;
-				})}
+				{alerts.map(({ item, text }) => (
+					<ProposalRow key={item.pathway.id} item={item} text={text} />
+				))}
+				{day.now ? (
+					<NowCard
+						task={day.now}
+						context={context}
+						isPending={startSession.isPending}
+						onPress={() => day.now && open(day.now)}
+					/>
+				) : isNotStarted && shown ? (
+					<StartPathway pathway={shown.pathway} today={home.today} />
+				) : (
+					<CalmCard
+						state={day.isComplete ? "complete" : next ? "waiting" : "free"}
+						next={next}
+						now={now}
+					/>
+				)}
+				{proposals
+					.filter((proposal) => !alerts.includes(proposal))
+					.map(({ item, text }) => (
+						<ProposalRow key={item.pathway.id} item={item} text={text} />
+					))}
+				{reminders.length > 0 && (
+					<View>
+						{reminders.map(({ item, state }) => (
+							<DueReminderRow
+								key={state.reminder.id}
+								state={state}
+								today={home.today}
+								pathwayName={item === shown ? undefined : item.pathway.name}
+							/>
+						))}
+					</View>
+				)}
+				<LaterList tasks={day.later} {...list} />
+				<DoneLine done={day.done} />
+				<OtherList tasks={day.others} {...list} />
 				<Button
 					variant="ghost"
 					size="sm"
-					onPress={() => setCustomizing(true)}
-					accessibilityHint="Choisis ce que l’accueil montre, et dans quel ordre"
+					onPress={() => router.push("/details")}
+					accessibilityHint="Ton avancement, ta régularité, tes records et le bilan à copier"
 				>
-					<Button.Label>Personnaliser l’accueil</Button.Label>
+					<Button.Label>Vue détaillée</Button.Label>
 				</Button>
-				<CopyForClaude />
-				<HomeLayoutSheet
-					isOpen={customizing}
-					onClose={() => setCustomizing(false)}
-					ctx={data}
-				/>
 			</>
 		);
 	}
@@ -370,16 +311,14 @@ export default function Home() {
 					/>
 				}
 			>
-				<View>
-					{profile.data?.first_name ? (
-						<Text className="text-sm text-muted">
-							Bonjour {profile.data.first_name}
-						</Text>
-					) : null}
-					<Text className="text-[28px] leading-[34px] font-semibold">
-						{dateTitle(now)}
-					</Text>
-				</View>
+				<HomePosition
+					date={dateTitle(now)}
+					position={
+						isReady && shown
+							? programPosition(shown.pathway.stages, shown.overview.state)
+							: null
+					}
+				/>
 				{content}
 			</Screen>
 		</>

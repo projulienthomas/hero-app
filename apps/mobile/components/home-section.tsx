@@ -1,4 +1,3 @@
-import { Button } from "heroui-native";
 import { Check, ChevronRight, Clock, Play } from "lucide-react-native";
 import {
 	ActivityIndicator,
@@ -8,6 +7,7 @@ import {
 	type ViewProps,
 } from "react-native";
 
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
