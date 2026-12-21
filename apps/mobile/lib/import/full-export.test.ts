@@ -511,7 +511,14 @@ function planned(result: PlanResult) {
 const options = (
 	prefix: string,
 	more: Partial<PlanOptions> = {},
-): PlanOptions => ({ today: TODAY, now: NOW, newId: ids(prefix), ...more });
+): PlanOptions => ({
+	today: TODAY,
+	now: NOW,
+	newId: ids(prefix),
+	// A restore: the pathways carry on where the file left them
+	history: "apply",
+	...more,
+});
 
 const plan = (
 	data: unknown,

@@ -397,17 +397,28 @@ export type ImportSummary = {
 
 /**
  * What the end of the import offers to follow, never applied without the user: the programs it
- * creates not archived (to make one active) and the pathways it creates without a history (to start)
+ * creates not archived (to make one active) and the pathways it brings that are not started (to start)
  */
 export type ImportFollowUp = {
 	programs: { id: string; name: string }[];
 	pathways: { id: string; name: string }[];
 };
 
+/** A pathway the file has already started: its history is only written when the user asks for it */
+export type ImportFileStart = {
+	name: string;
+	/** The day of the first transition the file has */
+	startedOn: DayKey;
+	/** The stage the pathway would be at; null once finished */
+	stageName: string | null;
+};
+
 export type ImportPlan = {
 	steps: ImportStep[];
 	summary: ImportSummary;
 	followUp: ImportFollowUp;
+	/** The same whether the history is applied or left: what the choice is about */
+	fileStarts: ImportFileStart[];
 	/** What the import leaves as it is, said to the user before they confirm */
 	warnings: string[];
 };
@@ -424,6 +435,11 @@ export type PlanOptions = {
 	newId: () => string;
 	/** A journal value noted differently: kept (the default) or replaced */
 	policy?: ConflictPolicy;
+	/**
+	 * The history of a pathway not started in the account: "leave" (the default) writes none of it, so
+	 * the import starts nothing; "apply" only when the user chose to carry on from the file
+	 */
+	history?: "leave" | "apply";
 };
 
 /** Values of the journal written per request */
@@ -603,7 +619,8 @@ export function compareDaySlots(
 				return (
 					alternative.reason === (planned?.reason ?? null) &&
 					DOSE_KEYS.every(
-						(key) => (alternative[key] ?? null) === (planned?.dose?.[key] ?? null),
+						(key) =>
+							(alternative[key] ?? null) === (planned?.dose?.[key] ?? null),
 					)
 				);
 			}),
@@ -614,7 +631,9 @@ export function compareDaySlots(
 			sameSettings(slot, UNCONFIGURED) &&
 			slot.superset_group === null &&
 			slot.slot_alternatives.every(
-				(a) => a.reason === null && DOSE_KEYS.every((key) => (a[key] ?? null) === null),
+				(a) =>
+					a.reason === null &&
+					DOSE_KEYS.every((key) => (a[key] ?? null) === null),
 			) &&
 			[defaultRange("reps"), defaultRange("duration")].some((range) =>
 				sameSets(slot, defaultSets(range)),
@@ -740,6 +759,7 @@ export function planImport(
 	const plannedPrograms: (Planned | null)[] = [];
 	const plannedPathways: (Planned | null)[] = [];
 	const followUp: ImportFollowUp = { programs: [], pathways: [] };
+	const fileStarts: ImportFileStart[] = [];
 	const fail = (path: string, message: string) => {
 		errors.push({ path, message });
 		return null;
@@ -1532,8 +1552,13 @@ export function planImport(
 			summary.reminders = (summary.reminders ?? 0) + reminders.length;
 		}
 
-		// The history only goes to a pathway without any transition
+		// The history only goes to a pathway without any transition, and only when the user asked for it:
+		// it would start the pathway. An archived one is followed by nobody: its history is just kept.
 		const history = pathway.history ?? [];
+		const isArchived = existing
+			? existing.archived_at !== null
+			: pathway.archived === true;
+		const appliesHistory = isArchived || options.history === "apply";
 		// A new pathway not started can be started at the end of the import
 		if (!existing && !pathway.archived && history.length === 0) {
 			followUp.pathways.push({ id: pathwayId, name });
@@ -1609,7 +1634,7 @@ export function planImport(
 			});
 			from = to;
 		});
-		if (deleted.length > 0) {
+		if (deleted.length > 0 && appliesHistory) {
 			const names = [...new Set(deleted)];
 			const last = transitions[transitions.length - 1];
 			const now = last
@@ -1622,6 +1647,19 @@ export function planImport(
 			);
 		}
 		if (transitions.length === 0) return;
+		if (!isArchived) {
+			const last = transitions[transitions.length - 1];
+			fileStarts.push({
+				name,
+				startedOn: transitions[0].effective_on,
+				stageName:
+					stages.find((row) => row.id === last.to_stage_id)?.name ?? null,
+			});
+			if (!appliesHistory) {
+				followUp.pathways.push({ id: pathwayId, name });
+				return;
+			}
+		}
 		steps.push({
 			kind: "history",
 			label: `Historique de « ${name} »`,
@@ -1713,7 +1751,7 @@ export function planImport(
 	}
 
 	if (errors.length > 0) return { ok: false, errors };
-	return { ok: true, steps, summary, followUp, warnings };
+	return { ok: true, steps, summary, followUp, fileStarts, warnings };
 }
 
 // Whether the account's transitions are the file's history, by kind and day, in order
