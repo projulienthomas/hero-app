@@ -5,16 +5,25 @@
 /* Tailwind does not scan node_modules: HeroUI's classes live in its build */
 @source "../../node_modules/heroui-native/lib";
 
-/* HeroUI semantic tokens (background, surface, muted, accent, danger…):
-   untinted neutrals, a blue accent, flat cards (no surface shadow). Text takes
-   foreground or muted, never a lighter gray: muted, accent and danger reach
-   4.5:1 (WCAG AA) on the background, a card and a gray block (default), and so
-   does the text on accent and danger. In the dark theme accent and danger are
-   light fills that carry dark text. success and warning are fills made to
-   carry dark text: text in their color takes success-text and warning-text.
-   background-plain: the background of a screen without cards (welcome,
-   sign-in). chart-1…5: the series of a chart and the tint of the day badges,
-   distinct hues for marks, not for text; chart-1 follows the accent. */
+/* HeroUI semantic tokens (background, surface, default, muted, accent…). Three
+   levels, each lighter than the last in the dark theme: background, a card
+   (surface), a control on it (default, a field). The dark theme is a slate
+   tinted with the accent's blue, never black.
+
+   A fill and a text of the same color are two values. accent and danger are
+   deep fills that carry white text; accent-text and danger-text are what is
+   written or drawn on a background, a card or a control, lighter in the dark
+   theme. text-accent and text-danger take the text value by themselves (see
+   --text-color-* below); an icon takes colors.brand or colors.destructive of
+   lib/theme.ts. Text takes foreground or muted, never a lighter gray. Every
+   text reaches 4.5:1 (WCAG AA) on the three levels and on its own soft fill,
+   and an accent fill 3:1 on a card.
+
+   success and warning are fills made to carry dark text: text in their color
+   takes success-text and warning-text. background-plain: the background of a
+   screen without cards (welcome, sign-in). chart-1…5: the series of a chart and
+   the tint of the day badges, distinct hues for marks, not for text; chart-1
+   follows the accent. */
 @layer theme {
 	:root {
 		@variant light {
@@ -35,7 +44,12 @@
 			--accent: oklch(0.5172 0.1883 257.61);
 			--accent-foreground: oklch(0.9911 0 0);
 
+			--accent-text: oklch(0.5 0.1883 257.61);
+			--accent-soft: oklch(0.5172 0.1883 257.61 / 12%);
+
 			--danger: oklch(0.5 0.2 25.74);
+			--danger-text: oklch(0.5 0.2 25.74);
+			--danger-soft: oklch(0.5 0.2 25.74 / 12%);
 
 			--success-text: oklch(0.47 0.13 150.81);
 			--warning-text: oklch(0.49 0.11 72.33);
@@ -50,33 +64,37 @@
 		}
 
 		@variant dark {
-			--background: oklch(0.1548 0.0021 286.15);
-			--background-plain: oklch(0.1548 0.0021 286.15);
-			--foreground: oklch(0.9704 0.0013 286.38);
+			--background: oklch(0.185 0.014 262);
+			--background-plain: oklch(0.185 0.014 262);
+			--foreground: oklch(0.965 0.004 262);
 
-			--surface: oklch(0.2143 0.0039 286.07);
-			--surface-secondary: oklch(0.2486 0.0037 286.12);
-			--surface-tertiary: oklch(0.2694 0.0037 286.15);
-			--default: oklch(0.2862 0.0054 286.05);
+			--surface: oklch(0.245 0.017 262);
+			--surface-secondary: oklch(0.275 0.018 262);
+			--surface-tertiary: oklch(0.295 0.019 262);
+			--default: oklch(0.31 0.02 262);
+			--overlay: oklch(0.265 0.018 262);
+			--segment: oklch(0.42 0.024 262);
+			--field-background: oklch(0.31 0.02 262);
 
-			--muted: oklch(0.7215 0.0062 264.52);
+			--muted: oklch(0.75 0.018 262);
 
-			--border: oklch(0.2862 0.0054 286.05);
-			--separator: oklch(0.35 0.0069 286.04);
+			--border: oklch(0.325 0.018 262);
+			--separator: oklch(0.325 0.018 262);
 
-			--accent: oklch(0.7075 0.155 255.68);
-			--accent-foreground: oklch(0.1548 0.0021 286.15);
+			--accent: oklch(0.55 0.19 260);
+			--accent-foreground: oklch(1 0 0);
+			--accent-text: oklch(0.775 0.115 255);
+			--accent-soft: oklch(0.55 0.19 260 / 24%);
 
-			/* HeroUI's dark danger is too dark for text on a card and for light
-			   text on it: a lighter red that carries dark text, like the accent */
-			--danger: oklch(0.7116 0.1812 22.84);
-			--danger-foreground: oklch(0.1548 0.0021 286.15);
+			--danger: oklch(0.545 0.19 25);
+			--danger-foreground: oklch(1 0 0);
+			--danger-text: oklch(0.75 0.14 22);
+			--danger-soft: oklch(0.545 0.19 25 / 24%);
 
-			/* HeroUI's dark success and warning, already readable as text */
-			--success-text: oklch(0.7329 0.1935 150.81);
-			--warning-text: oklch(0.8203 0.1388 76.34);
+			--success-text: oklch(0.78 0.15 152);
+			--warning-text: oklch(0.83 0.13 78);
 
-			--chart-1: oklch(0.7075 0.155 255.68);
+			--chart-1: oklch(0.7 0.15 257);
 			--chart-2: oklch(0.72 0.15 300);
 			--chart-3: oklch(0.8 0.14 75);
 			--chart-4: oklch(0.72 0.16 15);
@@ -102,6 +120,77 @@
 	--color-chart-5: var(--chart-5);
 	--color-success-text: var(--success-text);
 	--color-warning-text: var(--warning-text);
+	--color-accent-text: var(--accent-text);
+	--color-danger-text: var(--danger-text);
+	--color-accent-soft: var(--accent-soft);
+	--color-accent-soft-foreground: var(--accent-text);
+	--color-danger-soft: var(--danger-soft);
+	--color-danger-soft-foreground: var(--danger-text);
+
+	/* The text-* utilities alone: text-accent is readable, bg-accent a fill */
+	--text-color-accent: var(--accent-text);
+	--text-color-danger: var(--danger-text);
+}
+
+/* HeroUI's classes, adjusted here so that every use follows, imported from
+   heroui-native or from components/ui. After HeroUI's own rules: same layer,
+   same specificity, the last one wins. */
+@layer components {
+	/* A field's error is written in the danger text, not in the fill */
+	.label__text--is-invalid,
+	.label__asterisk,
+	.field-error__text,
+	.description__root--is-invalid {
+		color: var(--color-danger-text);
+	}
+
+	/* Buttons (components/ui/button.tsx). Four looks: filled (primary), soft
+	   (secondary, tertiary, outline: a neutral block), text (ghost: the accent
+	   alone), destructive (danger-soft to ask, danger to confirm). */
+	.button__root--variant-outline {
+		background-color: var(--color-default);
+		border-width: 0;
+	}
+	.button__label--variant-secondary {
+		color: var(--color-foreground);
+	}
+	.button__label--variant-ghost {
+		color: var(--color-accent-text);
+	}
+	.button__label--variant-danger-soft {
+		color: var(--color-danger-text);
+	}
+
+	/* Two heights, 40 and 52 pt. Minimums: at a large text size a button grows
+	   instead of cutting its label. */
+	.button__root--size-sm {
+		height: auto;
+		min-height: calc(var(--spacing) * 10);
+		padding-block: calc(var(--spacing) * 2);
+		border-radius: var(--radius-xl);
+	}
+	.button__root--size-md,
+	.button__root--size-lg {
+		height: auto;
+		min-height: calc(var(--spacing) * 13);
+		padding-block: calc(var(--spacing) * 3);
+		padding-inline: calc(var(--spacing) * 5);
+		gap: calc(var(--spacing) * 2);
+		border-radius: var(--radius-2xl);
+	}
+	.button__root--is-icon-only {
+		padding-block: 0;
+		padding-inline: 0;
+	}
+	.button__label {
+		font-family: var(--font-semibold);
+		text-align: center;
+		flex-shrink: 1;
+	}
+	.button__label--size-lg {
+		font-size: var(--text-base);
+		line-height: var(--text-base--line-height);
+	}
 }
 
 /* Inter 4, embedded by the expo-font plugin (app.config.ts). One face per
