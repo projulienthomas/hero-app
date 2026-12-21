@@ -114,7 +114,7 @@ export default function Settings() {
 				<Line />
 				<LinkRow
 					label="Lieux et matériel"
-					description={placeNames || "Aucun lieu"}
+					description={places.data && (placeNames || "Aucun lieu")}
 					icon={MapPin}
 					href="/places"
 				/>
