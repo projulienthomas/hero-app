@@ -285,8 +285,12 @@ function FollowUp(props: { plan: ImportPlan }) {
 	const [failure, setFailure] = useState<string | null>(null);
 	const activeId = profile.data?.active_program_id ?? null;
 	const { programs } = props.plan.followUp;
+	// Back here after a start, the pathway leaves the list
 	const toStart = props.plan.followUp.pathways.flatMap(
-		(item) => pathways.data?.find((pathway) => pathway.id === item.id) ?? [],
+		(item) =>
+			pathways.data?.find(
+				(pathway) => pathway.id === item.id && pathway.transitions.length === 0,
+			) ?? [],
 	);
 
 	const activate = (programId: string) => {
@@ -311,10 +315,6 @@ function FollowUp(props: { plan: ImportPlan }) {
 					key={pathway.id}
 					pathway={pathway}
 					today={dayKeyOf(new Date())}
-					// Several to start: the user stays here for the next one
-					onStarted={
-						toStart.length === 1 ? () => router.dismissTo("/") : undefined
-					}
 				/>
 			))}
 			<Button variant="secondary" onPress={() => router.dismissTo("/")}>

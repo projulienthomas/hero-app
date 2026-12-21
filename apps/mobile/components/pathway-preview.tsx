@@ -5,7 +5,12 @@ import { Text } from "@/components/ui/text";
 import { plural, shortDay } from "@/lib/pathway/explain";
 import type { DayKey } from "@/lib/pathway/model";
 import type { PathwayPreview } from "@/lib/pathway/preview";
-import { lengthText, startDates, stageWord } from "@/lib/pathway/start";
+import {
+	capitalized,
+	lengthText,
+	startDates,
+	stageWord,
+} from "@/lib/pathway/start";
 import type { PathwayDetail } from "@/lib/queries/types";
 
 function Heading(props: { children: string }) {
@@ -72,7 +77,9 @@ export function PathwayPreviewCard(props: {
 					isFirst={index === 0}
 					title={stage.name}
 					detail={[
-						stage.expectedDays === null ? null : lengthText(stage.expectedDays),
+						stage.expectedDays === null
+							? null
+							: capitalized(lengthText(stage.expectedDays)),
 						stage.sessions.length > 0
 							? plural(stage.sessions.length, "séance")
 							: null,

@@ -83,7 +83,7 @@ export function movableStart<T extends Transition>(transitions: T[]): T | null {
 		: null;
 }
 
-const capitalized = (text: string) => text[0].toUpperCase() + text.slice(1);
+export const capitalized = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 /** 1 during the first seven days of the current stage */
 const weekOf = (daysInStage: number) => Math.ceil(daysInStage / 7);

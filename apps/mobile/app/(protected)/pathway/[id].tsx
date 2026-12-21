@@ -279,7 +279,7 @@ export default function PathwayScreen() {
 							})}
 							today={today}
 						/>
-						<StartPathway pathway={pathway} today={today} hideName />
+						<StartPathway pathway={pathway} today={today} isOnPathway />
 					</>
 				)}
 
