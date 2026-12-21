@@ -6,10 +6,11 @@ import { cn } from "@/lib/utils";
 // Where a joined cell sits in its row: its outer edge is rounded and carries the left border
 export type ChipEdge = "start" | "middle" | "end" | "only";
 
-// A pill to pick one option among a few. `tone` accent marks a value entered (journal), the default
-// tone a setting chosen. `shape` pill (default) has its natural width; cell is a 44 pt case that
-// fills its share of a row (equal widths); joined is a cell glued to its neighbours, `edge` telling
-// which end of the row it is (the scale of the journal).
+// A choice among a few: a neutral block, tinted once picked. `tone` accent marks a value entered
+// (journal) with the full accent, the default tone a setting chosen with a soft tint, so that a form
+// full of settings does not compete with its button. `shape` pill (default) has its natural width;
+// cell is a 44 pt case that fills its share of a row (equal widths); joined is a cell glued to its
+// neighbours, `edge` telling which end of the row it is (the scale of the journal).
 export function Chip(props: {
 	label: string;
 	isSelected: boolean;
@@ -26,23 +27,25 @@ export function Chip(props: {
 	return (
 		<Pressable
 			onPress={props.onPress}
+			hitSlop={shape === "pill" ? 2 : undefined}
 			accessibilityRole="button"
 			accessibilityLabel={props.accessibilityLabel ?? props.label}
 			accessibilityState={{ selected: props.isSelected }}
 			className={cn(
-				"items-center justify-center",
-				shape === "pill" && "px-3 py-2 rounded-lg border",
-				shape === "cell" && "min-h-11 flex-1 px-2 py-2 rounded-lg border",
+				"items-center justify-center active:opacity-70",
+				shape === "pill" && "min-h-10 rounded-xl border px-3.5 py-2",
+				shape === "cell" && "min-h-11 flex-1 rounded-xl border px-2 py-2",
+				// The card shows between two cells: no outline to draw
 				shape === "joined" && [
-					"h-11 flex-1 px-0 border-y border-r",
-					(edge === "start" || edge === "only") && "border-l rounded-l-lg",
-					(edge === "end" || edge === "only") && "rounded-r-lg",
+					"h-11 flex-1 border-r border-surface px-0",
+					(edge === "start" || edge === "only") && "rounded-l-xl",
+					(edge === "end" || edge === "only") && "rounded-r-xl border-r-0",
 				],
 				props.isSelected
 					? accent
-						? "bg-accent border-accent"
-						: "bg-foreground border-foreground"
-					: "border-muted/50 bg-surface",
+						? cn("bg-accent", shape !== "joined" && "border-accent")
+						: cn("bg-accent-soft", shape !== "joined" && "border-accent-text")
+					: cn("bg-default", shape !== "joined" && "border-default"),
 				props.className,
 			)}
 		>
@@ -56,8 +59,8 @@ export function Chip(props: {
 					shape === "cell" && "text-center",
 					props.isSelected
 						? accent
-							? "text-accent-foreground font-medium"
-							: "text-background font-medium"
+							? "font-semibold text-accent-foreground"
+							: "font-semibold text-accent"
 						: "text-foreground",
 				)}
 			>
