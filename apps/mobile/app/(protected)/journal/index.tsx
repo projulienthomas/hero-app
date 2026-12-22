@@ -65,12 +65,23 @@ const readNow = () => {
 // the end screen, never counted. « Tout voir » (all.tsx) is the whole list. Opened from Aujourd’hui;
 // `day` ('yyyy-MM-dd') and `moment` (morning, evening) choose what it opens on.
 export default function Journal() {
-	const router = useRouter();
 	const params = useLocalSearchParams<{ day?: string; moment?: string }>();
+	// Opened again on another day or moment (a reminder) while already on screen: start from there
+	return (
+		<JournalMomentScreen
+			key={`${params.day}|${params.moment}`}
+			day={params.day}
+			moment={params.moment}
+		/>
+	);
+}
+
+function JournalMomentScreen(props: { day?: string; moment?: string }) {
+	const router = useRouter();
 	const [now, setNow] = useState(readNow);
 	const today = now.day;
 	const [pickedDay, setPickedDay] = useState<string | null>(() =>
-		params.day && isDayKey(params.day) ? params.day : null,
+		props.day && isDayKey(props.day) ? props.day : null,
 	);
 	const day = pickedDay !== null && pickedDay < today ? pickedDay : today;
 	const isToday = day === today;
@@ -96,8 +107,8 @@ export default function Journal() {
 	const isRead = !journal.isLoading && !skipped.isLoading;
 	if (isRead && main === null) {
 		setMain(
-			isToday && (params.moment === "morning" || params.moment === "evening")
-				? params.moment
+			isToday && (props.moment === "morning" || props.moment === "evening")
+				? props.moment
 				: openingSection(
 						asked.hasEvening,
 						{
