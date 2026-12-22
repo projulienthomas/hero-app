@@ -18,7 +18,6 @@ type Offer = { section: JournalSection; label: string; detail?: string };
  */
 export function JournalEnd(props: {
 	isToday: boolean;
-	isThisWeek: boolean;
 	/** What was just asked: the day, or one of its two moments */
 	section: JournalMoment;
 	/** Of that section */
@@ -28,7 +27,6 @@ export function JournalEnd(props: {
 	otherLeft: number;
 	/** The evening asks something only once a session is done */
 	awaitsSession: boolean;
-	weekLeft: number;
 	checksLeft: number;
 	onStart: (section: JournalSection) => void;
 	onClose: () => void;
@@ -66,13 +64,6 @@ export function JournalEnd(props: {
 			section: isMorning ? "evening" : "morning",
 			label: isMorning ? "Noter le soir" : "Noter le matin",
 			detail: plural(props.otherLeft, "question", "questions"),
-		});
-	}
-	if (props.weekLeft > 0) {
-		offers.push({
-			section: "week",
-			label: props.isThisWeek ? "Noter la semaine" : "Noter cette semaine-là",
-			detail: `${plural(props.weekLeft, "question", "questions")}, une fois par semaine`,
 		});
 	}
 	if (props.checksLeft > 0) {

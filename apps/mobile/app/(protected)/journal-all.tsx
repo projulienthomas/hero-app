@@ -37,6 +37,8 @@ function checkSubtitle(
 	return `${every.charAt(0).toUpperCase()}${every.slice(1)}, ${last ? `dernier le ${dayText(last)}` : "pas encore noté"}`;
 }
 
+const isDaily = (indicator: Indicator) => indicator.cadence === "daily";
+
 // One cell of a section's card. A line separates two cells, none above a group's first indicator.
 function Cell(props: { hasLine: boolean; children: ViewProps["children"] }) {
 	return (
@@ -143,15 +145,15 @@ export default function JournalAll() {
 			) : (
 				<>
 					<JournalAlertList alerts={alerts ?? []} />
-					{asked.hasEvening ? (
+					{asked.isDivided ? (
 						<>
-							{renderSection("Matin", asked.morning)}
-							{renderSection("Soir", asked.evening)}
+							{renderSection("Matin", asked.morning.filter(isDaily))}
+							{renderSection("Soir", asked.evening.filter(isDaily))}
 						</>
 					) : (
 						renderSection(
 							day === today ? "Aujourd’hui" : "Ce jour-là",
-							asked.day,
+							asked.day.filter(isDaily),
 						)
 					)}
 					<JournalDetails
@@ -165,7 +167,7 @@ export default function JournalAll() {
 						week.to >= today
 							? "Une fois cette semaine"
 							: `Semaine du ${dayText(week.from)}`,
-						asked.week,
+						asked.day.filter((indicator) => !isDaily(indicator)),
 					)}
 
 					{periodicQuery.isError && (

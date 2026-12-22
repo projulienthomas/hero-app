@@ -1,5 +1,6 @@
 // The journal asked one question at a time: which indicators a day asks, in which order, and which
 // one comes next. Pure, unit-tested with `npm test`.
+import { EVENING_START_HOUR } from "../pathway/home.ts";
 import { addDays } from "./dates.ts";
 import {
 	activeIndicators,
@@ -8,6 +9,7 @@ import {
 	inWindow,
 	isEvening,
 	isOptional,
+	routineIndicators,
 	type AskContext,
 	type Indicator,
 } from "./indicators.ts";
@@ -18,27 +20,28 @@ import { entryDateFor, indexEntries, type Entry } from "./values.ts";
 export type JournalMoment = "day" | "morning" | "evening";
 
 /** A run of questions */
-export type JournalSection = JournalMoment | "week" | "checks";
+export type JournalSection = JournalMoment | "checks";
 
 export type JournalDay<T extends Indicator> = {
-	/** What the day asks, morning then evening: the day is over once they are answered */
+	/**
+	 * What the day asks, morning then evening: the day is over once they are answered. Each moment ends
+	 * with its weekly questions, noted once for the week: already answered, they are passed over.
+	 */
 	day: T[];
 	morning: T[];
 	evening: T[];
-	/** Something is asked in the evening on some days: the day has two moments */
-	hasEvening: boolean;
+	/** The journal asks something in the morning and in the evening: the day has two moments */
+	isDivided: boolean;
 	/** The details the user may add (`isOptional`), daily or weekly: never expected */
 	details: T[];
-	/** Noted once for the week of the day */
-	week: T[];
 	/** The checks open that day: never expected */
 	checks: T[];
 	/** Every check inside its period, open or not */
 	periodic: { indicator: T; state: PeriodicState }[];
 };
 
-/** The evening's questions come first from this hour on */
-export const EVENING_FROM = 17;
+/** The evening's questions come first from this hour on, as on the home screen */
+export const EVENING_FROM = EVENING_START_HOUR;
 
 /** The indicators in the order they are asked: by group, as the full list shows them */
 function inOrder<T extends Indicator>(indicators: T[]): T[] {
@@ -65,21 +68,22 @@ export function journalDay<T extends Indicator>(
 			)
 		: [];
 	const expected = asked.filter((indicator) => !isOptional(indicator));
-	const daily = expected.filter((indicator) => indicator.cadence === "daily");
-	const morning = daily.filter((indicator) => !isEvening(indicator, active));
-	const evening = daily.filter((indicator) => isEvening(indicator, active));
+	const run = (["daily", "weekly"] as const).flatMap((cadence) =>
+		expected.filter((indicator) => indicator.cadence === cadence),
+	);
+	const isOfEvening = (indicator: T) => isEvening(indicator, active);
+	const morning = run.filter((indicator) => !isOfEvening(indicator));
+	const evening = run.filter(isOfEvening);
+	// Read from all the journal asks in this period, so a day without a session keeps its two moments
+	const routine = routineIndicators(active).filter((indicator) =>
+		inWindow(indicator, day),
+	);
 	return {
 		day: [...morning, ...evening],
 		morning,
 		evening,
-		hasEvening: active.some(
-			(indicator) =>
-				indicator.cadence === "daily" &&
-				!isOptional(indicator) &&
-				isEvening(indicator, active),
-		),
+		isDivided: routine.some(isOfEvening) && !routine.every(isOfEvening),
 		details: asked.filter(isOptional),
-		week: expected.filter((indicator) => indicator.cadence === "weekly"),
 		checks: periodic
 			.filter((item) => item.state.open)
 			.map((item) => item.indicator),
@@ -92,12 +96,12 @@ export function journalDay<T extends Indicator>(
  * left to answer that evening; the whole day otherwise. `open` counts the questions left.
  */
 export function openingSection(
-	hasEvening: boolean,
+	isDivided: boolean,
 	open: { morning: number; evening: number },
 	isToday: boolean,
 	hour: number,
 ): JournalMoment {
-	if (!isToday || !hasEvening) return "day";
+	if (!isToday || !isDivided) return "day";
 	if (hour < EVENING_FROM) return "morning";
 	return open.evening === 0 && open.morning > 0 ? "morning" : "evening";
 }

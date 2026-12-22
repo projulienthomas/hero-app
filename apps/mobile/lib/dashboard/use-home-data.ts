@@ -3,16 +3,12 @@ import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 
 import { addDays, dateOfDayKey, dayKeyOf } from "@/lib/journal/dates";
-import {
-	activeIndicators,
-	askedIndicators,
-	routineIndicators,
-} from "@/lib/journal/indicators";
+import { activeIndicators, routineIndicators } from "@/lib/journal/indicators";
+import { journalDay } from "@/lib/journal/questions";
 import { journalProgress } from "@/lib/journal/values";
 import { dueToday } from "@/lib/pathway/cadence";
 import {
 	EVENING_START_HOUR,
-	journalMomentOf,
 	MORNING_END_HOUR,
 	shownPathway,
 	traceGap,
@@ -76,10 +72,17 @@ export function useHomeData(now: Date) {
 	const allIndicators = indicatorsQuery.data ?? [];
 	const indicators = activeIndicators(allIndicators);
 	const entries = entriesQuery.data ?? [];
-	// A periodic indicator is noted when its day comes: never counted as missing here
-	const routine = routineIndicators(indicators);
-	const asked = askedIndicators(routine, today, { sessions: facts, entries });
-	const momentOf = journalMomentOf(routine);
+	// The same questions as the journal asks, so the card and « Question 1 sur 8 » agree. A periodic
+	// indicator and an optional one are never counted as missing here.
+	const asked = journalDay(
+		indicators,
+		today,
+		{ sessions: facts, entries },
+		null,
+	);
+	const expectsDaily = routineIndicators(indicators).some(
+		(indicator) => indicator.cadence === "daily",
+	);
 
 	// The pathways: the main one first, the others as parallel tracks
 	const journalData = {
@@ -98,7 +101,7 @@ export function useHomeData(now: Date) {
 	}));
 	const items = dueToday(doableDays, facts, now);
 	const daily = new Set(
-		routine
+		indicators
 			.filter((indicator) => indicator.cadence === "daily")
 			.map((indicator) => indicator.id),
 	);
@@ -120,7 +123,7 @@ export function useHomeData(now: Date) {
 		journal: (["morning", "day", "evening"] as const).map((moment) => ({
 			moment,
 			...journalProgress(
-				asked.filter((indicator) => momentOf(indicator) === moment),
+				asked.isDivided === (moment === "day") ? [] : asked[moment],
 				entries,
 				today,
 			),
@@ -141,7 +144,7 @@ export function useHomeData(now: Date) {
 			],
 			startedOn: shownPathway(followed)?.overview.state.startedOn ?? null,
 			expectsDaily:
-				daily.size > 0 || items.some((item) => item.cadence === "per_day"),
+				expectsDaily || items.some((item) => item.cadence === "per_day"),
 		}),
 		isLoading: queries.some((query) => query.isLoading),
 		error: queries.find((query) => !query.data && query.error)?.error ?? null,

@@ -47,7 +47,6 @@ const SCOPES = {
 	day: null,
 	morning: "Matin",
 	evening: "Soir",
-	week: "Cette semaine",
 	checks: "De temps en temps",
 } as const satisfies Record<JournalSection, string | null>;
 
@@ -59,11 +58,11 @@ const readNow = () => {
 };
 
 // The journal (ADR-0003), one question at a time: only what the moment asks (the morning, then in the
-// evening what follows the day's sessions; the whole day for a past one), one tap to answer, each value
-// saved as soon as it is given, then a clear end. A watch rule that starts to hold shows at once, in
-// place of the next question. The optional details, what is noted once a week and the checks wait on
-// the end screen, never counted. « Tout voir » (all.tsx) is the whole list. Opened from Aujourd’hui;
-// `day` ('yyyy-MM-dd') and `moment` (morning, evening) choose what it opens on.
+// evening what follows the day's sessions; the whole day for a past one), its weekly questions last. One
+// tap answers, each value is saved as soon as it is given, then comes a clear end. A watch rule that
+// starts to hold shows at once, in place of the next question. The optional details and the checks wait
+// on the end screen, never counted. « Tout voir » (journal-all.tsx) is the whole list. `day`
+// ('yyyy-MM-dd') and `moment` (morning, evening) choose what it opens on.
 export default function Journal() {
 	const params = useLocalSearchParams<{ day?: string; moment?: string }>();
 	// Opened again on another day or moment (a reminder) while already on screen: start from there
@@ -83,12 +82,14 @@ function JournalMomentScreen(props: { day?: string; moment?: string }) {
 	const [pickedDay, setPickedDay] = useState<string | null>(() =>
 		props.day && isDayKey(props.day) ? props.day : null,
 	);
+	// The moment asked by the screen that opened the journal
+	const [askedMoment, setAskedMoment] = useState(props.moment);
 	const day = pickedDay !== null && pickedDay < today ? pickedDay : today;
 	const isToday = day === today;
 	// What the day opened on; null until its questions are read
 	const [main, setMain] = useState<JournalMoment | null>(null);
-	// The week's or the checks' questions, asked from the end screen
-	const [extra, setExtra] = useState<"week" | "checks" | null>(null);
+	// The checks, asked from the end screen
+	const [extra, setExtra] = useState<"checks" | null>(null);
 	const [cursor, setCursor] = useState<Cursor>({ after: null });
 	// The watch rules already read, or that held before anything was answered here
 	const [readAlerts, setReadAlerts] = useState<string[] | null>(null);
@@ -107,10 +108,12 @@ function JournalMomentScreen(props: { day?: string; moment?: string }) {
 	const isRead = !journal.isLoading && !skipped.isLoading;
 	if (isRead && main === null) {
 		setMain(
-			isToday && (props.moment === "morning" || props.moment === "evening")
-				? props.moment
+			isToday &&
+				asked.isDivided &&
+				(askedMoment === "morning" || askedMoment === "evening")
+				? askedMoment
 				: openingSection(
-						asked.hasEvening,
+						asked.isDivided,
 						{
 							morning: openOf(asked.morning).length,
 							evening: openOf(asked.evening).length,
@@ -170,7 +173,7 @@ function JournalMomentScreen(props: { day?: string; moment?: string }) {
 			asked[target].map((indicator) => indicator.id),
 			day,
 		);
-		if (target === "week" || target === "checks") setExtra(target);
+		if (target === "checks") setExtra(target);
 		else {
 			setMain(target);
 			setExtra(null);
@@ -184,7 +187,7 @@ function JournalMomentScreen(props: { day?: string; moment?: string }) {
 	};
 
 	// The first answer that could not be saved, other than the question shown (which says it itself)
-	const failed = (["day", "week", "checks"] as const)
+	const failed = (["day", "checks"] as const)
 		.flatMap((name) => asked[name].map((indicator) => ({ name, indicator })))
 		.find(
 			(item) =>
@@ -213,6 +216,8 @@ function JournalMomentScreen(props: { day?: string; moment?: string }) {
 				return;
 			}
 			setNow(next);
+			// Asked for hours ago: the hour decides now
+			setAskedMoment(undefined);
 			restart();
 		});
 		return () => subscription.remove();
@@ -305,7 +310,7 @@ function JournalMomentScreen(props: { day?: string; moment?: string }) {
 					headerRight: () => (
 						<Pressable
 							onPress={() =>
-								router.push({ pathname: "/journal/all", params: { day } })
+								router.push({ pathname: "/journal-all", params: { day } })
 							}
 							accessibilityRole="button"
 							accessibilityLabel="Tout voir"
@@ -338,8 +343,10 @@ function JournalMomentScreen(props: { day?: string; moment?: string }) {
 					position={position + 1}
 					total={questions.length}
 					scope={
-						section === "week" && !isThisWeek
-							? "Cette semaine-là"
+						current.cadence === "weekly"
+							? isThisWeek
+								? "Cette semaine"
+								: "Cette semaine-là"
 							: SCOPES[section]
 					}
 					value={journal.valueOf(current)}
@@ -358,6 +365,8 @@ function JournalMomentScreen(props: { day?: string; moment?: string }) {
 							ANSWER_SHOWN_MS,
 						);
 					}}
+					// Leaving: the next question is already chosen
+					onLeave={(raw) => save(current, raw)}
 					onNext={() => moveTo({ after: current.id })}
 					onSkip={() => {
 						journal.clearErrorOf(current);
@@ -375,7 +384,6 @@ function JournalMomentScreen(props: { day?: string; moment?: string }) {
 					<JournalAlertList alerts={alerts ?? []} />
 					<JournalEnd
 						isToday={isToday}
-						isThisWeek={isThisWeek}
 						section={shown}
 						noted={asked[shown].length - shownSkipped}
 						skipped={shownSkipped}
@@ -390,7 +398,6 @@ function JournalMomentScreen(props: { day?: string; moment?: string }) {
 							now.hour < EVENING_FROM &&
 							asked.evening.length === 0
 						}
-						weekLeft={left(asked.week).length}
 						checksLeft={left(asked.checks).length}
 						onStart={start}
 						onClose={() =>

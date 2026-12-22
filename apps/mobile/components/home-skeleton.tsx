@@ -42,7 +42,6 @@ export function HomeSkeleton() {
 			accessibilityRole="progressbar"
 			accessibilityLabel="Chargement de la journée"
 		>
-			<Bar className={cn("h-1.5 w-full", ON_BACKGROUND)} />
 			<View className="gap-5 rounded-card bg-surface p-5">
 				<View className="gap-2">
 					<Bar className="h-3 w-24" />

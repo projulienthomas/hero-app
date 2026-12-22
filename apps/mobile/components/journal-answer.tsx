@@ -1,6 +1,6 @@
 import { InputGroup } from "heroui-native";
 import { Check } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,10 @@ type AnswerProps = {
 	onAnswer: (raw: RawValue) => void;
 	/** Goes to the next question */
 	onNext: () => void;
+	/** Saves what was still being typed when the question goes away */
+	onLeave: (raw: RawValue) => void;
+	/** The question was passed over: what was being typed is not an answer */
+	isDiscarded: RefObject<boolean>;
 	/** Opens the keyboard at once: reached from the question before */
 	autoFocus: boolean;
 };
@@ -136,12 +140,12 @@ function NumberAnswer(props: AnswerProps) {
 	const [text, setText] = useState(stored);
 	// What is typed and what was last saved, for the save on unmount
 	const typed = useRef({ text: stored, sent: stored });
-	const onSave = useRef(props.onSave);
+	const onLeave = useRef(props.onLeave);
 
 	const submit = (): boolean => {
 		const value = typed.current.text.trim();
 		if (value === typed.current.sent) return true;
-		if (!onSave.current(value)) return false;
+		if (!props.onSave(value)) return false;
 		typed.current.sent = value;
 		return true;
 	};
@@ -151,7 +155,9 @@ function NumberAnswer(props: AnswerProps) {
 
 	useEffect(
 		() => () => {
-			submit();
+			const value = typed.current.text.trim();
+			if (props.isDiscarded.current || value === typed.current.sent) return;
+			onLeave.current(value);
 		},
 		[],
 	);

@@ -392,13 +392,19 @@ export type ProgramPosition = {
 	steps: ("past" | "current" | "upcoming")[];
 };
 
-/** The program the screen speaks of: the first under way, else the first to start, else the main one */
+/**
+ * The program the screen speaks of: the main one (the first), started or not, so a parallel one under way
+ * never hides that it is still waiting. Once it is finished: the first under way, else the first to start.
+ */
 export function shownPathway<
 	T extends { overview: { state: Pick<PathwayState, "status"> } },
 >(followed: T[]): T | null {
+	const main = followed[0];
+	if (!main) return null;
+	if (main.overview.state.status !== "finished") return main;
 	const first = (status: PathwayState["status"]) =>
 		followed.find((item) => item.overview.state.status === status);
-	return first("active") ?? first("not_started") ?? followed[0] ?? null;
+	return first("active") ?? first("not_started") ?? main;
 }
 
 /** "Phase 1 : reprise" next to "Phase 1 sur 4" says the number twice: "Reprise" */

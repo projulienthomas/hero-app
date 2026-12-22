@@ -57,6 +57,10 @@ export function useDayTasks(home: ReturnType<typeof useHomeData>, now: Date) {
 	};
 
 	return {
+		exercisesOf: (dayId: string) =>
+			listedDays.data
+				?.find((day) => day.id === dayId)
+				?.slots.map((slot) => slot.movement.name) ?? [],
 		context,
 		open,
 		isPending: startSession.isPending,

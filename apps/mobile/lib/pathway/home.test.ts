@@ -486,7 +486,10 @@ test("the screen speaks of the program under way, else of the one to start", () 
 		item("active"),
 		item("finished"),
 	];
-	assert.equal(shownPathway([ready, active]), active);
+	// A parallel program under way never hides that the main one waits to be started
+	assert.equal(shownPathway([ready, active]), ready);
+	assert.equal(shownPathway([active, ready]), active);
+	assert.equal(shownPathway([finished, ready, active]), active);
 	assert.equal(shownPathway([finished, ready]), ready);
 	assert.equal(shownPathway([finished]), finished);
 	assert.equal(shownPathway([]), null);

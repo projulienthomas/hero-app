@@ -617,33 +617,31 @@ export default function StageScreen() {
 
 					<Disclosure title={`Modifier cette ${words.one}`}>
 						<View className="items-start gap-1 py-2">
-							<Button
-								variant="ghost"
-								onPress={() =>
-									openTransition({
-										title:
-											state.status === "not_started"
-												? "Commencer le programme"
-												: `Changer ${words.of}`,
-										summary: [],
-										targetId:
-											state.status === "not_started"
-												? stage.id
-												: isCurrent
-													? (next?.id ?? null)
-													: stage.id,
-										choose: true,
-										proposed: false,
-										reason: null,
-									})
-								}
-							>
-								<Button.Label>
-									{state.status === "not_started"
-										? `Commencer à cette ${words.one}`
-										: `Changer ${words.of}`}
-								</Button.Label>
-							</Button>
+							{/* Nothing starts before the whole program was in view: its screen holds the start */}
+							{state.status === "not_started" ? (
+								<Button
+									variant="ghost"
+									onPress={() => router.push(`/pathway/${pathway.id}`)}
+								>
+									<Button.Label>Voir le programme pour commencer</Button.Label>
+								</Button>
+							) : (
+								<Button
+									variant="ghost"
+									onPress={() =>
+										openTransition({
+											title: `Changer ${words.of}`,
+											summary: [],
+											targetId: isCurrent ? (next?.id ?? null) : stage.id,
+											choose: true,
+											proposed: false,
+											reason: null,
+										})
+									}
+								>
+									<Button.Label>{`Changer ${words.of}`}</Button.Label>
+								</Button>
+							)}
 							{last && (
 								<Button variant="ghost" onPress={confirmUndo}>
 									<Button.Label>Annuler le dernier passage</Button.Label>

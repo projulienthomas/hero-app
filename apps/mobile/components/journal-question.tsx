@@ -53,12 +53,15 @@ export function JournalQuestion(props: {
 	hasMoved: boolean;
 	onSave: (raw: RawValue) => boolean;
 	onAnswer: (raw: RawValue) => void;
+	/** A number still being typed when the question goes away: saved without coming back to it */
+	onLeave: (raw: RawValue) => void;
 	onNext: () => void;
 	onSkip: () => void;
 	/** null on the first question */
 	onPrevious: (() => void) | null;
 }) {
 	const titleRef = useRef<ViewInstance>(null);
+	const isDiscarded = useRef(false);
 	const indicator = props.indicator;
 	const context = [...new Set([props.scope, groupLabel(indicator.group_name)])]
 		.filter(Boolean)
@@ -121,6 +124,8 @@ export function JournalQuestion(props: {
 					onSave={props.onSave}
 					onAnswer={props.onAnswer}
 					onNext={props.onNext}
+					onLeave={props.onLeave}
+					isDiscarded={isDiscarded}
 					autoFocus={props.hasMoved}
 				/>
 				{props.error && (
@@ -137,7 +142,13 @@ export function JournalQuestion(props: {
 					onPress={() => props.onPrevious?.()}
 				/>
 				{props.value === null ? (
-					<TextButton label="Passer" onPress={props.onSkip} />
+					<TextButton
+						label="Passer"
+						onPress={() => {
+							isDiscarded.current = true;
+							props.onSkip();
+						}}
+					/>
 				) : (
 					<TextButton
 						label="Suivant"

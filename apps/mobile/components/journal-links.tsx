@@ -55,7 +55,7 @@ export function JournalLinks() {
 			/>
 			<JournalLinkRow
 				icon={SlidersHorizontal}
-				label="Choisir ce que je note"
+				label="Gérer les indicateurs"
 				isFirst={false}
 				onPress={() => router.push("/indicators")}
 			/>

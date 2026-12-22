@@ -25,14 +25,17 @@ export function JournalDetails(props: {
 	const noted = props.indicators.filter(
 		(indicator) => props.valueOf(indicator) !== null,
 	).length;
-	const Chevron = isOpen ? ChevronUp : ChevronDown;
+	// An answer that could not be saved is never hidden by the fold
+	const isShown =
+		isOpen || props.indicators.some((indicator) => props.errorOf(indicator));
+	const Chevron = isShown ? ChevronUp : ChevronDown;
 
 	return (
 		<View className="rounded-card bg-surface">
 			<Pressable
 				onPress={() => setIsOpen(!isOpen)}
 				accessibilityRole="button"
-				accessibilityState={{ expanded: isOpen }}
+				accessibilityState={{ expanded: isShown }}
 				className="min-h-14 flex-row items-center gap-3 px-4 py-3 active:opacity-70"
 			>
 				<View className="flex-1 gap-0.5">
@@ -47,7 +50,7 @@ export function JournalDetails(props: {
 				</View>
 				<Chevron size={18} color={colors.mutedForeground} />
 			</Pressable>
-			{isOpen &&
+			{isShown &&
 				props.indicators.map((indicator) => (
 					<View key={indicator.id} className="border-t border-border p-4">
 						<IndicatorInput

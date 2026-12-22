@@ -179,6 +179,7 @@ export function Screen(props: {
 	contentContainerClassName?: string;
 	/** Fixed above the scrolling part, full width (a day navigation bar) */
 	header?: Node;
+	backdrop?: Node;
 	/** Fixed after the scrolling part, inside the keyboard area (a button laid over the content) */
 	footer?: Node;
 	/**
@@ -285,7 +286,12 @@ export function Screen(props: {
 	);
 
 	if (!keyboard) {
-		return <View className={cn("flex-1", background)}>{content}</View>;
+		return (
+			<View className={cn("flex-1", background)}>
+				{props.backdrop}
+				{content}
+			</View>
+		);
 	}
 	return (
 		<View
@@ -295,6 +301,7 @@ export function Screen(props: {
 				keyboardAreaRef.current?.measureInWindow((_x, y) => setWindowTop(y))
 			}
 		>
+			{props.backdrop}
 			<KeyboardAvoidingView
 				className="flex-1"
 				behavior={Platform.OS === "ios" ? "padding" : undefined}

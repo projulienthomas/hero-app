@@ -159,11 +159,7 @@ export function SessionList(props: { items: SessionListItem[] }) {
 									size="sm"
 									variant="secondary"
 									className="mt-2 self-start"
-									isPending={startSession.pendingDayId === day.id}
-									isDisabled={
-										startSession.pendingDayId !== undefined &&
-										startSession.pendingDayId !== day.id
-									}
+									isDisabled={startSession.isPending}
 									accessibilityLabel={`Commencer ${item.label}`}
 									onPress={() =>
 										startSession.start({ id: day.id, name: day.name })

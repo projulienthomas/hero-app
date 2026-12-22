@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
 	groupLabel,
+	isEvening,
 	isOptional,
 	routineIndicators,
 	type Indicator,
@@ -15,6 +16,7 @@ import {
 	scaleColumns,
 	unanswered,
 } from "./questions.ts";
+import { dayStatuses } from "../pathway/streaks.ts";
 import type { Entry } from "./values.ts";
 
 // 2026-12-21 is a Monday
@@ -51,7 +53,7 @@ const entry = (indicator_id: string, entry_date: string, value = 1): Entry => ({
 
 const ids = (list: { id: string }[]) => list.map((item) => item.id);
 
-test("a day asks its own questions by group, the week and the checks apart", () => {
+test("a day asks its own questions by group, then the week's, the checks apart", () => {
 	const indicators = [
 		indicator("a", 1, { group_name: "G1" }),
 		indicator("b", 2, { group_name: "G2" }),
@@ -66,8 +68,7 @@ test("a day asks its own questions by group, the week and the checks apart", () 
 	const ctx = { sessions: [], entries: [] };
 	const noted = [{ indicator_id: "q", entry_date: "2026-12-10" }];
 	const asked = journalDay(indicators, DAY, ctx, noted);
-	assert.deepEqual(ids(asked.day), ["a", "c", "b"]);
-	assert.deepEqual(ids(asked.week), ["w"]);
+	assert.deepEqual(ids(asked.day), ["a", "c", "b", "w"]);
 	assert.deepEqual(ids(asked.checks), ["p"]);
 	assert.equal(asked.periodic.length, 2);
 	// The history of the checks not read yet: none looks open
@@ -146,7 +147,7 @@ test("a day has its morning, its evening and its folded details", () => {
 test("the opening questions follow the hour today, and the whole day otherwise", () => {
 	const open = { morning: 2, evening: 1 };
 	assert.equal(openingSection(true, open, true, 7), "morning");
-	assert.equal(openingSection(true, open, true, 17), "evening");
+	assert.equal(openingSection(true, open, true, 18), "evening");
 	// No session that day: the evening asks nothing, the morning missed is offered
 	assert.equal(
 		openingSection(true, { morning: 2, evening: 0 }, true, 21),
@@ -188,4 +189,64 @@ test("a group « … · facultatif » is never expected, whatever its case", () 
 		indicator("detail", 2, { group_name: "Matin · facultatif" }),
 	];
 	assert.deepEqual(ids(routineIndicators(list)), ["a"]);
+});
+
+test("a question goes with the one it depends on, and a week's with its moment", () => {
+	const indicators = [
+		indicator("a", 1, { group_name: "Matin" }),
+		indicator("effort", 2, { ask_on_session_day: true }),
+		indicator("then", 3, { ask_if_indicator_id: "effort" }),
+		indicator("deeper", 4, { ask_if_indicator_id: "then" }),
+		indicator("w", 5, { cadence: "weekly", group_name: "Soir" }),
+	];
+	assert.deepEqual(
+		indicators.filter((item) => isEvening(item, indicators)).map((i) => i.id),
+		["effort", "then", "deeper", "w"],
+	);
+	const calm = journalDay(indicators, DAY, { sessions: [], entries: [] }, []);
+	assert.deepEqual(ids(calm.morning), ["a"]);
+	assert.deepEqual(ids(calm.evening), ["w"]);
+	// Two dependent on each other never loop
+	const loop = [
+		indicator("x", 1, { ask_if_indicator_id: "y" }),
+		indicator("y", 2, { ask_if_indicator_id: "x" }),
+	];
+	assert.equal(isEvening(loop[0], loop), false);
+});
+
+test("the day has two moments only when each asks something, details aside", () => {
+	const isDivided = (...groups: string[]) =>
+		journalDay(
+			groups.map((group_name, i) => indicator(`i${i}`, i, { group_name })),
+			DAY,
+			{ sessions: [], entries: [] },
+			[],
+		).isDivided;
+	assert.equal(isDivided("Matin", "Soir"), true);
+	assert.equal(isDivided("Matin", "Matin"), false);
+	assert.equal(isDivided("Soir", "Soir"), false);
+	assert.equal(isDivided("Matin", "Soir · facultatif"), false);
+});
+
+test("a conditional question already answered stays once its condition no longer holds", () => {
+	const indicators = [
+		indicator("yes", 1, { kind: "yes_no" }),
+		indicator("then", 2, { ask_if_indicator_id: "yes" }),
+	];
+	const entries = [entry("yes", DAY, 0), entry("then", DAY, 4)];
+	const asked = journalDay(indicators, DAY, { sessions: [], entries }, []);
+	assert.deepEqual(ids(asked.day), ["yes", "then"]);
+});
+
+test("a day is fully noted without its details, and a detail alone still makes it active", () => {
+	const indicators = [
+		indicator("a", 1, { group_name: "Matin" }),
+		indicator("detail", 2, { group_name: "Matin · facultatif" }),
+	];
+	const statusOf = (id: string) =>
+		dayStatuses(DAY, DAY, [], indicators, [entry(id, DAY)])[0];
+	assert.equal(statusOf("a").journalFilled, 1);
+	assert.equal(statusOf("a").journalTotal, 1);
+	assert.equal(statusOf("detail").journalFilled, 0);
+	assert.equal(statusOf("detail").active, true);
 });

@@ -1,5 +1,13 @@
-import { PlanOverview, PlanOverviewSkeleton } from "@/components/plan-overview";
-import { Screen } from "@/components/screen";
+import { View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { DashboardBackdrop } from "@/components/dashboard/surfaces";
+import {
+	PlanOverview,
+	PlanOverviewSkeleton,
+	PlanTitle,
+} from "@/components/plan-overview";
+import { Screen, ScreenMessage } from "@/components/screen";
 import { errorMessage } from "@/lib/errors";
 import { dayKeyOf } from "@/lib/journal/dates";
 import { activeDays, criteriaDays, sessionFacts } from "@/lib/pathway/model";
@@ -12,6 +20,7 @@ import { usePlanView } from "@/lib/queries/plans";
 // one open with its sessions. The stages show as soon as they are read; what is left before the next
 // one follows once the journal and the sessions are.
 export default function PlanTab() {
+	const insets = useSafeAreaInsets();
 	const today = dayKeyOf(new Date());
 	const plan = usePlanView();
 	const data = usePathwayData(today);
@@ -42,16 +51,27 @@ export default function PlanTab() {
 	return (
 		// The native tab bar leaves room for itself at the bottom
 		<Screen
+			backdrop={<DashboardBackdrop />}
 			edges={[]}
-			contentContainerClassName="gap-6"
-			state={{
-				error:
-					!!plan.error &&
-					errorMessage(plan.error, "Impossible de charger le programme."),
-				onRetry: () => plan.refetch(),
-			}}
+			contentContainerClassName="gap-5 pt-2"
+			// As on Aujourd’hui: no native header, and nothing scrolls under the clock
+			header={<View style={{ height: insets.top }} />}
 		>
-			{plan.isLoading ? (
+			{plan.error ? (
+				// Not Screen's own error state: its opaque background would hide the backdrop and the title
+				<>
+					<PlanTitle />
+					<ScreenMessage
+						message={errorMessage(
+							plan.error,
+							"Impossible de charger le programme.",
+						)}
+						isAlert
+						action={{ label: "Réessayer", onPress: () => plan.refetch() }}
+						className="flex-none bg-transparent py-16"
+					/>
+				</>
+			) : plan.isLoading ? (
 				<PlanOverviewSkeleton />
 			) : (
 				<PlanOverview

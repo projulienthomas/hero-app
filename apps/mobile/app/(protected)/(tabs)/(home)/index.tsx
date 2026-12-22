@@ -1,24 +1,23 @@
+import { DashboardBackdrop } from "@/components/dashboard/surfaces";
 import { useQueryClient } from "@tanstack/react-query";
-import { format } from "date-fns";
-import { fr } from "date-fns/locale/fr";
 import * as Haptics from "expo-haptics";
-import { Stack, useRouter } from "expo-router";
-import { Settings } from "lucide-react-native";
+import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, RefreshControl, View } from "react-native";
+import { RefreshControl, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { LaterList } from "@/components/dashboard/day-tiles";
+import { CalmCard, NowCard } from "@/components/dashboard/hero";
+import { DashboardMetrics } from "@/components/dashboard/metrics";
+import { DashboardHeader } from "@/components/dashboard/header";
 import {
 	AlertCard,
-	CalmCard,
 	DoneCard,
 	GapCard,
-	LaterList,
-	NowCard,
 	OtherwiseCard,
 	type GapAnswer,
 	type TaskContext,
 } from "@/components/home-now";
-import { HomePosition } from "@/components/home-position";
 import { HomeRow, HomeSection, RowMark } from "@/components/home-section";
 import { HomeSkeleton } from "@/components/home-skeleton";
 import { DueReminderRow } from "@/components/pathway-reminders";
@@ -47,12 +46,6 @@ import { dueReminders } from "@/lib/pathway/reminders";
 import { activeProgramOf } from "@/lib/program/rotation";
 import { useProfile } from "@/lib/queries/profile";
 import { useThemeColors } from "@/lib/theme";
-
-/** « Lundi 7 décembre »: only the first letter is a capital */
-function dateTitle(date: Date): string {
-	const text = format(date, "EEEE d MMMM", { locale: fr });
-	return text.charAt(0).toUpperCase() + text.slice(1);
-}
 
 // What a brand-new account can do first, instead of empty sections
 function FirstSteps() {
@@ -107,6 +100,7 @@ export default function Home() {
 	const router = useRouter();
 	const queryClient = useQueryClient();
 	const colors = useThemeColors();
+	const insets = useSafeAreaInsets();
 	const profile = useProfile();
 	const { now, refresh } = useNow();
 	const home = useHomeData(now);
@@ -209,6 +203,25 @@ export default function Home() {
 		wasComplete.current = day.isComplete;
 	}, [isReady, day.isComplete]);
 
+	// While a consigne stands, or before an answer, the task of the moment is one of the list
+	const isHeld = isAlert || asksGap || isStopped;
+	const list = {
+		context,
+		isDisabled: tasks.isPending,
+		onPress: tasks.open,
+	};
+	// The rest of the day, at the foot of the main card; under a card that holds the day, on its own
+	const tiles =
+		!isHeld && day.later.length > 0 ? (
+			<LaterList
+				exercisesOf={tasks.exercisesOf}
+				label="Ensuite aujourd’hui"
+				tasks={day.later}
+				embedded
+				{...list}
+			/>
+		) : null;
+
 	/** The one card of the moment */
 	const mainCard = () => {
 		if (isAlert) {
@@ -233,6 +246,23 @@ export default function Home() {
 				/>
 			);
 		}
+		// The main program waits to be started: before the day's tasks, which a parallel program can bring
+		if (isNotStarted && shown && day.now?.kind !== "resume") {
+			const waiting = day.now ? [day.now, ...day.later] : day.later;
+			return (
+				<>
+					<StartPathway pathway={shown.pathway} today={home.today} />
+					{waiting.length > 0 && (
+						<LaterList
+							exercisesOf={tasks.exercisesOf}
+							label="Aujourd’hui"
+							tasks={waiting}
+							{...list}
+						/>
+					)}
+				</>
+			);
+		}
 		if (day.now) {
 			const task = day.now;
 			return (
@@ -241,11 +271,10 @@ export default function Home() {
 					context={context}
 					isPending={tasks.isPending}
 					onPress={() => tasks.open(task)}
-				/>
+				>
+					{tiles}
+				</NowCard>
 			);
-		}
-		if (isNotStarted && shown) {
-			return <StartPathway pathway={shown.pathway} today={home.today} />;
 		}
 		if (day.isComplete) {
 			return <CalmCard title="C’est fini pour aujourd’hui" isDone />;
@@ -259,18 +288,12 @@ export default function Home() {
 							? `Prochaine séance ${availableText(next.at, now)}`
 							: "Il reste le point du soir"
 					}
-				/>
+				>
+					{tiles}
+				</CalmCard>
 			);
 		}
-		return <CalmCard title="Rien de prévu aujourd’hui" />;
-	};
-
-	// While a consigne stands, or before an answer, the task of the moment is one of the list
-	const isHeld = isAlert || asksGap || isStopped;
-	const list = {
-		context,
-		isDisabled: tasks.isPending,
-		onPress: tasks.open,
+		return <CalmCard title="Rien de prévu aujourd’hui">{tiles}</CalmCard>;
 	};
 
 	let content;
@@ -324,11 +347,15 @@ export default function Home() {
 					.map(({ item, text }) => (
 						<ProposalRow key={item.pathway.id} item={item} text={text} />
 					))}
-				<LaterList
-					label={isHeld ? "Prévu aujourd’hui" : "Ensuite aujourd’hui"}
-					tasks={isHeld && day.now ? [day.now, ...day.later] : day.later}
-					{...list}
-				/>
+				{!isHeld && <DashboardMetrics home={home} />}
+				{isHeld && (
+					<LaterList
+						exercisesOf={tasks.exercisesOf}
+						label="Prévu aujourd’hui"
+						tasks={day.now ? [day.now, ...day.later] : day.later}
+						{...list}
+					/>
+				)}
 				{reminders.length > 0 && (
 					<View>
 						{reminders.map(({ item, reminder }) => (
@@ -376,48 +403,35 @@ export default function Home() {
 	}
 
 	return (
-		<>
-			{/* Réglages left the tab bar: a rare destination, behind the gear */}
-			<Stack.Screen
-				options={{
-					headerRight: () => (
-						<Pressable
-							onPress={() => router.push("/settings")}
-							accessibilityRole="button"
-							accessibilityLabel="Réglages"
-							hitSlop={8}
-							className="items-center justify-center px-1 active:opacity-70"
-						>
-							<Settings color={colors.foreground} size={22} strokeWidth={2} />
-						</Pressable>
-					),
-				}}
-			/>
-			{/* The native tab bar leaves room for itself at the bottom */}
-			<Screen
-				// Remounted when the day is stopped from « Journée difficile »: back at the top, where it is said
-				key={isStopped ? "stopped" : "day"}
-				edges={[]}
-				contentContainerClassName="gap-6"
-				refreshControl={
-					<RefreshControl
-						refreshing={refreshing}
-						onRefresh={onRefresh}
-						tintColor={colors.mutedForeground}
-						colors={[colors.mutedForeground]}
-					/>
-				}
-			>
-				<HomePosition
-					date={dateTitle(now)}
-					position={
-						isReady && shown
-							? programPosition(shown.pathway.stages, shown.overview.state)
-							: null
-					}
+		// The native tab bar leaves room for itself at the bottom
+		<Screen
+			backdrop={<DashboardBackdrop />}
+			edges={[]}
+			contentContainerClassName="gap-5 pt-2"
+			// No native header here: the content scrolls under the status bar's room, not under the clock
+			header={<View style={{ height: insets.top }} />}
+			refreshControl={
+				<RefreshControl
+					refreshing={refreshing}
+					onRefresh={onRefresh}
+					tintColor={colors.mutedForeground}
+					colors={[colors.mutedForeground]}
 				/>
-				{content}
-			</Screen>
-		</>
+			}
+		>
+			<DashboardHeader
+				now={now}
+				isLoading={home.isLoading}
+				position={
+					isReady && shown
+						? programPosition(shown.pathway.stages, shown.overview.state)
+						: null
+				}
+				upcomingProgram={
+					isReady && isNotStarted && shown ? shown.pathway.name : null
+				}
+			/>
+			{content}
+		</Screen>
 	);
 }
