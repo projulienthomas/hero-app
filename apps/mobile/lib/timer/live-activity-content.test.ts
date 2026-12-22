@@ -207,13 +207,13 @@ function oklchToHex(l: number, c: number, h: number): string {
 		.join("")}`;
 }
 
-test("the activity's color is the theme's accent, light and dark", () => {
+test("the activity's color is the theme's accent text, light and dark", () => {
 	const css = readFileSync(
 		new URL("../../global.css", import.meta.url),
 		"utf8",
 	);
 	const accents = [
-		...css.matchAll(/--accent:\s*oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)/g),
+		...css.matchAll(/--accent-text:\s*oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)/g),
 	];
 	assert.equal(accents.length, 2);
 	const [light, dark] = accents.map((m) =>
