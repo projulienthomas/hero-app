@@ -12,7 +12,7 @@ export default function PlanStackLayout() {
 				headerTransparent: false,
 			}}
 		>
-			<Stack.Screen name="index" options={{ title: "Mon plan" }} />
+			<Stack.Screen name="index" options={{ title: "Programme" }} />
 		</Stack>
 	);
 }

@@ -47,6 +47,8 @@ export default function ProtectedLayout() {
 					options={{ headerShown: false, title: "Retour" }}
 				/>
 				<Stack.Screen name="settings" options={{ headerTitle: "Réglages" }} />
+				<Stack.Screen name="journal" options={{ headerTitle: "Journal" }} />
+				<Stack.Screen name="progress" options={{ headerTitle: "Progrès" }} />
 				<Stack.Screen name="session/[id]" options={{ headerTitle: "Séance" }} />
 				{/* A logged exercise is consulted (push); « Modifier » opens the same screen again with
 				    `edit=1`, as a modal */}
