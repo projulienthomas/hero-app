@@ -3,7 +3,11 @@
 // without anything is never a failure: a streak counts up to yesterday until today is over, and it
 // is always shown with the number of active days over the last 30. Pure, unit-tested with `npm test`.
 import { addDays, dayRange, mondayOf } from "../journal/dates.ts";
-import { askedIndicators, isOptional, type Indicator } from "../journal/indicators.ts";
+import {
+	askedIndicators,
+	isOptional,
+	type Indicator,
+} from "../journal/indicators.ts";
 import type { Entry } from "../journal/values.ts";
 import type { ActiveDay, DayKey, SessionFact } from "./model.ts";
 
