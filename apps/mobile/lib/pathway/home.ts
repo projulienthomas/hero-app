@@ -394,16 +394,23 @@ export type ProgramPosition = {
 
 /**
  * The program the screen speaks of: the main one (the first), started or not, so a parallel one under way
- * never hides that it is still waiting. Once it is finished: the first under way, else the first to start.
+ * never hides that it is still waiting. Once it is finished, or while it has no stage to start with: the
+ * first under way, else the first to start.
  */
 export function shownPathway<
-	T extends { overview: { state: Pick<PathwayState, "status"> } },
+	T extends {
+		pathway: { stages: unknown[] };
+		overview: { state: Pick<PathwayState, "status"> };
+	},
 >(followed: T[]): T | null {
 	const main = followed[0];
 	if (!main) return null;
-	if (main.overview.state.status !== "finished") return main;
+	const isUsable = (item: T) => item.pathway.stages.length > 0;
+	if (isUsable(main) && main.overview.state.status !== "finished") return main;
 	const first = (status: PathwayState["status"]) =>
-		followed.find((item) => item.overview.state.status === status);
+		followed.find(
+			(item) => isUsable(item) && item.overview.state.status === status,
+		);
 	return first("active") ?? first("not_started") ?? main;
 }
 

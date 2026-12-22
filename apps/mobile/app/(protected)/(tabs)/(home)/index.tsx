@@ -117,7 +117,8 @@ export default function Home() {
 
 	const shown = shownPathway(home.followed);
 	const state = shown?.overview.state ?? null;
-	const isNotStarted = state?.status === "not_started";
+	const isNotStarted =
+		state?.status === "not_started" && shown?.pathway.stages.length !== 0;
 	const activeProgram = activeProgramOf(
 		home.programs,
 		profile.data?.active_program_id ?? null,
@@ -246,23 +247,6 @@ export default function Home() {
 				/>
 			);
 		}
-		// The main program waits to be started: before the day's tasks, which a parallel program can bring
-		if (isNotStarted && shown && day.now?.kind !== "resume") {
-			const waiting = day.now ? [day.now, ...day.later] : day.later;
-			return (
-				<>
-					<StartPathway pathway={shown.pathway} today={home.today} />
-					{waiting.length > 0 && (
-						<LaterList
-							exercisesOf={tasks.exercisesOf}
-							label="Aujourd’hui"
-							tasks={waiting}
-							{...list}
-						/>
-					)}
-				</>
-			);
-		}
 		if (day.now) {
 			const task = day.now;
 			return (
@@ -274,6 +258,21 @@ export default function Home() {
 				>
 					{tiles}
 				</NowCard>
+			);
+		}
+		if (isNotStarted && shown) {
+			return (
+				<>
+					<StartPathway pathway={shown.pathway} today={home.today} />
+					{day.later.length > 0 && (
+						<LaterList
+							exercisesOf={tasks.exercisesOf}
+							label="Ensuite aujourd’hui"
+							tasks={day.later}
+							{...list}
+						/>
+					)}
+				</>
 			);
 		}
 		if (day.isComplete) {

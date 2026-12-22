@@ -478,7 +478,11 @@ test("a stage's name without the number already said", () => {
 });
 
 test("the screen speaks of the program under way, else of the one to start", () => {
-	const item = (status: "not_started" | "active" | "finished") => ({
+	const item = (
+		status: "not_started" | "active" | "finished",
+		stages: string[] = ["a"],
+	) => ({
+		pathway: { stages },
 		overview: { state: { status } },
 	});
 	const [ready, active, finished] = [
@@ -492,6 +496,8 @@ test("the screen speaks of the program under way, else of the one to start", () 
 	assert.equal(shownPathway([finished, ready, active]), active);
 	assert.equal(shownPathway([finished, ready]), ready);
 	assert.equal(shownPathway([finished]), finished);
+	// Without a stage there is nothing to start: it hides nothing
+	assert.equal(shownPathway([item("not_started", []), active]), active);
 	assert.equal(shownPathway([]), null);
 });
 
