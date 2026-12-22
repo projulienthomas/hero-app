@@ -13,6 +13,9 @@ export default function HomeStackLayout() {
 			}}
 		>
 			<Stack.Screen name="index" options={{ title: "Aujourd’hui" }} />
+			<Stack.Screen name="short-day" options={{ title: "3 minutes" }} />
+			<Stack.Screen name="hard-day" options={{ title: "Journée difficile" }} />
+			<Stack.Screen name="details" options={{ title: "Vue détaillée" }} />
 		</Stack>
 	);
 }

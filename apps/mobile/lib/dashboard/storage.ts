@@ -1,4 +1,4 @@
-// « Personnaliser l’accueil »: the order and the hidden widgets of the home screen, kept on the device
+// « Personnaliser »: the order and the hidden widgets of « Vue détaillée », kept on the device
 // for each account (a phone can be shared). A preference only: nothing to clear on sign-out.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 

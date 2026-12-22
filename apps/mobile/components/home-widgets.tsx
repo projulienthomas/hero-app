@@ -11,20 +11,11 @@ import {
 } from "@/components/motivation";
 import {
 	PathwayCard,
-	ProposalRow,
-	proposalText,
 	type PathwayWithOverview,
 } from "@/components/pathway-summary";
-import {
-	NextDayCard,
-	TodayCard,
-	WeekCard,
-	type Starter,
-} from "@/components/today-card";
 import { Text } from "@/components/ui/text";
 import { trendOf } from "@/lib/journal/aggregates";
 import {
-	isWatchProposal,
 	pinnedTrend,
 	remainingCriteria,
 	type DashboardContext,
@@ -38,62 +29,17 @@ import {
 } from "@/lib/journal/values";
 import { cn } from "@/lib/utils";
 
-/** What the home screen read and computed, handed to every widget */
+/** What « Vue détaillée » read and computed, handed to every widget */
 export type HomeWidgetData = Omit<DashboardContext, "pathways"> & {
-	now: Date;
 	pathways: PathwayWithOverview[];
 	entries: Entry[];
 };
 
-export type WidgetProps = { data: HomeWidgetData; starter: Starter };
+type WidgetProps = { data: HomeWidgetData };
 
 const rounded = (value: number) => formatNumber(Math.round(value * 10) / 10);
 
-// « Points de vigilance »: the watch rules that hold, for each pathway, in the user's words
-function WatchAlerts(props: WidgetProps) {
-	const alerts = props.data.pathways.filter((item) =>
-		isWatchProposal(item.overview.proposal),
-	);
-	return (
-		<View className="gap-2">
-			<SectionLabel label="Points de vigilance" />
-			<View>
-				{alerts.map((item) => {
-					const text = proposalText(item);
-					return text ? (
-						<ProposalRow key={item.pathway.id} item={item} text={text} />
-					) : null;
-				})}
-			</View>
-		</View>
-	);
-}
-
-function TodayActions(props: WidgetProps) {
-	return (
-		<TodayCard
-			plan={props.data.plan}
-			now={props.data.now}
-			starter={props.starter}
-		/>
-	);
-}
-
-function NextSession(props: WidgetProps) {
-	return <NextDayCard day={props.data.plan.next} starter={props.starter} />;
-}
-
-function WeekSchedule(props: WidgetProps) {
-	return (
-		<WeekCard
-			plan={props.data.plan}
-			now={props.data.now}
-			starter={props.starter}
-		/>
-	);
-}
-
-// « Mon parcours »: the current stage and what is left to pass it, then the other tracks
+// « Mon programme »: the current stage and what is left to pass it, then the other tracks
 function StageProgress(props: WidgetProps) {
 	const main = props.data.pathways[0] ?? null;
 	return (
@@ -101,7 +47,6 @@ function StageProgress(props: WidgetProps) {
 			main={main}
 			tracks={props.data.pathways.slice(1)}
 			remaining={remainingCriteria(main?.overview.evaluation ?? null)}
-			hideWatch
 		/>
 	);
 }
@@ -232,10 +177,6 @@ function Records(props: WidgetProps) {
 
 /** The component of each widget of lib/dashboard/registry.ts */
 export const WIDGET_COMPONENTS: Record<WidgetId, ComponentType<WidgetProps>> = {
-	watch_alerts: WatchAlerts,
-	today_actions: TodayActions,
-	next_session: NextSession,
-	week_schedule: WeekSchedule,
 	stage_progress: StageProgress,
 	pinned_indicators: PinnedIndicators,
 	regularity: Regularity,

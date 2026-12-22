@@ -1,4 +1,3 @@
-import { Button } from "heroui-native";
 import { Check, ChevronRight, Clock, Play } from "lucide-react-native";
 import {
 	ActivityIndicator,
@@ -8,6 +7,7 @@ import {
 	type ViewProps,
 } from "react-native";
 
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -27,6 +27,7 @@ export function SectionLabel(props: {
 	return (
 		<View className="flex-row items-end justify-between gap-3 px-1">
 			<Text
+				maxFontSizeMultiplier={2}
 				className="flex-1 text-xs font-medium uppercase tracking-[0.5px] text-muted"
 				accessibilityRole="header"
 			>
