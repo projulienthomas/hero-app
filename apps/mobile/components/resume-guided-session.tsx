@@ -1,91 +1,124 @@
 import { useRouter, useSegments } from "expo-router";
 import { useEffect } from "react";
-import { Alert } from "react-native";
+import { Alert, AppState } from "react-native";
 
-import { supabase } from "@/config/supabase";
-import { hasUnsent, isStale } from "@/lib/session/draft";
 import {
-	clearDraft,
-	draftSessionIds,
-	loadActiveDraft,
-	pruneDrafts,
+	finishDraft,
+	isInProgress,
+	isStale,
+	type SessionDraft,
+} from "@/lib/session/draft";
+import {
+	allDrafts,
+	restoreDrafts,
+	updateDraft,
 } from "@/lib/session/draft-storage";
-import { scheduleRestNotification } from "@/lib/session/rest-notification";
+import { abandonSession, needsSync, syncAll } from "@/lib/session/session-sync";
 
 // Once per launch. Kept on globalThis so a dev reload (Fast Refresh) does not ask again.
 const launch = globalThis as { heroResumeChecked?: boolean };
 
-// After the app was killed mid-session: offer to resume the guided session. A draft untouched for
-// hours is offered to be finished or discarded instead (ADR-0002).
+/** While something is left to send, tried again this often with the app open */
+const RETRY_MS = 20_000;
+
+// Mounted signed in, whatever the screen: sends what the phone holds of the sessions (at launch, when the
+// app comes back, and again while something is left), and offers to take up the session a killed app
+// left in the middle. One untouched for hours can be saved as it is, or abandoned (ADR-0002).
 export function ResumeGuidedSession() {
 	const router = useRouter();
 	const segments = useSegments();
-	// Already on the guided session screen (deep link, or the app reopened there): nothing to offer
-	const onGuidedScreen = segments.some((s) => s === "guided-session");
+	// Already on the session's screen (deep link, or the app reopened there): nothing to offer
+	const onSessionScreen = segments.some(
+		(s) => s === "guided-session" || s === "quick-session",
+	);
+
+	const offer = (draft: SessionDraft) => {
+		const resume = {
+			text: "Reprendre",
+			onPress: () =>
+				router.push({
+					pathname: draft.session?.isQuick
+						? "/(protected)/quick-session"
+						: "/(protected)/guided-session",
+					params: { sessionId: draft.sessionId },
+				}),
+		};
+		const name = draft.session?.label ?? "Ta séance";
+		if (!isStale(draft, new Date())) {
+			Alert.alert("Reprendre la séance ?", `${name} n’est pas terminée.`, [
+				{ text: "Plus tard", style: "cancel" },
+				resume,
+			]);
+			return;
+		}
+		// What to send of an older build's draft is only known by its program: it can only be resumed
+		const canFinish = Object.values(draft.exercises).every(
+			(exercise) =>
+				exercise.sentRevision === exercise.revision || draft.payloads,
+		);
+		Alert.alert(
+			"Séance pas terminée",
+			`${name} est restée ouverte. Ce que tu as fait est gardé.`,
+			[
+				...(canFinish
+					? [
+							{
+								text: "Terminer et garder",
+								onPress: () => {
+									// It ended with its last change, not now
+									updateDraft(draft.sessionId, (current) =>
+										finishDraft(current, [], new Date(current.updatedAt)),
+									);
+									syncAll();
+								},
+							},
+						]
+					: []),
+				resume,
+				{
+					text: "Abandonner",
+					style: "destructive" as const,
+					onPress: () =>
+						Alert.alert(
+							"Abandonner la séance ?",
+							"Ce que tu as noté pendant cette séance sera supprimé.",
+							[
+								{ text: "Annuler", style: "cancel" },
+								{
+									text: "Abandonner",
+									style: "destructive",
+									onPress: () => abandonSession(draft.sessionId),
+								},
+							],
+						),
+				},
+			],
+		);
+	};
 
 	useEffect(() => {
-		if (launch.heroResumeChecked || onGuidedScreen) return;
+		const isLaunch = !launch.heroResumeChecked;
 		launch.heroResumeChecked = true;
-		loadActiveDraft().then(async (draft) => {
-			await pruneDrafts(draft?.sessionId ?? null).catch(() => {});
-			// Drafts of sessions deleted meanwhile can never be sent: drop them (online only)
-			const ids = await draftSessionIds();
-			if (ids.length > 0) {
-				const { data: existing, error } = await supabase
-					.from("sessions")
-					.select("id")
-					.in("id", ids);
-				if (!error) {
-					const kept = new Set((existing ?? []).map((row) => row.id));
-					await Promise.all(
-						ids.filter((id) => !kept.has(id)).map((id) => clearDraft(id)),
-					);
-					if (draft && !kept.has(draft.sessionId)) {
-						scheduleRestNotification(null, null);
-						return;
-					}
-				}
-			}
-			if (!draft) return;
-			const resume = () =>
-				router.push({
-					pathname: "/(protected)/guided-session",
-					params: { sessionId: draft.sessionId },
-				});
-			const discard = () => {
-				scheduleRestNotification(null, null);
-				clearDraft(draft.sessionId);
-			};
-			const stale = isStale(draft, new Date());
-			Alert.alert(
-				stale ? "Séance non terminée" : "Séance en cours",
-				stale
-					? "Une séance guidée est restée ouverte. Reprends-la pour la terminer, ou abandonne-la."
-					: "Reprendre la séance guidée là où tu l'as laissée ?",
-				[
-					{
-						text: "Abandonner",
-						style: "destructive",
-						onPress: () =>
-							hasUnsent(draft)
-								? Alert.alert(
-										"Abandonner la séance ?",
-										"Des séries n'ont pas encore été envoyées : elles seront perdues.",
-										[
-											{ text: "Annuler", style: "cancel" },
-											{
-												text: "Abandonner",
-												style: "destructive",
-												onPress: discard,
-											},
-										],
-									)
-								: discard(),
-					},
-					{ text: "Reprendre", style: "default", onPress: resume },
-				],
-			);
+		restoreDrafts().then(() => {
+			syncAll();
+			if (!isLaunch || onSessionScreen) return;
+			const draft = allDrafts()
+				.filter(isInProgress)
+				.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+			if (draft) offer(draft);
 		});
+
+		const subscription = AppState.addEventListener("change", (state) => {
+			if (state === "active") syncAll();
+		});
+		const retry = setInterval(() => {
+			if (AppState.currentState === "active" && allDrafts().some(needsSync))
+				syncAll();
+		}, RETRY_MS);
+		return () => {
+			subscription.remove();
+			clearInterval(retry);
+		};
 	}, []);
 
 	return null;

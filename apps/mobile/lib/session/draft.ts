@@ -9,6 +9,7 @@ import {
 	type TargetReason,
 } from "../progression/engine.ts";
 import type { Feel } from "./feel.ts";
+import type { QuickEntry } from "./quick-routine.ts";
 import type { RestTimer } from "./rest.ts";
 import type { FinisherKind, QueueStep, StepKind } from "./set-queue.ts";
 
@@ -47,6 +48,22 @@ export type DraftExercise = {
 	feel?: Feel | null;
 };
 
+/**
+ * What the app knows of a session it opened itself. The row is only written at the first set done, with
+ * the id chosen here: looking at a session creates nothing, and a retry never creates it twice.
+ */
+export type LocalSession = {
+	ownerId: string;
+	dayId: string;
+	programId: string | null;
+	label: string;
+	/** When it starts, moved to the tap on « Commencer » */
+	dateSession: string;
+	placeId: string | null;
+	/** The day is a « Routine express »: an exercise is one step */
+	isQuick: boolean;
+};
+
 export type SessionDraft = {
 	version: typeof DRAFT_VERSION;
 	sessionId: string;
@@ -70,7 +87,36 @@ export type SessionDraft = {
 	swaps?: Record<string, string>;
 	/** The variants of the session's place were put in swaps once (ADR-0013); absent in older drafts */
 	placeApplied?: boolean;
+	/** Set when the app opened the session itself; absent for a session read from the server */
+	session?: LocalSession;
+	/** The session is not on the server yet */
+	pending?: boolean;
+	/**
+	 * Noted by « Fait comme prévu » (routine-done.ts): written finished, in one go, without a set. A
+	 * correction made on this phone adds the sets really done.
+	 */
+	asPlanned?: boolean;
+	/** « Commencer » was tapped: the exercises follow, one at a time */
+	begun?: boolean;
+	/** The place was picked by hand: the last one used no longer replaces it */
+	placePicked?: boolean;
+	/** « Routine express »: what was done when it is not the prescription, by slot id */
+	entries?: Record<string, QuickEntry>;
+	/**
+	 * What to send of each exercise changed since the server last confirmed it, by slot id: enough to
+	 * send it with the screen closed or the app relaunched, without the program. `isReady`: its sets are
+	 * all done or skipped.
+	 */
+	payloads?: Record<string, StoredPayload>;
+	/** The session is over; the server may not know it yet */
+	finishedAt?: string | null;
+	/** The server confirmed the end */
+	closed?: boolean;
+	/** Abandoned: the session is to be deleted from the server, then the draft dropped */
+	discarded?: boolean;
 };
+
+export type StoredPayload = ExercisePayload & { isReady: boolean };
 
 export type ExercisePayload = {
 	slotId: string;
@@ -87,6 +133,7 @@ export type ExercisePayload = {
 		/** Timed set: the seconds, with reps 0 */
 		duration_seconds: number | null;
 		hold_seconds: number | null;
+		distance_m?: number | null;
 		completed_at: string;
 		target_weight: number | null;
 		target_rep_min: number | null;
@@ -127,6 +174,163 @@ export function createDraft(sessionId: string, now: Date): SessionDraft {
 		exercises: {},
 		rest: null,
 	};
+}
+
+/** The draft of a session the app opens itself: nothing is written until a set is done */
+export function createLocalDraft(
+	sessionId: string,
+	session: Omit<LocalSession, "dateSession">,
+	now: Date,
+): SessionDraft {
+	return {
+		...createDraft(sessionId, now),
+		session: { ...session, dateSession: now.toISOString() },
+		pending: true,
+	};
+}
+
+/** « Commencer »: the session starts now, not when it was opened to look at */
+export function beginDraft(draft: SessionDraft, now: Date): SessionDraft {
+	const at = now.toISOString();
+	return {
+		...draft,
+		begun: true,
+		startedAt: at,
+		updatedAt: at,
+		...(draft.session && draft.pending
+			? { session: { ...draft.session, dateSession: at } }
+			: {}),
+	};
+}
+
+/** Another place before the first set: its variants replace those of the place before */
+export function pickPlace(
+	draft: SessionDraft,
+	placeId: string | null,
+	byHand: boolean,
+): SessionDraft {
+	if (!draft.session || hasWork(draft)) return draft;
+	return {
+		...draft,
+		session: { ...draft.session, placeId },
+		placePicked: byHand || draft.placePicked,
+		swaps: {},
+		placeApplied: false,
+	};
+}
+
+/**
+ * Something was really done: a set, or the end of a session the server already has. Without it, the draft
+ * stays in memory only, and leaving the screen leaves no trace.
+ */
+export function hasWork(draft: SessionDraft): boolean {
+	return (
+		Boolean(draft.asPlanned) ||
+		Object.keys(draft.exercises).length > 0 ||
+		(Boolean(draft.finishedAt) && !draft.pending)
+	);
+}
+
+/** Started and neither finished nor abandoned: what « Reprendre » offers */
+export function isInProgress(draft: SessionDraft): boolean {
+	return hasWork(draft) && !draft.finishedAt && !draft.discarded;
+}
+
+/** Whether the device must remember the draft: until the server has everything */
+export function isKept(draft: SessionDraft): boolean {
+	if (draft.discarded) return true;
+	return hasWork(draft) && !(draft.closed && !hasUnsent(draft));
+}
+
+/** Ends the session: the sets left are skipped, the rest stops. The first end time is kept. */
+export function finishDraft(
+	draft: SessionDraft,
+	queue: QueueStep[],
+	now: Date,
+): SessionDraft {
+	const at = now.toISOString();
+	return {
+		...draft,
+		skipped: [
+			...draft.skipped,
+			...queue.filter((step) => !isHandled(draft, step)).map((s) => s.key),
+		],
+		stepIndex: queue.length,
+		stepKey: null,
+		rest: null,
+		finishedAt: draft.finishedAt ?? at,
+		updatedAt: at,
+	};
+}
+
+/** « Routine express »: takes an exercise back, while the server does not have it */
+export function undoStep(
+	draft: SessionDraft,
+	queue: QueueStep[],
+	index: number,
+	now: Date,
+): SessionDraft {
+	const step = queue[index];
+	const exercise = step ? draft.exercises[step.slotId] : undefined;
+	if (!step || !draft.sets[step.key] || !exercise) return draft;
+	if (exercise.sentRevision !== null) return draft;
+	const { [step.key]: _set, ...sets } = draft.sets;
+	const { [step.slotId]: _exercise, ...exercises } = draft.exercises;
+	const { [step.slotId]: _payload, ...payloads } = draft.payloads ?? {};
+	return {
+		...draft,
+		sets,
+		exercises,
+		payloads,
+		updatedAt: now.toISOString(),
+	};
+}
+
+/**
+ * Keeps what is to send of each exercise changed (`payloads`, from the sets as they are now) beside the
+ * sets, so that sending needs nothing but the draft.
+ */
+export function storePayloads(
+	draft: SessionDraft,
+	payloads: ExercisePayload[],
+	isReady: (slotId: string) => boolean,
+): SessionDraft {
+	return {
+		...draft,
+		payloads: {
+			...draft.payloads,
+			...Object.fromEntries(
+				payloads.map((payload) => [
+					payload.slotId,
+					{ ...payload, isReady: isReady(payload.slotId) },
+				]),
+			),
+		},
+	};
+}
+
+/** The next exercise to send: its sets are done, or the session is over; null when none is left */
+export function nextPayload(draft: SessionDraft): StoredPayload | null {
+	return (
+		Object.values(draft.payloads ?? {}).find((payload) => {
+			const exercise = draft.exercises[payload.slotId];
+			return (
+				exercise !== undefined &&
+				exercise.revision === payload.revision &&
+				exercise.sentRevision !== exercise.revision &&
+				(payload.isReady || Boolean(draft.finishedAt))
+			);
+		}) ?? null
+	);
+}
+
+/** An exercise changed whose content to send is not in the draft (one of an older build) */
+export function lacksPayload(draft: SessionDraft): boolean {
+	return Object.entries(draft.exercises).some(
+		([slotId, exercise]) =>
+			exercise.sentRevision !== exercise.revision &&
+			draft.payloads?.[slotId]?.revision !== exercise.revision,
+	);
 }
 
 function isHandled(draft: SessionDraft, step: QueueStep): boolean {
@@ -366,6 +570,30 @@ export type DraftSlot = {
 	finisherKind: FinisherKind | null;
 };
 
+/** The slots of a session's day as the draft needs them, with the alternatives swapped in the draft */
+export function draftSlots(
+	slots: {
+		id: string;
+		movement: { id: string; measure: "reps" | "duration" };
+		alternatives: { movement: { id: string; measure: "reps" | "duration" } }[];
+		finisher_kind: FinisherKind | null;
+	}[],
+	draft: SessionDraft,
+): DraftSlot[] {
+	return slots.map((slot) => {
+		const swapped = draft.swaps?.[slot.id];
+		const movement =
+			slot.alternatives.find((a) => a.movement.id === swapped)?.movement ??
+			slot.movement;
+		return {
+			id: slot.id,
+			movementId: movement.id,
+			measure: movement.measure,
+			finisherKind: slot.finisher_kind,
+		};
+	});
+}
+
 const FINISHER_KIND: Record<FinisherKind, StepKind> = {
 	drop_sets: "drop",
 	cheat_reps: "cheat",
@@ -488,8 +716,11 @@ export function markSent(
 ): SessionDraft {
 	const exercise = draft.exercises[slotId];
 	if (!exercise) return draft;
+	const { [slotId]: payload, ...payloads } = draft.payloads ?? {};
 	return {
 		...draft,
+		// Confirmed: nothing left to send, unless it changed meanwhile
+		...(payload && payload.revision <= revision ? { payloads } : {}),
 		exercises: {
 			...draft.exercises,
 			[slotId]: {
@@ -507,7 +738,12 @@ export function unsentCount(draft: SessionDraft): number {
 	).length;
 }
 
+/** Something the server does not have: a set, or the end of the session */
 export function hasUnsent(draft: SessionDraft): boolean {
+	return hasUnsentSets(draft) || (Boolean(draft.finishedAt) && !draft.closed);
+}
+
+export function hasUnsentSets(draft: SessionDraft): boolean {
 	return Object.values(draft.exercises).some(
 		(exercise) => exercise.sentRevision !== exercise.revision,
 	);

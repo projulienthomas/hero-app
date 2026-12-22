@@ -14,14 +14,13 @@ import { useThemeColors } from "@/lib/theme";
 
 const STATE_WORDS: Record<SessionRow["kind"], string> = {
 	logged: "fait",
-	started: "en cours dans la séance guidée",
+	started: "en cours",
 	todo: "à faire",
 };
 
 function rowDetail(row: SessionRow): string {
 	if (row.kind === "logged") return row.summary;
-	if (row.kind === "started")
-		return "Séries sur le téléphone · à reprendre en séance guidée";
+	if (row.kind === "started") return "En cours, à reprendre";
 	if (row.alternatives === 0) return row.dose;
 	return `${row.dose} · ${row.alternatives} alternative${row.alternatives > 1 ? "s" : ""}`;
 }
@@ -61,7 +60,7 @@ export function SessionExerciseRow(props: {
 				row.kind === "logged"
 					? "Ouvre l’exercice"
 					: row.kind === "started"
-						? "Reprend la séance guidée"
+						? "Reprend la séance"
 						: "Saisit cet exercice à la main"
 			}
 			className="active:opacity-70"
