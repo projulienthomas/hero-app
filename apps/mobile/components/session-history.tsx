@@ -149,7 +149,7 @@ export function SessionHistory(props: { onNewSession: () => void }) {
 			scroll={false}
 			// The list adjusts its insets to the safe area itself
 			edges={[]}
-			contentContainerClassName="px-5"
+			contentContainerClassName="px-5 pt-3"
 			state={{
 				isLoading: sessionsPages.isLoading,
 				error:
@@ -164,12 +164,14 @@ export function SessionHistory(props: { onNewSession: () => void }) {
 			<LegendList
 				ref={listRef}
 				data={sessions}
+				// The rows already there are drawn again when some are added: the last one's rounded corners
+				extraData={sessions.length}
 				keyExtractor={(item) => item.id}
 				// Two lines of text and the badge, with their padding
 				estimatedItemSize={80}
 				contentInsetAdjustmentBehavior="automatic"
 				// The last session stays above the timer's pill
-				contentContainerStyle={{ paddingTop: 12, paddingBottom: pillRoom + 16 }}
+				contentContainerStyle={{ paddingBottom: pillRoom + 16 }}
 				onEndReached={loadMore}
 				onEndReachedThreshold={0.5}
 				refreshControl={
