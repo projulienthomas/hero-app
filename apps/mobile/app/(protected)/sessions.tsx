@@ -1,8 +1,31 @@
-import { Redirect } from "expo-router";
+import { Stack } from "expo-router";
+import { useState } from "react";
 
-// The history of the sessions was a tab of its own: a link to `/sessions` opens it in Progrès
-export default function SessionsRedirect() {
+import {
+	NewSessionHeaderButton,
+	NewSessionSheet,
+} from "@/components/new-session-button";
+import { SessionHistory } from "@/components/session-history";
+
+// « Mes séances »: what was done, newest first. "+" starts a session, the program's or a free one.
+export default function SessionsScreen() {
+	const [isSheetOpen, setIsSheetOpen] = useState(false);
+
 	return (
-		<Redirect href={{ pathname: "/progress", params: { view: "sessions" } }} />
+		<>
+			<Stack.Screen
+				options={{
+					headerTitle: "Mes séances",
+					headerRight: () => (
+						<NewSessionHeaderButton onPress={() => setIsSheetOpen(true)} />
+					),
+				}}
+			/>
+			<SessionHistory onNewSession={() => setIsSheetOpen(true)} />
+			<NewSessionSheet
+				isOpen={isSheetOpen}
+				onClose={() => setIsSheetOpen(false)}
+			/>
+		</>
 	);
 }

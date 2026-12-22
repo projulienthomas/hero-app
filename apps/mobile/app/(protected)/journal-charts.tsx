@@ -11,6 +11,7 @@ import {
 	VictoryScatter,
 } from "victory-native";
 
+import { Fold } from "@/components/fold-row";
 import { IndicatorName } from "@/components/indicator-help";
 import { Screen, ScreenLoading, ScreenMessage } from "@/components/screen";
 import { Text } from "@/components/ui/text";
@@ -357,6 +358,13 @@ export default function JournalCharts() {
 				indicator.archived_at === null || withValues.has(indicator.id),
 		)
 		.sort(byPosition);
+	// What was noted in the period first; the rest is only named, folded at the end
+	const charted = indicators.filter((indicator) =>
+		withValues.has(indicator.id),
+	);
+	const without = indicators.filter(
+		(indicator) => !withValues.has(indicator.id),
+	);
 
 	const isLoading = indicatorsQuery.isLoading || entriesQuery.isLoading;
 	const failed = !indicatorsQuery.data || !entriesQuery.data;
@@ -397,19 +405,43 @@ export default function JournalCharts() {
 			) : indicators.length === 0 ? (
 				<ScreenMessage
 					className="py-16"
-					message="Aucun indicateur à afficher. Ajoute-en un depuis le journal."
+					message="Rien à afficher : choisis d’abord ce que tu veux noter, depuis le journal."
 				/>
 			) : (
-				indicators.map((indicator) => (
-					<IndicatorCard
-						key={indicator.id}
-						indicator={indicator}
-						entries={entries}
-						from={from}
-						today={today}
-						colors={themeColors}
-					/>
-				))
+				<>
+					{charted.length === 0 && (
+						<Text className="py-8 text-center text-muted">
+							Rien de noté sur cette période.
+						</Text>
+					)}
+					{charted.map((indicator) => (
+						<IndicatorCard
+							key={indicator.id}
+							indicator={indicator}
+							entries={entries}
+							from={from}
+							today={today}
+							colors={themeColors}
+						/>
+					))}
+					{without.length > 0 && (
+						<View className="rounded-card bg-surface px-4">
+							<Fold
+								title="Pas encore noté"
+								summary={`${without.length} sur cette période`}
+								isFirst
+							>
+								<View className="gap-2">
+									{without.map((indicator) => (
+										<Text key={indicator.id} className="text-base text-muted">
+											{indicator.name}
+										</Text>
+									))}
+								</View>
+							</Fold>
+						</View>
+					)}
+				</>
 			)}
 		</Screen>
 	);

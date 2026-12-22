@@ -1,10 +1,10 @@
-import { Button } from "heroui-native";
 import { FileJson, FileSpreadsheet } from "lucide-react-native";
 import { useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
 
 import { CopyForClaude } from "@/components/copy-for-claude";
 import { Screen } from "@/components/screen";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import { buildJournalCsv } from "@/lib/journal/csv";
@@ -57,7 +57,7 @@ export default function Export() {
 					title: "Exporter mon journal",
 				});
 				setDone(
-					`${rows.indicators.length} indicateur${rows.indicators.length > 1 ? "s" : ""}, ${rows.entries.length} valeur${rows.entries.length > 1 ? "s" : ""}.`,
+					`${rows.indicators.length} mesure${rows.indicators.length > 1 ? "s" : ""}, ${rows.entries.length} valeur${rows.entries.length > 1 ? "s" : ""}.`,
 				);
 			}
 		} catch (error) {
@@ -78,9 +78,7 @@ export default function Export() {
 				tu choisis où l’enregistrer ou à qui l’envoyer.
 			</Text>
 
-			<CopyForClaude />
-
-			<View className="gap-3 rounded-xl border border-border bg-surface p-4">
+			<View className="gap-3 rounded-card bg-surface p-4">
 				<View className="flex-row items-center gap-3">
 					<FileJson
 						size={28}
@@ -92,28 +90,21 @@ export default function Export() {
 					</Text>
 				</View>
 				<Text className="text-sm text-muted">
-					Indicateurs, journal jour par jour, mouvements et leurs réglages,
-					programmes, parcours et séances avec leurs séries, dans un fichier
-					lisible qui explique sa propre structure. Tu peux le donner tel quel à
-					un assistant pour l’analyser, ou le réimporter dans l’app, sur ce
-					compte ou un autre (Réglages, Importer des données) : ce qui manque y
-					est ajouté, ce qui y est déjà est gardé. Tes rappels, réglés sur ce
-					téléphone, n’y sont pas.
+					Programmes, séances et journal dans un seul fichier, à garder, à
+					donner à un assistant ou à réimporter dans l’app. Seuls tes rappels
+					n’y sont pas.
 				</Text>
 				<Button
 					variant="secondary"
 					onPress={() => run("json")}
-					isDisabled={busy !== null}
+					isDisabled={busy !== null && busy !== "json"}
+					isPending={busy === "json"}
 				>
-					{busy === "json" ? (
-						<ActivityIndicator size="small" color={themeColors.foreground} />
-					) : (
-						<Button.Label>Exporter en JSON</Button.Label>
-					)}
+					<Button.Label>Exporter en JSON</Button.Label>
 				</Button>
 			</View>
 
-			<View className="gap-3 rounded-xl border border-border bg-surface p-4">
+			<View className="gap-3 rounded-card bg-surface p-4">
 				<View className="flex-row items-center gap-3">
 					<FileSpreadsheet
 						size={28}
@@ -130,15 +121,14 @@ export default function Export() {
 				<Button
 					variant="secondary"
 					onPress={() => run("csv")}
-					isDisabled={busy !== null}
+					isDisabled={busy !== null && busy !== "csv"}
+					isPending={busy === "csv"}
 				>
-					{busy === "csv" ? (
-						<ActivityIndicator size="small" color={themeColors.foreground} />
-					) : (
-						<Button.Label>Exporter en CSV</Button.Label>
-					)}
+					<Button.Label>Exporter en CSV</Button.Label>
 				</Button>
 			</View>
+
+			<CopyForClaude />
 
 			{failure && (
 				<Text className="text-center text-danger" accessibilityRole="alert">

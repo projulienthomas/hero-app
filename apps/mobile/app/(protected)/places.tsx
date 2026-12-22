@@ -1,9 +1,9 @@
-import { useRouter } from "expo-router";
-import { Button } from "heroui-native";
+import { Stack, useRouter } from "expo-router";
 import { ChevronRight, MapPin, Plus } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 
 import { Screen } from "@/components/screen";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { equipmentLine } from "@/lib/equipment/places";
 import { errorMessage } from "@/lib/errors";
@@ -43,9 +43,7 @@ function PlaceRowItem(props: { place: PlaceRow; onPress: () => void }) {
 			<MapPin size={20} color={colors.brand} />
 			<View className="flex-1 gap-0.5">
 				<Text className="text-base font-semibold">{props.place.name}</Text>
-				<Text className="text-sm text-muted">
-					{equipmentLine(props.place)}
-				</Text>
+				<Text className="text-sm text-muted">{equipmentLine(props.place)}</Text>
 				{loads !== "" && <Text className="text-sm text-muted">{loads}</Text>}
 			</View>
 			<ChevronRight size={18} color={colors.mutedForeground} />
@@ -57,7 +55,6 @@ function PlaceRowItem(props: { place: PlaceRow; onPress: () => void }) {
 // es-tu ? » reads them at the start of a session to pick each exercise's variant.
 export default function PlacesScreen() {
 	const router = useRouter();
-	const colors = useThemeColors();
 	const places = usePlaces();
 	const list = places.data ?? [];
 
@@ -69,9 +66,10 @@ export default function PlacesScreen() {
 			errorMessage(places.error, "Impossible de charger tes lieux."),
 		onRetry: () => places.refetch(),
 	};
+	const title = <Stack.Screen options={{ headerTitle: "Lieux et matériel" }} />;
 	const addButton = (
 		<Button onPress={() => router.push("/place-edit/new")}>
-			<Plus size={16} color={colors.accentForeground} />
+			<Button.Icon icon={Plus} />
 			<Button.Label>Ajouter un lieu</Button.Label>
 		</Button>
 	);
@@ -80,15 +78,14 @@ export default function PlacesScreen() {
 	if (places.data && list.length === 0) {
 		return (
 			<Screen contentContainerClassName="flex-grow justify-center gap-6 p-6">
+				{title}
 				<View className="gap-2">
 					<Text className="text-center text-xl font-semibold">
 						Aucun lieu pour l’instant
 					</Text>
 					<Text className="text-center">
-						Indique où tu t’entraînes et le matériel que tu as à chaque endroit.
-						Au début d’une séance, l’app te demande où tu es et prend pour
-						chaque exercice la variante de ton programme que ce matériel
-						permet.
+						Indique où tu t’entraînes et ce que tu as sur place : tes séances
+						s’adaptent au matériel du lieu choisi.
 					</Text>
 					<Text className="text-center text-sm text-muted">
 						Sans lieu, tes séances se font avec l’exercice prévu.
@@ -101,10 +98,9 @@ export default function PlacesScreen() {
 
 	return (
 		<Screen contentContainerClassName="gap-4" state={state}>
-			<Text>
-				Indique où tu t’entraînes et le matériel que tu as à chaque endroit. Au
-				début d’une séance, l’app te demande où tu es et prend pour chaque
-				exercice la variante de ton programme que ce matériel permet.
+			{title}
+			<Text className="text-muted">
+				Tes séances s’adaptent au matériel du lieu choisi.
 			</Text>
 			{list.map((place) => (
 				<PlaceRowItem

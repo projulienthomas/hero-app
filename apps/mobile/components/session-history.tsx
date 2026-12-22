@@ -1,29 +1,33 @@
 import { LegendList, type LegendListRef } from "@legendapp/list";
 import { format, isSameYear } from "date-fns";
 import { fr } from "date-fns/locale/fr";
-import { useRouter, useScrollToTop } from "expo-router";
-import { Button, Separator } from "heroui-native";
+import { useRouter } from "expo-router";
+import { Separator } from "heroui-native";
 import { ChevronRight, PlusCircle } from "lucide-react-native";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
 	ActivityIndicator,
 	Pressable,
 	RefreshControl,
 	View,
 	type ScrollViewInstance,
-	type ViewProps,
 } from "react-native";
 
-import { NewSessionSheet } from "@/components/new-session-button";
 import { Screen } from "@/components/screen";
 import { SessionDayBadge } from "@/components/session-day-badge";
 import { useTimerPillRoom } from "@/components/timer-pill";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
+import { dayKeyOf } from "@/lib/journal/dates";
+import { splitHistory, unfinishedText } from "@/lib/session/history";
 import { useSessionsPages } from "@/lib/queries/sessions";
 import type { SessionListItem } from "@/lib/queries/types";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
+
+// Rows enough to fill the screen, so that scrolling loads the next pages
+const MIN_ROWS = 12;
 
 // « lun. 7 déc. », the year only when it is not this one: « lun. 7 déc. 2025 »
 function shortDate(date: Date) {
@@ -44,9 +48,10 @@ function exerciseCount(count: number) {
 }
 
 // One session: its day's name, then its date, how many exercises and whether it has a note. Only a
-// session not finished is marked, « En cours »; a finished one has no marker.
+// session not finished is marked; a finished one has no marker.
 function SessionRow(props: {
 	session: SessionListItem;
+	today: string;
 	isFirst: boolean;
 	isLast: boolean;
 	onPress: () => void;
@@ -55,6 +60,7 @@ function SessionRow(props: {
 	const date = new Date(props.session.date_session);
 	const count = props.session.logged_exercises[0]?.count ?? 0;
 	const hasNote = Boolean(props.session.comment?.trim());
+	const unfinished = unfinishedText(props.session, props.today);
 	const details = [
 		shortDate(date),
 		exerciseCount(count),
@@ -65,7 +71,7 @@ function SessionRow(props: {
 		longDate(date),
 		exerciseCount(count),
 		...(hasNote ? ["avec une note"] : []),
-		...(props.session.is_done ? [] : ["en cours"]),
+		...(unfinished ? [unfinished.toLocaleLowerCase("fr")] : []),
 	].join(", ");
 
 	return (
@@ -88,33 +94,30 @@ function SessionRow(props: {
 					<SessionDayBadge label={props.session.label} />
 					<Text className="text-sm text-muted">{details}</Text>
 				</View>
-				{!props.session.is_done && (
-					<View className="rounded-full bg-warning-soft px-3 py-1">
-						<Text className="text-xs font-medium text-foreground">
-							En cours
-						</Text>
-					</View>
-				)}
+				{unfinished && <Text className="text-sm text-muted">{unfinished}</Text>}
 				<ChevronRight size={20} color={themeColors.mutedForeground} />
 			</Pressable>
 		</View>
 	);
 }
 
-// The sessions done, newest first, loaded page by page: the « Séances » view of the Progrès tab. A
-// session opens its detail, where it is edited. `header` stays above the list (the view picker).
-export function SessionHistory(props: { header: ViewProps["children"] }) {
+// The sessions done, newest first, loaded page by page: « Mes séances », from Progrès. A session opens
+// its detail, where it is edited. The ones opened and left empty are set aside, counted at the end of
+// the list, where they can be shown (to delete them).
+export function SessionHistory(props: { onNewSession: () => void }) {
 	const themeColors = useThemeColors();
 	const router = useRouter();
 	const sessionsPages = useSessionsPages();
 	const pillRoom = useTimerPillRoom();
 	const [refreshing, setRefreshing] = useState(false);
-	// The sheet of the empty state's button; the header's "+" opens the tab's own
-	const [isSheetOpen, setIsSheetOpen] = useState(false);
+	const [withEmpty, setWithEmpty] = useState(false);
 	// Typed as both: the list's props take the ref of a scroll view as well as its own
 	const listRef = useRef<LegendListRef & ScrollViewInstance>(null);
 
-	const sessions = sessionsPages.data?.pages.flat() ?? [];
+	const today = dayKeyOf(new Date());
+	const loaded = sessionsPages.data?.pages.flat() ?? [];
+	const { shown, empty } = splitHistory(loaded, today);
+	const sessions = withEmpty ? loaded : shown;
 	const isLoadingMore = sessionsPages.isFetchingNextPage;
 
 	const onRefresh = async () => {
@@ -129,16 +132,24 @@ export function SessionHistory(props: { header: ViewProps["children"] }) {
 		}
 	};
 
-	// A second tap on the Progrès tab scrolls the list back to the top
-	useScrollToTop(listRef);
+	// A page of empty sessions adds no row, and a list that does not grow never asks for the next page
+	const { hasNextPage, isFetchingNextPage, isError, fetchNextPage } =
+		sessionsPages;
+	const needsMore =
+		sessions.length < MIN_ROWS &&
+		hasNextPage &&
+		!isFetchingNextPage &&
+		!isError;
+	useEffect(() => {
+		if (needsMore) fetchNextPage();
+	}, [needsMore]);
 
 	return (
-		// The list scrolls by itself; the native tab bar leaves room for itself at the bottom
 		<Screen
 			scroll={false}
+			// The list adjusts its insets to the safe area itself
 			edges={[]}
-			contentContainerClassName="px-5"
-			header={props.header}
+			contentContainerClassName="px-5 pt-3"
 			state={{
 				isLoading: sessionsPages.isLoading,
 				error:
@@ -153,12 +164,14 @@ export function SessionHistory(props: { header: ViewProps["children"] }) {
 			<LegendList
 				ref={listRef}
 				data={sessions}
+				// The rows already there are drawn again when some are added: the last one's rounded corners
+				extraData={sessions.length}
 				keyExtractor={(item) => item.id}
 				// Two lines of text and the badge, with their padding
 				estimatedItemSize={80}
 				contentInsetAdjustmentBehavior="automatic"
 				// The last session stays above the timer's pill
-				contentContainerStyle={{ paddingBottom: pillRoom }}
+				contentContainerStyle={{ paddingBottom: pillRoom + 16 }}
 				onEndReached={loadMore}
 				onEndReachedThreshold={0.5}
 				refreshControl={
@@ -172,33 +185,46 @@ export function SessionHistory(props: { header: ViewProps["children"] }) {
 				renderItem={({ item, index }) => (
 					<SessionRow
 						session={item}
+						today={today}
 						isFirst={index === 0}
 						isLast={index === sessions.length - 1}
 						onPress={() => router.push(`/session/${item.id}`)}
 					/>
 				)}
 				ListEmptyComponent={
-					<View className="items-center gap-4 py-10">
-						<Text className="text-center text-muted">
-							Aucune séance pour le moment.
-						</Text>
-						<Button onPress={() => setIsSheetOpen(true)}>
-							<PlusCircle size={18} color={themeColors.accentForeground} />
-							<Button.Label>Nouvelle séance</Button.Label>
-						</Button>
-					</View>
+					hasNextPage ? null : (
+						<View className="items-center gap-4 py-10">
+							<Text className="text-center text-muted">
+								Aucune séance faite pour l’instant.
+							</Text>
+							<Button onPress={props.onNewSession}>
+								<Button.Icon icon={PlusCircle} />
+								<Button.Label>Commencer une séance</Button.Label>
+							</Button>
+						</View>
+					)
 				}
 				ListFooterComponent={
 					isLoadingMore ? (
 						<View className="py-4">
 							<ActivityIndicator size="small" color={themeColors.primary} />
 						</View>
+					) : !hasNextPage && empty.length > 0 ? (
+						<Button
+							variant="ghost"
+							size="sm"
+							className="mt-3 self-center"
+							onPress={() => setWithEmpty(!withEmpty)}
+							accessibilityState={{ expanded: withEmpty }}
+						>
+							<Button.Label>
+								{withEmpty
+									? "Masquer les séances sans rien de noté"
+									: `Voir ${empty.length > 1 ? `les ${empty.length} séances sans rien de noté` : "la séance sans rien de noté"}`}
+							</Button.Label>
+						</Button>
 					) : null
 				}
-			/>
-			<NewSessionSheet
-				isOpen={isSheetOpen}
-				onClose={() => setIsSheetOpen(false)}
 			/>
 		</Screen>
 	);

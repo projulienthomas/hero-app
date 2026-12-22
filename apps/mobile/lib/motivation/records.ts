@@ -202,14 +202,14 @@ export function personalRecords(rows: RecordRow[]): PersonalRecord[] {
 		.sort(byKindOrder);
 }
 
-/**
- * The records a session beat: its best of a kind above the best of every other session of the
- * movement. A movement or a kind never done before sets none.
- */
-export function newRecords(rows: RecordRow[], sessionId: string): NewRecord[] {
+/** The records of the rows `isNew` keeps, against the best of all the others */
+function beatenBy(
+	rows: RecordRow[],
+	isNew: (row: RecordRow) => boolean,
+): NewRecord[] {
 	const names = namesOf(rows);
-	const before = bests(rows.filter((row) => row.session_id !== sessionId));
-	const now = bests(rows.filter((row) => row.session_id === sessionId));
+	const before = bests(rows.filter((row) => !isNew(row)));
+	const now = bests(rows.filter(isNew));
 	const result: NewRecord[] = [];
 	for (const [key, best] of now) {
 		const previous = before.get(key);
@@ -221,6 +221,28 @@ export function newRecords(rows: RecordRow[], sessionId: string): NewRecord[] {
 		});
 	}
 	return result.sort(byKindOrder);
+}
+
+/**
+ * The records a session beat: its best of a kind above the best of every other session of the
+ * movement. A movement or a kind never done before sets none.
+ */
+export function newRecords(rows: RecordRow[], sessionId: string): NewRecord[] {
+	return beatenBy(rows, (row) => row.session_id === sessionId);
+}
+
+/** The movements done better in the last `days` days, today included, than ever before them */
+export function movementsImproved(
+	rows: RecordRow[],
+	today: DayKey,
+	days: number,
+): number {
+	const from = addDays(today, -(days - 1));
+	return new Set(
+		beatenBy(rows, (row) => dayOf(row) >= from).map(
+			(record) => record.movementId,
+		),
+	).size;
 }
 
 /** The records set in the last `days` days, today included, newest first: the home screen's widget */
