@@ -9,7 +9,7 @@ import { CuesSheet } from "@/components/cues-sheet";
 import { DayCadenceCard } from "@/components/day-cadence-card";
 import { DayModeCard } from "@/components/day-mode-card";
 import { useUnsavedChangesGuard } from "@/components/form-guard";
-import { Fold } from "@/components/fold";
+import { Fold } from "@/components/fold-row";
 import { FormHeader } from "@/components/form-header";
 import { MovementPicker } from "@/components/movement-picker";
 import { Screen, ScreenLoading } from "@/components/screen";

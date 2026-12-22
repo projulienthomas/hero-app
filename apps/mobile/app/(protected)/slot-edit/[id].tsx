@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, View } from "react-native";
 
 import { Chip } from "@/components/chip";
-import { Fold } from "@/components/fold";
+import { Fold } from "@/components/fold-row";
 import { FormError } from "@/components/form-error";
 import { useUnsavedChangesGuard } from "@/components/form-guard";
 import { CloseHeader, FormHeader } from "@/components/form-header";

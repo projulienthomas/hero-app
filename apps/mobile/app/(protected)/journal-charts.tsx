@@ -11,7 +11,7 @@ import {
 	VictoryScatter,
 } from "victory-native";
 
-import { Fold } from "@/components/fold";
+import { Fold } from "@/components/fold-row";
 import { IndicatorName } from "@/components/indicator-help";
 import { Screen, ScreenLoading, ScreenMessage } from "@/components/screen";
 import { Text } from "@/components/ui/text";

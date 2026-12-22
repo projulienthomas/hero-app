@@ -1,8 +1,9 @@
 import { Skeleton } from "heroui-native";
-import { useRouter } from "expo-router";
+import { useRouter, useSegments } from "expo-router";
+import { useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 
-import { Fold, LinkRow } from "@/components/fold";
+import { Fold, LinkRow } from "@/components/fold-row";
 import { SectionLabel } from "@/components/home-section";
 import {
 	MilestoneList,
@@ -96,11 +97,18 @@ function ProgressSkeleton() {
 	);
 }
 
-// Progrès, a screen over the tabs or a tab: « Est-ce que ça va mieux ? » answered first (components/progress-answer.tsx), three
-// figures of the last 30 days, then the ways into the detail: the screens to open, and what unfolds in
-// place (regularity, records, stages passed, the week's summary to share).
-export function ProgressSummary(props: { isTab?: boolean }) {
+// Progrès, a screen over the tabs or a tab: « Est-ce que ça va mieux ? » answered first
+// (components/progress-answer.tsx), three figures of the last 30 days, then the ways into the detail:
+// the screens to open, and what unfolds in place (regularity, records, stages passed, the week's
+// summary to share).
+export function ProgressSummary() {
 	const router = useRouter();
+	// A tab leaves its insets to the tab bar. Read once: the segments are those of the screen in front,
+	// and change when another one opens over this one.
+	const segments = useSegments();
+	const [isTab] = useState(() =>
+		segments.some((segment) => segment === "(tabs)"),
+	);
 	const { fontScale } = useWindowDimensions();
 	const today = dayKeyOf(new Date());
 	const since = addDays(today, -(HISTORY_DAYS - 1));
@@ -166,7 +174,7 @@ export function ProgressSummary(props: { isTab?: boolean }) {
 	return (
 		// In a tab, the native tab bar leaves room for itself at the bottom
 		<Screen
-			edges={props.isTab ? [] : undefined}
+			edges={isTab ? [] : undefined}
 			contentContainerClassName="gap-6"
 			state={{
 				error:

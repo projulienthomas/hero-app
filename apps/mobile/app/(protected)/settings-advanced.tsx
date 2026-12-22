@@ -1,7 +1,7 @@
 import { Stack, useRouter } from "expo-router";
 import { View } from "react-native";
 
-import { LinkRow } from "@/components/fold";
+import { LinkRow } from "@/components/fold-row";
 import { Screen } from "@/components/screen";
 import { SectionTitle } from "@/components/section-title";
 
