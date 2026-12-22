@@ -47,6 +47,8 @@ export function JournalDayBar(props: {
 				<Text
 					className="flex-1 text-center text-base font-medium"
 					accessibilityRole="header"
+					// Always on screen, above what scrolls
+					maxFontSizeMultiplier={1.6}
 				>
 					{journalDayTitle(props.day, props.today)}
 				</Text>

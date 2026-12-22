@@ -301,7 +301,12 @@ export default function Journal() {
 							accessibilityHint="Affiche toutes les questions et tes réponses"
 							className="min-h-11 justify-center px-2 active:opacity-70"
 						>
-							<Text className="text-base text-accent">Tout voir</Text>
+							<Text
+								className="text-base text-accent"
+								maxFontSizeMultiplier={1.2}
+							>
+								Tout voir
+							</Text>
 						</Pressable>
 					),
 				}}

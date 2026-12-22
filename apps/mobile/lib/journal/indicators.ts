@@ -366,6 +366,8 @@ export function activeIndicators<T extends Indicator>(indicators: T[]): T[] {
 
 /** What tells an indicator's place in the day, both read from what the user already sets */
 type PlaceShape = {
+	id: string;
+	ask_if_indicator_id?: string | null;
 	group_name?: string | null;
 	ask_on_session_day?: boolean;
 	ask_after_program_day_id?: string | null;
@@ -390,14 +392,27 @@ export function groupLabel(name: string | null | undefined): string | null {
 
 /**
  * Whether an indicator belongs to the evening: asked because of the day's sessions, or in a group
- * named « Soir… » or « Jours de séance ». The others are asked in the morning.
+ * named « Soir… » or « Jours de séance »; one that depends on another's answer (among `all`) goes with
+ * it. The others are asked in the morning.
  */
-export function isEvening(indicator: PlaceShape): boolean {
-	if (indicator.ask_on_session_day || indicator.ask_after_program_day_id) {
-		return true;
+export function isEvening(
+	indicator: PlaceShape,
+	all: PlaceShape[] = [],
+): boolean {
+	// The database refuses a chain of conditions that comes back on itself; stay safe anyway
+	const seen = new Set<string>();
+	let current: PlaceShape | undefined = indicator;
+	while (current && !seen.has(current.id)) {
+		if (current.ask_on_session_day || current.ask_after_program_day_id) {
+			return true;
+		}
+		const group = groupLabel(current.group_name)?.toLowerCase() ?? "";
+		if (group.startsWith("soir") || group === "jours de séance") return true;
+		seen.add(current.id);
+		const parentId: string | null | undefined = current.ask_if_indicator_id;
+		current = parentId ? all.find((item) => item.id === parentId) : undefined;
 	}
-	const group = groupLabel(indicator.group_name)?.toLowerCase() ?? "";
-	return group.startsWith("soir") || group === "jours de séance";
+	return false;
 }
 
 /**

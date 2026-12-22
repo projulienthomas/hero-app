@@ -77,7 +77,10 @@ export function JournalQuestion(props: {
 	return (
 		<View className="gap-4">
 			<View className="gap-2">
-				<Text className="text-center text-sm text-muted">
+				<Text
+					className="text-center text-sm text-muted"
+					maxFontSizeMultiplier={2}
+				>
 					Question {props.position} sur {props.total}
 				</Text>
 				<View
@@ -102,7 +105,12 @@ export function JournalQuestion(props: {
 					)}
 					<View className="flex-row items-center gap-2">
 						<View ref={titleRef} accessible className="shrink">
-							<Text className="text-2xl font-semibold">{indicator.name}</Text>
+							<Text
+								className="text-2xl font-semibold"
+								maxFontSizeMultiplier={2}
+							>
+								{indicator.name}
+							</Text>
 						</View>
 						<IndicatorHelp indicator={indicator} />
 					</View>
@@ -122,7 +130,7 @@ export function JournalQuestion(props: {
 				)}
 			</Animated.View>
 
-			<View className="flex-row justify-between">
+			<View className="flex-row flex-wrap justify-between">
 				<TextButton
 					label="Précédent"
 					isHidden={props.onPrevious === null}

@@ -66,8 +66,8 @@ export function journalDay<T extends Indicator>(
 		: [];
 	const expected = asked.filter((indicator) => !isOptional(indicator));
 	const daily = expected.filter((indicator) => indicator.cadence === "daily");
-	const morning = daily.filter((indicator) => !isEvening(indicator));
-	const evening = daily.filter(isEvening);
+	const morning = daily.filter((indicator) => !isEvening(indicator, active));
+	const evening = daily.filter((indicator) => isEvening(indicator, active));
 	return {
 		day: [...morning, ...evening],
 		morning,
@@ -76,7 +76,7 @@ export function journalDay<T extends Indicator>(
 			(indicator) =>
 				indicator.cadence === "daily" &&
 				!isOptional(indicator) &&
-				isEvening(indicator),
+				isEvening(indicator, active),
 		),
 		details: asked.filter(isOptional),
 		week: expected.filter((indicator) => indicator.cadence === "weekly"),

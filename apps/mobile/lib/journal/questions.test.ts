@@ -160,6 +160,21 @@ test("the opening questions follow the hour today, and the whole day otherwise",
 	assert.equal(openingSection(false, open, true, 21), "day");
 });
 
+test("a question that depends on one of the evening goes with it", () => {
+	const indicators = [
+		indicator("m", 1),
+		indicator("e", 2, { group_name: "Jours de séance" }),
+		indicator("child", 3, {
+			ask_if_indicator_id: "e",
+			group_name: "G",
+		}),
+	];
+	const entries = [entry("e", DAY, 1)];
+	const asked = journalDay(indicators, DAY, { sessions: [], entries }, []);
+	assert.deepEqual(ids(asked.morning), ["m"]);
+	assert.deepEqual(ids(asked.evening), ["e", "child"]);
+});
+
 test("a group « … · facultatif » is never expected, whatever its case", () => {
 	assert.ok(isOptional({ group_name: "Matin · facultatif" }));
 	assert.ok(isOptional({ group_name: " Matin ·Facultatif " }));
