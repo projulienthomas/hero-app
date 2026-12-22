@@ -127,6 +127,36 @@ test("a routine every day and the journal: a complete day, and complete days in 
 	]);
 });
 
+test("an optional question is never expected, answered or not", () => {
+	const optional: RegularityIndicator = {
+		...daily,
+		id: "b",
+		group_name: "Matin · facultatif",
+	};
+	const entries = [16, 17].map((day) => entry("a", key(day)));
+	const without = compute({
+		days: [],
+		sessions: [],
+		indicators: [daily],
+		entries,
+	});
+	const unanswered = compute({
+		days: [],
+		sessions: [],
+		indicators: [daily, optional],
+		entries,
+	});
+	const answered = compute({
+		days: [],
+		sessions: [],
+		indicators: [daily, optional],
+		entries: [...entries, entry("b", key(17))],
+	});
+	assert.deepEqual(unanswered, without);
+	assert.deepEqual(answered, without);
+	assert.equal(without.today?.expected, 1);
+});
+
 test("today not complete yet: no miss, the streak runs up to yesterday", () => {
 	const routine = programDay({ id: "r", cadence: "per_day", count: 2 });
 	const sessions = [
