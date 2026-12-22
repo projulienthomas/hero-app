@@ -32,7 +32,7 @@ export function RestPanel(props: {
 
 	return (
 		<View className="flex-row flex-wrap items-center justify-between gap-x-2">
-			<View className="flex-row items-center gap-2">
+			<View className="shrink flex-row flex-wrap items-center gap-x-2">
 				<TimerSoundToggle
 					isMuted={signal.isMuted}
 					onToggle={signal.toggleMuted}

@@ -6,6 +6,7 @@ import { Text } from "@/components/ui/text";
 import { formatNumber } from "@/lib/journal/values";
 import { parseSetNumber } from "@/lib/logged-sets";
 import { useThemeColors } from "@/lib/theme";
+import { cn } from "@/lib/utils";
 
 // A number changed with one thumb: − and + on each side of its field, which still opens the keyboard.
 // The value is the text of the field, as typed (« 12,5 »).
@@ -19,6 +20,8 @@ export function NumberStepper(props: {
 	maxLength: number;
 	isDecimal?: boolean;
 	isInvalid?: boolean;
+	/** Alone on its line rather than sharing one */
+	isWide?: boolean;
 	placeholder?: string;
 }) {
 	const colors = useThemeColors();
@@ -42,11 +45,12 @@ export function NumberStepper(props: {
 		);
 	};
 	return (
-		<View className="flex-1 gap-1">
+		<View className={cn("gap-1", !props.isWide && "flex-1")}>
 			<Text className="px-1 text-sm text-muted">{props.label}</Text>
 			<View className="flex-row items-center rounded-2xl bg-default">
 				{button(-1)}
 				<Input
+					variant="secondary"
 					value={props.value}
 					onChangeText={props.onChange}
 					isInvalid={props.isInvalid}
@@ -55,7 +59,7 @@ export function NumberStepper(props: {
 					placeholder={props.placeholder ?? "0"}
 					accessibilityLabel={props.accessibilityLabel}
 					selectTextOnFocus
-					className="h-12 flex-1 rounded-none border-0 bg-transparent px-0 shadow-none text-center text-xl font-semibold"
+					className="h-auto min-h-12 flex-1 rounded-none border-0 bg-transparent px-0 shadow-none text-center text-xl font-semibold"
 				/>
 				{button(1)}
 			</View>

@@ -39,7 +39,7 @@ export function TimerCompact(props: {
 		<View
 			className={cn(
 				"mb-4 flex-row items-center gap-4 rounded-card px-4 py-4",
-				isDone ? "bg-accent-soft" : "bg-default",
+				isDone ? "bg-accent-soft" : "bg-surface",
 			)}
 		>
 			<ProgressRing

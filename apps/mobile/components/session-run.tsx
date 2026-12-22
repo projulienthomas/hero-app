@@ -82,7 +82,7 @@ function SetActions(props: {
 	onCancel: (() => void) | null;
 	onDone: () => void;
 }) {
-	const { fontScale } = useWindowDimensions();
+	const isWide = useWindowDimensions().fontScale >= 1.4;
 	const { guided, step, index } = props;
 	const draft = guided.draft;
 	const movement = guided.movementOf(step);
@@ -154,9 +154,10 @@ function SetActions(props: {
 
 	return (
 		<>
-			<View className={cn("gap-3", fontScale < 1.4 && "flex-row")}>
+			<View className={cn("gap-3", !isWide && "flex-row")}>
 				{!noLoad && (
 					<NumberStepper
+						isWide={isWide}
 						label={isLevel ? "Niveau d’élastique" : "Charge (kg)"}
 						accessibilityLabel={
 							isLevel ? "Niveau d’élastique" : "Charge en kilos"
@@ -173,6 +174,7 @@ function SetActions(props: {
 					/>
 				)}
 				<NumberStepper
+					isWide={isWide}
 					label={isTimed ? "Durée (s)" : "Reps"}
 					accessibilityLabel={isTimed ? "Durée en secondes" : "Répétitions"}
 					value={reps}
@@ -279,6 +281,9 @@ function KeepAwake() {
 export function SessionRun(props: { sessionId: string }) {
 	const router = useRouter();
 	const guided = useGuidedSession(props.sessionId);
+	const { fontScale } = useWindowDimensions();
+	// With a very large text the actions no longer fit under the exercise: they follow it, in its scroll
+	const isInline = fontScale > 1.6;
 	// The slot of a guided session that just ended: its feel can be noted during the rest
 	const [feelSlotId, setFeelSlotId] = useState<string | null>(null);
 	const [isFeelOpen, setIsFeelOpen] = useState(false);
@@ -395,49 +400,49 @@ export function SessionRun(props: { sessionId: string }) {
 	const feelName =
 		(feelStep && guided.movementOf(feelStep)?.name) ?? feelSlot?.movement.name;
 
+	const actions = (
+		<>
+			{showRest && draft.rest && (
+				<RestPanel
+					timer={draft.rest}
+					now={guided.now}
+					onAdjust={guided.changeRest}
+					onSkip={guided.stopRest}
+				/>
+			)}
+			{!step ? (
+				<Button onPress={guided.finish}>
+					<Button.Label>Terminer la séance</Button.Label>
+				</Button>
+			) : guided.isQuick ? (
+				<QuickActions
+					key={step.key}
+					guided={guided}
+					step={step}
+					index={index}
+					onCancel={isCorrecting ? guided.finish : null}
+				/>
+			) : (
+				<SetActions
+					// An alternative picked before the first set changes what is proposed
+					key={`${step.key}:${movement?.id ?? ""}`}
+					guided={guided}
+					step={step}
+					index={index}
+					onCancel={isCorrecting ? guided.finish : null}
+					onDone={() => setFeelSlotId(step.isLastOfSlot ? step.slotId : null)}
+				/>
+			)}
+		</>
+	);
+
 	return (
 		<>
 			{title}
 			<KeepAwake />
 			<Screen
 				keyboard
-				footer={
-					<ActionBar>
-						{showRest && draft.rest && (
-							<RestPanel
-								timer={draft.rest}
-								now={guided.now}
-								onAdjust={guided.changeRest}
-								onSkip={guided.stopRest}
-							/>
-						)}
-						{!step ? (
-							<Button onPress={guided.finish}>
-								<Button.Label>Terminer la séance</Button.Label>
-							</Button>
-						) : guided.isQuick ? (
-							<QuickActions
-								key={step.key}
-								guided={guided}
-								step={step}
-								index={index}
-								onCancel={isCorrecting ? guided.finish : null}
-							/>
-						) : (
-							<SetActions
-								// An alternative picked before the first set changes what is proposed
-								key={`${step.key}:${movement?.id ?? ""}`}
-								guided={guided}
-								step={step}
-								index={index}
-								onCancel={isCorrecting ? guided.finish : null}
-								onDone={() =>
-									setFeelSlotId(step.isLastOfSlot ? step.slotId : null)
-								}
-							/>
-						)}
-					</ActionBar>
-				}
+				footer={isInline ? undefined : <ActionBar>{actions}</ActionBar>}
 			>
 				<View className="gap-6">
 					{step ? (
@@ -447,6 +452,8 @@ export function SessionRun(props: { sessionId: string }) {
 							Tous les exercices sont faits
 						</Text>
 					)}
+
+					{isInline && <View className="gap-3">{actions}</View>}
 
 					{isSingle && <SessionPlace guided={guided} />}
 
