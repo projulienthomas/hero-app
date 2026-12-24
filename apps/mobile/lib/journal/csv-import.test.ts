@@ -269,7 +269,7 @@ test("columns are matched by name, else created with the kind guessed, else igno
 	);
 	assert.equal(
 		newIndicatorProblem({ ...(created as Indicator), name: " " }, []),
-		"Donne un nom à l’indicateur.",
+		"Donne-lui un nom.",
 	);
 	assert.deepEqual(columnValues(table, 0, 3).values, ["x", "y", "x"]);
 });

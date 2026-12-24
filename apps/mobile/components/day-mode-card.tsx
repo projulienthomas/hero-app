@@ -48,7 +48,7 @@ export function DayModeCard(props: {
 	};
 
 	return (
-		<View className="mb-4 gap-3 rounded-xl border border-border bg-surface p-4">
+		<View className="gap-3">
 			<Text className="text-base font-semibold">Déroulé</Text>
 			<View className="flex-row flex-wrap gap-2">
 				{MODES.map((option) => (

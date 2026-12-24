@@ -37,6 +37,20 @@ export function useIndicatorEntries(from: string | null, to: string) {
 		queryKey: queryKeys.indicatorEntriesRange(from, to),
 		// Another week or month keeps the previous one on screen until it arrives
 		placeholderData: keepPreviousData,
+		// The whole journal at the first opening of a day, maybe without a network: as it was read an
+		// earlier day, at once stale
+		initialData: () =>
+			from === null
+				? queryClient
+						.getQueriesData<IndicatorEntry[]>({
+							queryKey: queryKeys.indicatorEntriesRange(null, to).slice(0, 2),
+						})
+						.filter(([key, rows]) => rows && String(key[2]) < to)
+						.sort(([a], [b]) =>
+							String(b[2]).localeCompare(String(a[2])),
+						)[0]?.[1]
+				: undefined,
+		initialDataUpdatedAt: 0,
 		queryFn: (): Promise<IndicatorEntry[]> =>
 			fetchAllPages((first, last) => {
 				const query = supabase
@@ -57,7 +71,9 @@ export function usePeriodicDays(indicatorIds: string[]) {
 	return useQuery({
 		queryKey: [...queryKeys.periodicDays, ...indicatorIds],
 		enabled: indicatorIds.length > 0,
-		queryFn: (): Promise<Pick<IndicatorEntry, "indicator_id" | "entry_date">[]> =>
+		queryFn: (): Promise<
+			Pick<IndicatorEntry, "indicator_id" | "entry_date">[]
+		> =>
 			fetchAllPages((first, last) =>
 				supabase
 					.from("indicator_entries")

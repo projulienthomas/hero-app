@@ -1,11 +1,12 @@
 import * as Haptics from "expo-haptics";
-import { Button, Input, TextArea } from "heroui-native";
+import { Input, TextArea } from "heroui-native";
 import { Bell, BellRing, Check, Plus } from "lucide-react-native";
 import { useState } from "react";
-import { ActivityIndicator, Alert, Pressable, View } from "react-native";
+import { Alert, Pressable, View } from "react-native";
 
 import { FormError } from "@/components/form-error";
 import { Sheet } from "@/components/sheet";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import { addDays } from "@/lib/journal/dates";
@@ -177,7 +178,7 @@ function ReminderSheet(props: {
 		>
 			<View className="gap-3">
 				<View>
-					<Text className="mb-1 text-sm text-muted">Jour du parcours</Text>
+					<Text className="mb-1 text-sm text-muted">Jour du programme</Text>
 					<Input
 						variant="secondary"
 						isInvalid={errorFor("day") !== null}
@@ -186,12 +187,12 @@ function ReminderSheet(props: {
 						keyboardType="number-pad"
 						placeholder="Par exemple 43"
 						maxLength={4}
-						accessibilityLabel="Jour du parcours"
+						accessibilityLabel="Jour du programme"
 					/>
 					<Text className="mt-1 text-xs text-muted">
 						{dueOn
-							? `Le ${shortDay(dueOn)}. Le jour 1 est celui où le parcours a commencé.`
-							: "Le jour 1 est celui où le parcours commence."}
+							? `Le ${shortDay(dueOn)}. Le jour 1 est celui où le programme a commencé.`
+							: "Le jour 1 est celui où le programme commence."}
 					</Text>
 					<FormError message={errorFor("day")} />
 				</View>
@@ -220,8 +221,7 @@ function ReminderSheet(props: {
 					/>
 					<FormError message={errorFor("note")} />
 				</View>
-				<Button isDisabled={saveReminder.isPending} onPress={save}>
-					{saveReminder.isPending && <ActivityIndicator size="small" />}
+				<Button isPending={saveReminder.isPending} onPress={save}>
 					<Button.Label>Enregistrer</Button.Label>
 				</Button>
 				{existing && (
@@ -260,8 +260,9 @@ function ReminderSheet(props: {
 	);
 }
 
-// « Rappels » on the pathway screen: the reminders due (with « Fait »), those to come with their day,
-// then those done. A tap edits one; « Ajouter » writes a new one. Never read to decide anything.
+// « Rappels » on the pathway screen, inside a card: the reminders due (with « Fait »), those to come
+// with their day, then those done. A tap edits one; « Ajouter un rappel » writes a new one. Never read
+// to decide anything.
 export function PathwayReminders(props: {
 	pathway: PathwayDetail;
 	startedOn: DayKey | null;
@@ -276,85 +277,73 @@ export function PathwayReminders(props: {
 	);
 
 	return (
-		<View className="gap-1">
-			<View className="flex-row items-center justify-between px-1 pb-1">
-				<Text className="text-lg font-semibold">Rappels</Text>
-				<Pressable
-					onPress={() => setEditing("new")}
-					accessibilityRole="button"
-					accessibilityLabel="Ajouter un rappel"
-					hitSlop={8}
-					className="flex-row items-center gap-1 active:opacity-70"
-				>
-					<Plus size={16} color={colors.brand} />
-					<Text className="text-base text-accent">Ajouter</Text>
-				</Pressable>
-			</View>
-			{states.length === 0 ? (
-				<View className="rounded-card bg-surface p-4">
-					<Text className="text-sm text-muted">
-						Aucun rappel. Un rappel s’affiche ici et sur l’accueil le jour du
-						parcours que tu choisis, jusqu’à ce que tu le dises fait.
-					</Text>
-				</View>
-			) : (
-				<View className="rounded-card bg-surface px-4 py-1">
-					{states.map((state, index) => (
-						<Pressable
-							key={state.reminder.id}
-							onPress={() => setEditing(state.reminder)}
-							accessibilityRole="button"
-							accessibilityHint="Modifier le rappel"
+		<View className="gap-2">
+			{states.length === 0 && (
+				<Text className="text-sm text-muted">
+					Un rappel s’affiche sur l’accueil le jour du programme que tu choisis,
+					jusqu’à ce que tu le dises fait.
+				</Text>
+			)}
+			<View>
+				{states.map((state, index) => (
+					<Pressable
+						key={state.reminder.id}
+						onPress={() => setEditing(state.reminder)}
+						accessibilityRole="button"
+						accessibilityHint="Modifier le rappel"
+						className={cn(
+							"flex-row items-center gap-3 py-3 active:opacity-70",
+							index > 0 && "border-t border-border",
+						)}
+					>
+						<View
 							className={cn(
-								"flex-row items-center gap-3 py-3 active:opacity-70",
-								index > 0 && "border-t border-border",
+								"h-7 w-7 items-center justify-center rounded-full",
+								state.status === "due" ? "bg-accent-soft" : "bg-default",
 							)}
 						>
-							<View
+							{state.status === "done" ? (
+								<Check size={13} color={colors.mutedForeground} />
+							) : state.status === "due" ? (
+								<BellRing size={13} color={colors.brand} />
+							) : (
+								<Bell size={13} color={colors.mutedForeground} />
+							)}
+						</View>
+						<View className="flex-1 gap-0.5">
+							<Text
 								className={cn(
-									"h-7 w-7 items-center justify-center rounded-full",
-									state.status === "due" ? "bg-accent-soft" : "bg-default",
+									"text-base",
+									state.status === "due" ? "font-semibold" : "font-medium",
+									state.status === "done" && "text-muted",
 								)}
 							>
-								{state.status === "done" ? (
-									<Check size={13} color={colors.mutedForeground} />
-								) : state.status === "due" ? (
-									<BellRing size={13} color={colors.brand} />
-								) : (
-									<Bell size={13} color={colors.mutedForeground} />
+								{state.reminder.label}
+							</Text>
+							<Text
+								className={cn(
+									"text-sm",
+									state.status === "due" ? "text-accent" : "text-muted",
 								)}
-							</View>
-							<View className="flex-1 gap-0.5">
-								<Text
-									className={cn(
-										"text-base",
-										state.status === "due" ? "font-semibold" : "font-medium",
-										state.status === "done" && "text-muted",
-									)}
-								>
-									{state.reminder.label}
+							>
+								{reminderWhenText(state, props.today, shortDay)}
+							</Text>
+							{state.reminder.note && state.status !== "done" ? (
+								<Text className="text-sm text-muted" numberOfLines={3}>
+									{state.reminder.note}
 								</Text>
-								<Text
-									className={cn(
-										"text-sm",
-										state.status === "due" ? "text-accent" : "text-muted",
-									)}
-								>
-									{reminderWhenText(state, props.today, shortDay)}
-								</Text>
-								{state.reminder.note && state.status !== "done" ? (
-									<Text className="text-sm text-muted" numberOfLines={3}>
-										{state.reminder.note}
-									</Text>
-								) : null}
-							</View>
-							{state.status === "due" && (
-								<DoneButton reminder={state.reminder} today={props.today} />
-							)}
-						</Pressable>
-					))}
-				</View>
-			)}
+							) : null}
+						</View>
+						{state.status === "due" && (
+							<DoneButton reminder={state.reminder} today={props.today} />
+						)}
+					</Pressable>
+				))}
+			</View>
+			<Button variant="secondary" onPress={() => setEditing("new")}>
+				<Button.Icon icon={Plus} />
+				<Button.Label>Ajouter un rappel</Button.Label>
+			</Button>
 			<ReminderSheet
 				pathwayId={props.pathway.id}
 				editing={editing}

@@ -1,16 +1,16 @@
-import { useRouter } from "expo-router";
-import { Button } from "heroui-native";
+import { Stack, useRouter } from "expo-router";
 import {
 	ArchiveRestore,
 	ChevronDown,
 	ChevronRight,
 	ChevronUp,
-	PlusCircle,
 } from "lucide-react-native";
-import { Alert, Pressable, TouchableOpacity, View } from "react-native";
+import { useState } from "react";
+import { Alert, Pressable, View, type ViewProps } from "react-native";
 
 import { Chip } from "@/components/chip";
 import { Screen } from "@/components/screen";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import { shortDay } from "@/lib/pathway/explain";
@@ -34,12 +34,15 @@ import {
 } from "@/lib/queries/journal";
 import { usePrograms } from "@/lib/queries/programs";
 import { useThemeColors } from "@/lib/theme";
+import { cn } from "@/lib/utils";
 
 // "Note de 0 à 10 · chaque semaine · Nuit", "Choix multiple · après une séance de « Jour 1 »"
 function summary(
 	indicator: Indicator,
 	names: Parameters<typeof conditionText>[1],
 ) {
+	const condition = conditionText(indicator, names);
+	const group = indicator.group_name;
 	return [
 		indicator.kind === "scale"
 			? `Note de ${indicator.min_value} à ${indicator.max_value}`
@@ -49,16 +52,53 @@ function summary(
 					? "Choix multiple"
 					: KIND_LABELS[indicator.kind],
 		indicator.cadence === "daily" ? null : cadenceText(indicator),
-		conditionText(indicator, names),
+		condition,
 		windowText(indicator, shortDay),
-		indicator.group_name,
+		// A group named after the condition would say it twice
+		condition && group && condition.endsWith(group.toLowerCase())
+			? null
+			: group,
 	]
 		.filter(Boolean)
 		.join(" · ");
 }
 
-// The user's indicators: their order in the journal, a tap to edit one, and the archived ones, kept
-// for their history.
+// One line of a card, the name over what it says; the end of the line is the caller's
+function IndicatorRow(props: {
+	name: string;
+	detail: string;
+	isFirst: boolean;
+	isMuted?: boolean;
+	/** null while the order is being changed */
+	onPress: (() => void) | null;
+	children?: ViewProps["children"];
+}) {
+	return (
+		<View
+			className={cn(
+				"min-h-14 flex-row items-center gap-2",
+				!props.isFirst && "border-t border-border",
+			)}
+		>
+			<Pressable
+				className="flex-1 gap-0.5 py-3 active:opacity-70"
+				onPress={props.onPress ?? undefined}
+				disabled={props.onPress === null}
+				accessibilityRole={props.onPress ? "button" : undefined}
+				accessibilityHint={props.onPress ? "Modifie la question" : undefined}
+			>
+				<Text className={cn("text-base", props.isMuted && "text-muted")}>
+					{props.name}
+				</Text>
+				<Text className="text-sm text-muted">{props.detail}</Text>
+			</Pressable>
+			{props.children}
+		</View>
+	);
+}
+
+// What the user notes: a tap to edit a question, « Changer l’ordre » to move them, and the archived
+// ones, kept for their history.
 export default function Indicators() {
 	const router = useRouter();
 	const themeColors = useThemeColors();
@@ -66,6 +106,7 @@ export default function Indicators() {
 	const programsQuery = usePrograms();
 	const reorder = useReorderIndicators();
 	const update = useUpdateIndicator();
+	const [isOrdering, setIsOrdering] = useState(false);
 
 	const all = indicatorsQuery.data ?? [];
 	// The names a condition reads: the program days, the other indicators
@@ -98,7 +139,7 @@ export default function Indicators() {
 			onError: (error) =>
 				Alert.alert(
 					"Erreur",
-					errorMessage(error, "Impossible de déplacer l’indicateur."),
+					errorMessage(error, "Impossible de déplacer cette question."),
 				),
 		});
 	};
@@ -114,7 +155,7 @@ export default function Indicators() {
 				onError: (error) =>
 					Alert.alert(
 						"Erreur",
-						errorMessage(error, "Impossible de désarchiver l’indicateur."),
+						errorMessage(error, "Impossible de remettre cette question."),
 					),
 			},
 		);
@@ -128,19 +169,83 @@ export default function Indicators() {
 					!indicatorsQuery.data &&
 					errorMessage(
 						indicatorsQuery.error,
-						"Impossible de charger les indicateurs.",
+						"Impossible de charger tes questions.",
 					),
 				onRetry: () => indicatorsQuery.refetch(),
 			}}
 		>
+			<Stack.Screen options={{ headerTitle: "Ce que je note" }} />
 			<Button onPress={() => router.push("/indicator-edit/new")}>
-				<PlusCircle size={18} color={themeColors.accentForeground} />
-				<Button.Label>Ajouter un indicateur</Button.Label>
+				<Button.Label>Ajouter une question</Button.Label>
 			</Button>
+
+			<View className="gap-2">
+				<View className="flex-row items-center justify-between gap-3 px-1">
+					<Text className="shrink text-sm text-muted">
+						{active.length === 0
+							? "Rien à noter pour le moment."
+							: isOrdering
+								? "Dans l’ordre où le journal les demande"
+								: "Touche une question pour la modifier"}
+					</Text>
+					{active.length > 1 && (
+						<Pressable
+							onPress={() => setIsOrdering(!isOrdering)}
+							accessibilityRole="button"
+							hitSlop={12}
+							className="active:opacity-70"
+						>
+							<Text className="text-sm font-medium text-accent">
+								{isOrdering ? "Terminer" : "Changer l’ordre"}
+							</Text>
+						</Pressable>
+					)}
+				</View>
+				{active.length > 0 && (
+					<View className="rounded-card bg-surface px-4">
+						{active.map((indicator, index) => (
+							<IndicatorRow
+								key={indicator.id}
+								name={indicator.name}
+								detail={summary(indicator, names)}
+								isFirst={index === 0}
+								onPress={
+									isOrdering
+										? null
+										: () => router.push(`/indicator-edit/${indicator.id}`)
+								}
+							>
+								{isOrdering ? (
+									([-1, 1] as const).map((offset) => {
+										const isOff =
+											offset === -1 ? index === 0 : index === active.length - 1;
+										const Icon = offset === -1 ? ChevronUp : ChevronDown;
+										return (
+											<Pressable
+												key={offset}
+												disabled={isOff}
+												onPress={() => move(indicator.id, offset)}
+												accessibilityRole="button"
+												accessibilityLabel={`${offset === -1 ? "Monter" : "Descendre"} ${indicator.name}`}
+												accessibilityState={{ disabled: isOff }}
+												className="h-11 w-11 items-center justify-center rounded-lg bg-default active:opacity-70 disabled:opacity-40"
+											>
+												<Icon size={18} color={themeColors.foreground} />
+											</Pressable>
+										);
+									})
+								) : (
+									<ChevronRight size={16} color={themeColors.mutedForeground} />
+								)}
+							</IndicatorRow>
+						))}
+					</View>
+				)}
+			</View>
 
 			{templates.length > 0 && (
 				<View className="gap-2">
-					<Text className="text-sm text-muted">Partir d’un modèle</Text>
+					<Text className="px-1 text-sm text-muted">Idées à ajouter</Text>
 					<View className="flex-row flex-wrap gap-2">
 						{templates.map((template) => (
 							<Chip
@@ -159,111 +264,34 @@ export default function Indicators() {
 				</View>
 			)}
 
-			<View className="gap-3">
-				<Text className="text-lg font-semibold">Dans le journal</Text>
-				{active.length === 0 ? (
-					<View className="items-center rounded-lg bg-default/30 p-6">
-						<Text className="text-center text-muted">
-							Aucun indicateur pour le moment.
-						</Text>
-					</View>
-				) : (
-					active.map((indicator, index) => (
-						<View
-							key={indicator.id}
-							className="flex-row items-center gap-2 rounded-xl border border-border bg-surface p-3"
-						>
-							<Pressable
-								className="flex-1"
-								onPress={() => router.push(`/indicator-edit/${indicator.id}`)}
-								accessibilityRole="button"
-								accessibilityLabel={`Modifier ${indicator.name}`}
-							>
-								<Text className="text-base font-semibold">
-									{indicator.name}
-								</Text>
-								<Text className="text-sm text-muted">
-									{summary(indicator, names)}
-								</Text>
-							</Pressable>
-							<TouchableOpacity
-								disabled={index === 0}
-								onPress={() => move(indicator.id, -1)}
-								accessibilityRole="button"
-								accessibilityLabel={`Monter ${indicator.name}`}
-								className={`rounded-lg p-2 ${index === 0 ? "bg-default/30" : "bg-default/50"}`}
-							>
-								<ChevronUp
-									size={16}
-									color={
-										index === 0
-											? themeColors.mutedForeground
-											: themeColors.foreground
-									}
-								/>
-							</TouchableOpacity>
-							<TouchableOpacity
-								disabled={index === active.length - 1}
-								onPress={() => move(indicator.id, 1)}
-								accessibilityRole="button"
-								accessibilityLabel={`Descendre ${indicator.name}`}
-								className={`rounded-lg p-2 ${
-									index === active.length - 1
-										? "bg-default/30"
-										: "bg-default/50"
-								}`}
-							>
-								<ChevronDown
-									size={16}
-									color={
-										index === active.length - 1
-											? themeColors.mutedForeground
-											: themeColors.foreground
-									}
-								/>
-							</TouchableOpacity>
-							<ChevronRight size={18} color={themeColors.mutedForeground} />
-						</View>
-					))
-				)}
-			</View>
-
 			{archived.length > 0 && (
-				<View className="gap-3">
-					<View>
-						<Text className="text-lg font-semibold">Archivés</Text>
-						<Text className="text-sm text-muted">
-							Ils ne sont plus saisis ; leur historique reste dans les courbes
-							et l’export.
-						</Text>
-					</View>
-					{archived.map((indicator) => (
-						<View
-							key={indicator.id}
-							className="flex-row items-center gap-2 rounded-xl border border-border p-3"
-						>
-							<Pressable
-								className="flex-1"
+				<View className="gap-2">
+					<Text className="px-1 text-sm text-muted">
+						Archivées : plus demandées, leur historique est gardé.
+					</Text>
+					<View className="rounded-card bg-surface px-4">
+						{archived.map((indicator, index) => (
+							<IndicatorRow
+								key={indicator.id}
+								name={indicator.name}
+								detail={summary(indicator, names)}
+								isFirst={index === 0}
+								isMuted
 								onPress={() => router.push(`/indicator-edit/${indicator.id}`)}
-								accessibilityRole="button"
-								accessibilityLabel={`Modifier ${indicator.name}`}
 							>
-								<Text className="text-base text-muted">{indicator.name}</Text>
-								<Text className="text-sm text-muted">
-									{summary(indicator, names)}
-								</Text>
-							</Pressable>
-							<Button
-								size="sm"
-								variant="secondary"
-								isDisabled={update.isPending}
-								onPress={() => restore(indicator)}
-							>
-								<ArchiveRestore size={14} color={themeColors.foreground} />
-								<Button.Label>Désarchiver</Button.Label>
-							</Button>
-						</View>
-					))}
+								<Button
+									size="sm"
+									variant="secondary"
+									isDisabled={update.isPending}
+									accessibilityLabel={`Remettre ${indicator.name} dans le journal`}
+									onPress={() => restore(indicator)}
+								>
+									<Button.Icon icon={ArchiveRestore} />
+									<Button.Label>Remettre</Button.Label>
+								</Button>
+							</IndicatorRow>
+						))}
+					</View>
 				</View>
 			)}
 		</Screen>

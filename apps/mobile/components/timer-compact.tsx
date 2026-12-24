@@ -1,8 +1,9 @@
-import { Button } from "heroui-native";
+import { useState } from "react";
 import { View } from "react-native";
 
 import { ProgressRing } from "@/components/progress-ring";
 import { TimerSoundToggle } from "@/components/timer-sound-toggle";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { format } from "@/lib/timer/countdown";
 import { useEndSignal } from "@/lib/timer/end-alert";
@@ -20,8 +21,11 @@ export function TimerCompact(props: {
 	const timer = useCountdown();
 	const signal = useEndSignal(timer.phase, timer.endsAt);
 
-	const isDone = timer.phase === "done";
-	const isActive = timer.countdown !== null && !isDone;
+	// The countdown is shared by every screen: one that ended before this exercise opened is not its own
+	const [openedAt] = useState(() => Date.now());
+	const isOver = timer.phase === "done";
+	const isDone = isOver && (timer.endsAt === null || timer.endsAt >= openedAt);
+	const isActive = timer.countdown !== null && !isOver;
 	const label =
 		timer.phase === "paused"
 			? "En pause"
@@ -39,7 +43,7 @@ export function TimerCompact(props: {
 		<View
 			className={cn(
 				"mb-4 flex-row items-center gap-4 rounded-card px-4 py-4",
-				isDone ? "bg-accent-soft" : "bg-default",
+				isDone ? "bg-accent-soft" : "bg-surface",
 			)}
 		>
 			<ProgressRing
@@ -74,6 +78,7 @@ export function TimerCompact(props: {
 						</>
 					) : (
 						<Button
+							variant="secondary"
 							size="sm"
 							isDisabled={timer.isLoading}
 							onPress={() =>

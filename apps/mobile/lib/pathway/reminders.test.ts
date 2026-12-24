@@ -61,7 +61,7 @@ test("before the pathway starts, nothing is due and no reminder has a day", () =
 	assert.equal(state.status, "upcoming");
 	assert.equal(
 		reminderWhenText(state, "2026-12-15", format),
-		"Jour 1 du parcours",
+		"Jour 1 du programme",
 	);
 });
 

@@ -214,7 +214,7 @@ export function validateDraft(draft: IndicatorDraft): DraftResult {
 	});
 
 	const name = draft.name.trim();
-	if (name === "") return fail("Donne un nom à l’indicateur.", "name");
+	if (name === "") return fail("Donne-lui un nom.", "name");
 	if (name.length > NAME_MAX_LENGTH) {
 		return fail(`Le nom fait au plus ${NAME_MAX_LENGTH} caractères.`, "name");
 	}
@@ -364,14 +364,65 @@ export function activeIndicators<T extends Indicator>(indicators: T[]): T[] {
 		.sort(byPosition);
 }
 
+// A group named « … · facultatif » holds details: its name is the setting, so it needs no column
+const OPTIONAL_GROUP = /^(.+?)\s*·\s*facultatif$/i;
+
+/**
+ * Whether an indicator is a detail the user may add: its group ends with « · facultatif ». Folded in
+ * the journal, always editable, it is never missing: no counter, reminder or complete day reads it.
+ */
+export function isOptional(indicator: { group_name?: string | null }): boolean {
+	return OPTIONAL_GROUP.test(indicator.group_name?.trim() ?? "");
+}
+
+/** A group's name as the journal shows it, without « · facultatif » */
+export function groupLabel(name: string | null | undefined): string | null {
+	const trimmed = name?.trim() ?? "";
+	return trimmed.match(OPTIONAL_GROUP)?.[1] ?? (trimmed || null);
+}
+
+/** What tells an indicator's moment, all read from what the user already sets */
+type MomentShape = {
+	id: string;
+	group_name?: string | null;
+	ask_on_session_day?: boolean;
+	ask_after_program_day_id?: string | null;
+	ask_if_indicator_id?: string | null;
+};
+
+/**
+ * Whether an indicator belongs to the evening: asked because of the day's sessions, in a group named
+ * « Soir… » or « Jours de séance », or depending on one of those (`all` holds the one it depends on).
+ * The others are asked in the morning.
+ */
+export function isEvening(indicator: MomentShape, all: MomentShape[]): boolean {
+	// A chain of conditions never comes back on itself in the database; stay safe anyway
+	const seen = new Set<string>();
+	let current: MomentShape | undefined = indicator;
+	while (current && !seen.has(current.id)) {
+		if (current.ask_on_session_day || current.ask_after_program_day_id) {
+			return true;
+		}
+		const group = groupLabel(current.group_name)?.toLowerCase() ?? "";
+		if (group.startsWith("soir") || group === "jours de séance") return true;
+		seen.add(current.id);
+		const parent: string | null | undefined = current.ask_if_indicator_id;
+		current = parent ? all.find((item) => item.id === parent) : undefined;
+	}
+	return false;
+}
+
 /**
  * The indicators expected every day or every week: what "journal complete" counts. A periodic one is
- * noted when its day comes and never makes the journal incomplete (nor a reminder).
+ * noted when its day comes and never makes the journal incomplete (nor a reminder), nor does an
+ * optional one.
  */
-export function routineIndicators<T extends Pick<Indicator, "cadence">>(
-	indicators: T[],
-): T[] {
-	return indicators.filter((indicator) => indicator.cadence !== "periodic");
+export function routineIndicators<
+	T extends Pick<Indicator, "cadence"> & { group_name?: string | null },
+>(indicators: T[]): T[] {
+	return indicators.filter(
+		(indicator) => indicator.cadence !== "periodic" && !isOptional(indicator),
+	);
 }
 
 /** The columns of an indicator its condition and its period read */

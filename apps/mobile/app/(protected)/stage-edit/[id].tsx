@@ -97,6 +97,14 @@ function StageForm(props: {
 			programName: program.name,
 		})),
 	);
+	// An archived program is only listed while the stage asks for one of its days
+	const listedPrograms = props.programs.filter(
+		(program) =>
+			!program.archived_at ||
+			program.program_days.some((day) =>
+				initial.program_day_ids.includes(day.id),
+			),
+	);
 	const countable = allDays.filter((day) =>
 		stage.program_day_ids.includes(day.id),
 	);
@@ -355,7 +363,7 @@ function StageForm(props: {
 					title="À faire pendant cette étape"
 					help="Un jour lié à une étape n’apparaît dans « Aujourd’hui » que pendant cette étape."
 				/>
-				{props.programs.map((program) => (
+				{listedPrograms.map((program) => (
 					<View key={program.id} className="gap-2">
 						<Text className="text-sm font-medium text-muted">
 							{program.name}

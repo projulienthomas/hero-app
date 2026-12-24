@@ -1,5 +1,6 @@
 import { format } from "date-fns";
-import { AlignJustifyIcon, LucideLoader2 } from "lucide-react-native";
+import { Stack } from "expo-router";
+import { ChevronsUpDown } from "lucide-react-native";
 import React, { useState } from "react";
 import {
 	ActivityIndicator,
@@ -20,7 +21,7 @@ import {
 import { MovementPicker } from "@/components/movement-picker";
 import { Screen } from "@/components/screen";
 import { Sheet } from "@/components/sheet";
-import { Button } from "heroui-native";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import {
@@ -137,6 +138,7 @@ export default function Stats() {
 
 	return (
 		<>
+			<Stack.Screen options={{ headerTitle: "Exercice par exercice" }} />
 			<Screen
 				width="full"
 				state={{
@@ -165,18 +167,16 @@ export default function Stats() {
 					) : (
 						<Pressable
 							onPress={() => setIsPickerOpen(true)}
-							className="flex-row items-center w-full h-20 bg-default rounded-md justify-between p-4"
+							accessibilityRole="button"
+							accessibilityHint="Choisir un autre exercice"
+							className="min-h-14 flex-row items-center justify-between gap-3 rounded-card bg-surface p-4 active:opacity-70"
 						>
-							<Text className="text-foreground">
+							<Text className="flex-1 text-base font-semibold">
 								{selectedMovement
 									? selectedMovement.name
 									: "Sélectionne un exercice"}
 							</Text>
-							<AlignJustifyIcon
-								size={20}
-								color={themeColors.foreground}
-								strokeWidth={1.5}
-							/>
+							<ChevronsUpDown size={18} color={themeColors.mutedForeground} />
 						</Pressable>
 					)}
 				</View>
@@ -199,8 +199,7 @@ export default function Stats() {
 				{/* Loading State */}
 				{isLoading && (
 					<View className="flex-1 items-center justify-center py-20">
-						<LucideLoader2 size={32} color={themeColors.mutedForeground} />
-						<Text className="mt-4 text-sm text-muted">Chargement…</Text>
+						<ActivityIndicator size="large" />
 					</View>
 				)}
 
@@ -308,7 +307,7 @@ export default function Stats() {
 				{stats.points.length === 0 && !isLoading && !historyQuery.error && (
 					<View className=" text-center">
 						<Text className="text-muted">
-							Aucun historique disponible sur cet exercice.
+							Tu n’as pas encore fait cet exercice.
 						</Text>
 					</View>
 				)}

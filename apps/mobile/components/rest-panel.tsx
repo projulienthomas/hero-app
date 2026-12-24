@@ -1,7 +1,7 @@
-import { Button } from "heroui-native";
 import { View } from "react-native";
 
 import { TimerSoundToggle } from "@/components/timer-sound-toggle";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import {
 	formatRest,
@@ -11,15 +11,14 @@ import {
 	type RestTimer,
 } from "@/lib/session/rest";
 import { useEndSignal } from "@/lib/timer/end-alert";
-import { cn } from "@/lib/utils";
 
-// Rest between two sets. The time left is read from the stored timer on every render, so it is right
+// Rest between two sets, one line above the button of the next one: the set is already on screen, and can
+// be done before the end. The time left is read from the stored timer on every render, so it is right
 // after a background or a kill; sound and haptics fire once per phase change, in the foreground only
 // (lib/timer/end-alert.ts).
 export function RestPanel(props: {
 	timer: RestTimer;
 	now: number;
-	nextLabel: string | null;
 	onAdjust: (deltaSeconds: number) => void;
 	onSkip: () => void;
 }) {
@@ -29,64 +28,33 @@ export function RestPanel(props: {
 		phase === "resting" ? "running" : phase,
 		restEndsAt(props.timer),
 	);
+	if (phase === "done") return null;
 
 	return (
-		<View
-			className={cn(
-				"rounded-card px-4 py-5 items-center",
-				phase === "done" ? "bg-accent-soft" : "bg-default",
-			)}
-		>
-			<TimerSoundToggle
-				isMuted={signal.isMuted}
-				onToggle={signal.toggleMuted}
-				className="absolute top-3 left-3"
-			/>
-
-			<Text className="text-sm text-muted">
-				{phase === "done"
-					? "Repos terminé"
-					: phase === "ready"
-						? "Prépare-toi"
-						: "Repos"}
-			</Text>
-			<Text
-				className={cn(
-					"text-5xl font-semibold my-1",
-					phase === "done" && "text-accent",
-				)}
-				style={{ fontVariant: ["tabular-nums"] }}
-				accessibilityLiveRegion="polite"
-			>
-				{phase === "done" ? "C'est parti" : formatRest(left)}
-			</Text>
-			{props.nextLabel && (
-				<Text className="text-sm text-muted mb-3">
-					Ensuite : {props.nextLabel}
+		<View className="flex-row flex-wrap items-center justify-between gap-x-2">
+			<View className="shrink flex-row flex-wrap items-center gap-x-2">
+				<TimerSoundToggle
+					isMuted={signal.isMuted}
+					onToggle={signal.toggleMuted}
+				/>
+				<Text className="text-muted">
+					{phase === "ready" ? "Prépare-toi" : "Repos"}
 				</Text>
-			)}
-
-			{phase !== "done" && (
-				<View className="flex-row gap-2">
-					<Button
-						variant="secondary"
-						size="sm"
-						onPress={() => props.onAdjust(-15)}
-					>
-						<Button.Label>−15 s</Button.Label>
-					</Button>
-					<Button
-						variant="secondary"
-						size="sm"
-						onPress={() => props.onAdjust(15)}
-					>
-						<Button.Label>+15 s</Button.Label>
-					</Button>
-					<Button variant="ghost" size="sm" onPress={props.onSkip}>
-						<Button.Label>Passer</Button.Label>
-					</Button>
-				</View>
-			)}
+				<Text
+					className="text-2xl font-semibold"
+					style={{ fontVariant: ["tabular-nums"] }}
+				>
+					{formatRest(left)}
+				</Text>
+			</View>
+			<View className="flex-row items-center">
+				<Button variant="ghost" size="sm" onPress={() => props.onAdjust(15)}>
+					<Button.Label>+15 s</Button.Label>
+				</Button>
+				<Button variant="ghost" size="sm" onPress={props.onSkip}>
+					<Button.Label>Passer</Button.Label>
+				</Button>
+			</View>
 		</View>
 	);
 }

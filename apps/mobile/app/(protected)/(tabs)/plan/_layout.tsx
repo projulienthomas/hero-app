@@ -12,7 +12,12 @@ export default function PlanStackLayout() {
 				headerTransparent: false,
 			}}
 		>
-			<Stack.Screen name="index" options={{ title: "Mon plan" }} />
+			{/* The screen draws its own title (PlanTitle in components/plan-overview.tsx), like Aujourd’hui;
+			    this one names the back button of the screens pushed from it */}
+			<Stack.Screen
+				name="index"
+				options={{ title: "Programme", headerShown: false }}
+			/>
 		</Stack>
 	);
 }

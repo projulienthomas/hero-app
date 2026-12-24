@@ -7,7 +7,12 @@ import {
 } from "@tanstack/react-query";
 
 import { supabase } from "@/config/supabase";
-import { addDays, dateOfDayKey } from "@/lib/journal/dates";
+import { addDays, dateOfDayKey, dayKeyOf } from "@/lib/journal/dates";
+import { allDrafts } from "@/lib/session/draft-storage";
+import {
+	isEmptySession,
+	withLocalSessions,
+} from "@/lib/session/local-sessions";
 import { sessionPreview } from "@/lib/session/preview";
 
 import {
@@ -114,25 +119,69 @@ export function usePreviousSession(currentId: string) {
 	});
 }
 
+// The sessions already read up to an earlier day, with those of the phone since: enough to use the day
+// before the server answers. Only for a period that ends later than one in the cache, long enough to be
+// the same reading a day or more on.
+function earlierRange(from: string, to: string) {
+	const drafts = allDrafts();
+	const read = queryClient
+		.getQueriesData<SessionRangeItem[]>({
+			queryKey: [...queryKeys.sessions, "range"],
+		})
+		.map(([key, rows]) => ({ from: String(key[2]), to: String(key[3]), rows }))
+		.filter((range) => range.rows && range.from <= from && range.to < to)
+		.filter((range) => range.to >= from)
+		.sort((a, b) => b.to.localeCompare(a.to))[0];
+	return (
+		read?.rows &&
+		withLocalSessions(
+			read.rows.filter((row) => dayKeyOf(new Date(row.date_session)) >= from),
+			drafts,
+			from,
+			to,
+		)
+	);
+}
+
 // The sessions from a local day to another, both included: their day, program day and whether they are
 // done, for what is due today, the streaks and the day-by-day view. Bounds are the device's local
-// midnights, so a session late in the evening stays on its day.
+// midnights, so a session late in the evening stays on its day. What the phone holds and the server does
+// not have yet is laid over it, and a session opened then left without an exercise is not in it
+// (lib/session/local-sessions.ts).
 export function useSessionsRange(from: string, to: string) {
 	return useQuery({
 		queryKey: [...queryKeys.sessions, "range", from, to],
 		// Another week or month keeps the previous one on screen until it arrives
 		placeholderData: keepPreviousData,
-		queryFn: (): Promise<SessionRangeItem[]> =>
-			fetchAllPages((first, last) =>
+		// The first opening of the day, maybe without a network: what an earlier day read, at once stale
+		initialData: () => earlierRange(from, to),
+		initialDataUpdatedAt: 0,
+		queryFn: async (): Promise<SessionRangeItem[]> => {
+			const rows = await fetchAllPages((first, last) =>
 				supabase
 					.from("sessions")
-					.select("id, program_day_id, date_session, ended_at, is_done, label")
+					.select(
+						"id, program_day_id, date_session, ended_at, is_done, label, logged_exercises(count)",
+					)
 					.gte("date_session", dateOfDayKey(from).toISOString())
 					.lt("date_session", dateOfDayKey(addDays(to, 1)).toISOString())
 					.order("date_session", { ascending: true })
 					.order("id", { ascending: true })
 					.range(first, last),
-			),
+			);
+			const drafts = allDrafts();
+			return withLocalSessions(
+				rows
+					.filter((row) => !isEmptySession(row, drafts))
+					.map(({ logged_exercises, ...row }) => ({
+						...row,
+						exercise_count: logged_exercises[0]?.count ?? 0,
+					})),
+				drafts,
+				from,
+				to,
+			);
+		},
 	});
 }
 
@@ -149,9 +198,14 @@ function listedSession(id: string): SessionWithExercises | undefined {
 
 // `preview`: until the session arrives, show what a cached list knows of it (isPlaceholderData).
 // Only for a screen that reads the header alone meanwhile: the guided session must wait for the real one.
-export function useSession(id: string, options: { preview?: boolean } = {}) {
+// `isLocal`: the server does not have it yet, nothing is asked.
+export function useSession(
+	id: string,
+	options: { preview?: boolean; isLocal?: boolean } = {},
+) {
 	return useQuery({
 		queryKey: queryKeys.session(id),
+		enabled: !options.isLocal,
 		placeholderData: options.preview ? () => listedSession(id) : undefined,
 		queryFn: async (): Promise<SessionWithExercises> =>
 			unwrap(

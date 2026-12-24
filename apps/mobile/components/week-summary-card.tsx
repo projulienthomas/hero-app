@@ -1,9 +1,9 @@
 import * as Haptics from "expo-haptics";
-import { Button } from "heroui-native";
 import { Check, ChevronLeft, ChevronRight, Share2 } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, Share, View } from "react-native";
+import { Pressable, Share, View } from "react-native";
 
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { copyText } from "@/lib/clipboard";
 import { errorMessage } from "@/lib/errors";
@@ -23,7 +23,7 @@ const COPIED_MS = 2500;
 
 // « Résumé de la semaine »: seven days as plain text (lib/export/week-summary.ts), copied or shared
 // through the system's share sheet. The last 7 days by default, the weeks before with the arrows.
-// Reads the account when tapped, like the export. In the Progrès tab's « Synthèse ».
+// Reads the account when tapped, like the export. Unfolded from « Partager ma semaine » in Progrès, whose card it sits in.
 export function WeekSummaryCard() {
 	const colors = useThemeColors();
 	const exportRows = useExportRows();
@@ -79,10 +79,9 @@ export function WeekSummaryCard() {
 	const isLatest = weeksBack === 0;
 
 	return (
-		<View className="gap-3 rounded-card bg-surface p-4">
+		<View className="gap-3">
 			<Text className="text-sm text-muted">
-				Ta semaine en texte (parcours, journal, séances) à copier ou partager,
-				avec une ligne « Remarques » à compléter.
+				Ta semaine en texte, à envoyer à quelqu’un ou à garder.
 			</Text>
 			<View className="flex-row items-center justify-between">
 				<Pressable
@@ -123,23 +122,15 @@ export function WeekSummaryCard() {
 			<View className="flex-row gap-2">
 				<Button
 					className="flex-1"
-					variant={state === "copied" ? "secondary" : "primary"}
+					variant="secondary"
 					onPress={() => run("copy")}
-					isDisabled={state === "busy"}
+					isPending={state === "busy"}
 					accessibilityLabel={
 						state === "copied" ? "Résumé copié" : "Copier le résumé"
 					}
 				>
-					{state === "busy" ? (
-						<ActivityIndicator size="small" color={colors.accentForeground} />
-					) : state === "copied" ? (
-						<>
-							<Check size={16} color={colors.foreground} />
-							<Button.Label>Copié</Button.Label>
-						</>
-					) : (
-						<Button.Label>Copier</Button.Label>
-					)}
+					{state === "copied" && <Button.Icon icon={Check} />}
+					<Button.Label>{state === "copied" ? "Copié" : "Copier"}</Button.Label>
 				</Button>
 				<Button
 					className="flex-1"
@@ -148,7 +139,7 @@ export function WeekSummaryCard() {
 					isDisabled={state === "busy"}
 					accessibilityLabel="Partager le résumé"
 				>
-					<Share2 size={16} color={colors.foreground} />
+					<Button.Icon icon={Share2} />
 					<Button.Label>Partager</Button.Label>
 				</Button>
 			</View>

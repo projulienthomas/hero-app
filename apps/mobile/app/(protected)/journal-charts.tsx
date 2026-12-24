@@ -11,6 +11,7 @@ import {
 	VictoryScatter,
 } from "victory-native";
 
+import { Fold } from "@/components/fold-row";
 import { IndicatorName } from "@/components/indicator-help";
 import { Screen, ScreenLoading, ScreenMessage } from "@/components/screen";
 import { Text } from "@/components/ui/text";
@@ -71,13 +72,14 @@ function Curve(props: {
 	const values = props.points.map((point) => point.value);
 	const low = Math.min(...values);
 	const high = Math.max(...values);
-	// A scale keeps its bounds; a number gets some air around its values
+	// A scale keeps its bounds; a number gets some air around its values, without going below zero when
+	// none of them does
 	const margin =
 		high === low ? Math.max(1, Math.abs(high) * 0.1) : (high - low) * 0.15;
 	const yDomain: [number, number] =
 		props.indicator.kind === "scale"
 			? [props.indicator.min_value ?? low, props.indicator.max_value ?? high]
-			: [low - margin, high + margin];
+			: [low >= 0 ? Math.max(0, low - margin) : low - margin, high + margin];
 	// At least two days wide, so a single value still has an axis
 	const start =
 		props.from < props.today ? props.from : addDays(props.today, -1);
@@ -357,6 +359,13 @@ export default function JournalCharts() {
 				indicator.archived_at === null || withValues.has(indicator.id),
 		)
 		.sort(byPosition);
+	// What was noted in the period first; the rest is only named, folded at the end
+	const charted = indicators.filter((indicator) =>
+		withValues.has(indicator.id),
+	);
+	const without = indicators.filter(
+		(indicator) => !withValues.has(indicator.id),
+	);
 
 	const isLoading = indicatorsQuery.isLoading || entriesQuery.isLoading;
 	const failed = !indicatorsQuery.data || !entriesQuery.data;
@@ -397,19 +406,43 @@ export default function JournalCharts() {
 			) : indicators.length === 0 ? (
 				<ScreenMessage
 					className="py-16"
-					message="Aucun indicateur à afficher. Ajoute-en un depuis le journal."
+					message="Rien à afficher : choisis d’abord ce que tu veux noter, depuis le journal."
 				/>
 			) : (
-				indicators.map((indicator) => (
-					<IndicatorCard
-						key={indicator.id}
-						indicator={indicator}
-						entries={entries}
-						from={from}
-						today={today}
-						colors={themeColors}
-					/>
-				))
+				<>
+					{charted.length === 0 && (
+						<Text className="py-8 text-center text-muted">
+							Rien de noté sur cette période.
+						</Text>
+					)}
+					{charted.map((indicator) => (
+						<IndicatorCard
+							key={indicator.id}
+							indicator={indicator}
+							entries={entries}
+							from={from}
+							today={today}
+							colors={themeColors}
+						/>
+					))}
+					{without.length > 0 && (
+						<View className="rounded-card bg-surface px-4">
+							<Fold
+								title="Pas encore noté"
+								summary={`${without.length} sur cette période`}
+								isFirst
+							>
+								<View className="gap-2">
+									{without.map((indicator) => (
+										<Text key={indicator.id} className="text-base text-muted">
+											{indicator.name}
+										</Text>
+									))}
+								</View>
+							</Fold>
+						</View>
+					)}
+				</>
 			)}
 		</Screen>
 	);

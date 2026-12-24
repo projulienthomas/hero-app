@@ -1,11 +1,11 @@
 import { useRouter } from "expo-router";
-import { Button } from "heroui-native";
 import { ArchiveRestore, Pencil, Plus } from "lucide-react-native";
 import { Alert, View } from "react-native";
 
 import { Chip } from "@/components/chip";
 import { GoalRow, useAchieveGoal } from "@/components/goal-row";
 import { Screen } from "@/components/screen";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import { dayKeyOf } from "@/lib/journal/dates";
@@ -17,25 +17,13 @@ import {
 	useUpdatePlan,
 } from "@/lib/queries/plans";
 import { useProfile } from "@/lib/queries/profile";
-import { useThemeColors } from "@/lib/theme";
 
-// "2 programmes · 1 parcours et 2 pistes · 4 indicateurs"
-function contentsText(view: {
-	programs: unknown[];
-	mainPathway: unknown;
-	tracks: unknown[];
-	indicators: unknown[];
-}) {
-	const pathways = view.mainPathway
-		? view.tracks.length > 0
-			? `1 parcours et ${plural(view.tracks.length, "piste")}`
-			: "1 parcours"
-		: null;
+// "2 programmes · 4 choses à noter"
+function contentsText(view: { programs: unknown[]; indicators: unknown[] }) {
 	return [
 		view.programs.length > 0 ? plural(view.programs.length, "programme") : null,
-		pathways,
 		view.indicators.length > 0
-			? plural(view.indicators.length, "indicateur")
+			? plural(view.indicators.length, "chose à noter", "choses à noter")
 			: null,
 	]
 		.filter(Boolean)
@@ -47,7 +35,6 @@ function contentsText(view: {
 // its edit screen.
 export default function PlansScreen() {
 	const router = useRouter();
-	const colors = useThemeColors();
 	const today = dayKeyOf(new Date());
 	const profile = useProfile();
 	const data = usePlanGoals(today);
@@ -88,12 +75,10 @@ export default function PlansScreen() {
 				<View className="gap-3 rounded-card bg-surface p-4">
 					<Text className="text-lg font-semibold">Mon plan</Text>
 					<Text className="text-muted">
-						Un plan rassemble ce que tu suis en ce moment : tes programmes, tes
-						parcours, tes indicateurs, et tes objectifs à court, moyen et long
-						terme.
+						Un plan rassemble tes programmes, ce que tu notes et tes objectifs.
 					</Text>
 					<Button onPress={() => router.push("/plan-edit/new")}>
-						<Plus size={16} color={colors.accentForeground} />
+						<Button.Icon icon={Plus} />
 						<Button.Label>Créer mon plan</Button.Label>
 					</Button>
 				</View>
@@ -114,45 +99,43 @@ export default function PlansScreen() {
 							className="self-start"
 							onPress={() => router.push(`/plan-edit/${view.id}`)}
 						>
-							<Pencil size={14} color={colors.foreground} />
+							<Button.Icon icon={Pencil} />
 							<Button.Label>Modifier le plan</Button.Label>
 						</Button>
 					</View>
 
-					{data.horizons.map((group) => (
-						<View key={group.horizon} className="gap-1">
-							<View className="flex-row items-baseline justify-between px-1">
-								<Text className="text-lg font-semibold">{group.label}</Text>
-								<Text className="text-sm text-muted">{group.text}</Text>
+					{data.horizons
+						.filter((group) => group.goals.length > 0)
+						.map((group) => (
+							<View key={group.horizon} className="gap-1">
+								<View className="flex-row items-baseline justify-between px-1">
+									<Text className="text-lg font-semibold">{group.label}</Text>
+									<Text className="text-sm text-muted">{group.text}</Text>
+								</View>
+								<View className="rounded-card bg-surface px-4">
+									{group.goals.map((result) => (
+										<GoalRow
+											key={result.goal.id}
+											result={result}
+											isPending={achieveGoal.isPending}
+											onPress={() =>
+												router.push(`/goal-edit/${result.goal.id}`)
+											}
+											onAchieve={() =>
+												achieveGoal.confirm(result.goal.id, result.goal.title)
+											}
+										/>
+									))}
+								</View>
 							</View>
-							<View className="rounded-card bg-surface px-4">
-								{group.goals.map((result) => (
-									<GoalRow
-										key={result.goal.id}
-										result={result}
-										isPending={achieveGoal.isPending}
-										onPress={() => router.push(`/goal-edit/${result.goal.id}`)}
-										onAchieve={() =>
-											achieveGoal.confirm(result.goal.id, result.goal.title)
-										}
-									/>
-								))}
-								<Button
-									variant="ghost"
-									className="my-2 self-start"
-									onPress={() =>
-										router.push({
-											pathname: "/goal-edit/[id]",
-											params: { id: "new", horizon: group.horizon },
-										})
-									}
-								>
-									<Plus size={16} color={colors.foreground} />
-									<Button.Label>Ajouter un objectif</Button.Label>
-								</Button>
-							</View>
-						</View>
-					))}
+						))}
+					<Button
+						variant="secondary"
+						onPress={() => router.push("/goal-edit/new")}
+					>
+						<Button.Icon icon={Plus} />
+						<Button.Label>Ajouter un objectif</Button.Label>
+					</Button>
 				</>
 			)}
 
@@ -179,11 +162,8 @@ export default function PlansScreen() {
 			)}
 
 			{!view.synthetic && (
-				<Button
-					variant="secondary"
-					onPress={() => router.push("/plan-edit/new")}
-				>
-					<Plus size={16} color={colors.foreground} />
+				<Button variant="ghost" onPress={() => router.push("/plan-edit/new")}>
+					<Button.Icon icon={Plus} />
 					<Button.Label>Nouveau plan</Button.Label>
 				</Button>
 			)}
@@ -207,7 +187,7 @@ export default function PlansScreen() {
 									})
 								}
 							>
-								<ArchiveRestore size={14} color={colors.foreground} />
+								<Button.Icon icon={ArchiveRestore} />
 								<Button.Label>Désarchiver</Button.Label>
 							</Button>
 						</View>

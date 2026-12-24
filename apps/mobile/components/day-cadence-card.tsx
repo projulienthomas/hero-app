@@ -63,7 +63,7 @@ export function DayCadenceCard(props: {
 					setShown(saved);
 					Alert.alert(
 						"Erreur",
-						errorMessage(error, "Impossible d’enregistrer la cadence."),
+						errorMessage(error, "Impossible d’enregistrer la fréquence."),
 					);
 				},
 			},
@@ -95,15 +95,15 @@ export function DayCadenceCard(props: {
 	};
 
 	return (
-		<View className="mb-4 gap-3 rounded-xl border border-border bg-surface p-4">
+		<View className="gap-3">
 			<View className="gap-0.5">
-				<Text className="text-base font-semibold">Cadence</Text>
+				<Text className="text-base font-semibold">Fréquence</Text>
 				<Text className="text-sm text-muted">
 					{shown.cadence === "free"
-						? "Ce jour vient à son tour dans le programme."
+						? "Cette séance vient à son tour dans le programme."
 						: shown.cadence === "per_day"
-							? "Ce jour apparaît dans « Aujourd’hui » sur l’accueil."
-							: "Ce jour apparaît dans « Cette semaine » sur l’accueil."}
+							? "À faire chaque jour, tant qu’elle n’est pas faite."
+							: "À faire dans la semaine, le jour que tu veux."}
 				</Text>
 			</View>
 

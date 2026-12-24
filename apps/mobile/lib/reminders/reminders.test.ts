@@ -9,6 +9,7 @@ import {
 	parseReminderSettings,
 	planReminders,
 	planSignature,
+	remindersText,
 	sessionsMessage,
 	type ReminderSettings,
 	type ReminderState,
@@ -521,5 +522,17 @@ test("an indicator with a period is reminded only inside it", () => {
 	assert.deepEqual(
 		plan.map((reminder) => reminder.day),
 		["2026-12-09", "2026-12-10"],
+	);
+});
+
+test("the settings in one line", () => {
+	const settings = DEFAULT_REMINDER_SETTINGS;
+	assert.equal(remindersText(settings), "Aucun");
+	assert.equal(
+		remindersText({
+			sessions: { ...settings.sessions, enabled: true },
+			journal: { ...settings.journal, enabled: true },
+		}),
+		"Séances à 09:00 · journal à 20:30",
 	);
 });

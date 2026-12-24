@@ -2,8 +2,10 @@
 // ticked with its prescription and editable in one tap, saved as an ordinary session (one logged exercise
 // per ticked slot) so cadence, adherence and criteria keep counting it. No body weight, no warm-up, no
 // target. Pure, unit-tested with `npm test`.
+import { countProblem, loadProblem, parseSetNumber } from "../logged-sets.ts";
 import { defaultRange } from "../program/default-prescription.ts";
 import { doseText, type DoseSet } from "../program/dose-text.ts";
+import type { QueueStep } from "./set-queue.ts";
 
 /** What the routine reads of a slot */
 export type QuickSlot = {
@@ -52,6 +54,27 @@ export function prefilledEntry(slot: QuickSlot): QuickEntry {
 	};
 }
 
+/**
+ * The routine as the steps of a session: one per exercise, done in one go, without a rest. The key is the
+ * slot's id.
+ */
+export function quickQueue(
+	slots: Pick<QuickSlot, "id" | "movementId" | "measure">[],
+): QueueStep[] {
+	return slots.map((slot) => ({
+		key: slot.id,
+		kind: "working",
+		measure: slot.measure,
+		slotId: slot.id,
+		movementId: slot.movementId,
+		setIndex: 0,
+		side: null,
+		round: 0,
+		restAfterSeconds: 0,
+		isLastOfSlot: true,
+	}));
+}
+
 /** An entry as one line, the way a dose reads: « 2 × 5 tenues de 5 s », « 20 min » */
 export function entryText(entry: QuickEntry, measure: QuickSlot["measure"]) {
 	const text = doseText(
@@ -83,6 +106,86 @@ export function uniformEntry(input: {
 			holdSeconds: input.holdSeconds,
 			distanceM: input.distanceM,
 		})),
+	};
+}
+
+/** An entry as its form shows it: the first set's values stand for every set */
+export type EntryForm = {
+	setCount: string;
+	value: string;
+	hold: string;
+	distance: string;
+	weight: string;
+};
+
+const typed = (value: number | null | undefined) =>
+	value ? String(value).replace(".", ",") : "";
+
+export function entryForm(entry: QuickEntry): EntryForm {
+	const first = entry.sets[0];
+	return {
+		setCount: String(entry.sets.length),
+		value: first ? String(first.value) : "",
+		hold: typed(first?.holdSeconds),
+		distance: typed(first?.distanceM),
+		weight: typed(entry.weight),
+	};
+}
+
+// « 12,5 » and « 12.5 » are both read; empty is null
+const readNumber = (text: string) =>
+	text.trim() === "" ? null : parseSetNumber(text);
+const isWhole = (value: number, min: number, max: number) =>
+	Number.isInteger(value) && value >= min && value <= max;
+
+/** The entry a form says, or its first problem in French. Only the load changed: each set is kept. */
+export function readEntryForm(
+	form: EntryForm,
+	before: QuickEntry,
+	movement: { measure: QuickSlot["measure"]; noLoad: boolean },
+): { entry: QuickEntry; problem: null } | { entry: null; problem: string } {
+	const setCount = readNumber(form.setCount);
+	const value = readNumber(form.value);
+	const hold = readNumber(form.hold);
+	const distance = readNumber(form.distance);
+	const weight = movement.noLoad ? 0 : (readNumber(form.weight) ?? 0);
+	const refuse = (problem: string) => ({
+		entry: null,
+		problem: problem.replace(/^./, (c) => c.toUpperCase()),
+	});
+	if (setCount === null || !isWhole(setCount, 1, 20))
+		return refuse("Le nombre de séries est un entier de 1 à 20.");
+	if (value === null)
+		return refuse(
+			movement.measure === "duration"
+				? "Indique la durée en secondes."
+				: "Indique le nombre de reps.",
+		);
+	const countIssue = countProblem(value, movement.measure, true);
+	if (countIssue) return refuse(countIssue);
+	if (hold !== null && !isWhole(hold, 1, 3600))
+		return refuse("La tenue est un nombre entier de secondes, de 1 à 3 600.");
+	if (distance !== null && !(distance > 0))
+		return refuse("La distance est un nombre de mètres positif.");
+	const loadIssue = loadProblem(weight);
+	if (loadIssue) return refuse(loadIssue);
+	const initial = entryForm(before);
+	const setsKept =
+		form.setCount === initial.setCount &&
+		form.value === initial.value &&
+		form.hold === initial.hold &&
+		form.distance === initial.distance;
+	return {
+		entry: setsKept
+			? { ...before, weight }
+			: uniformEntry({
+					setCount,
+					value,
+					holdSeconds: hold,
+					distanceM: distance,
+					weight,
+				}),
+		problem: null,
 	};
 }
 

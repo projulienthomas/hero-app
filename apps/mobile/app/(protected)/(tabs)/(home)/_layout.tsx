@@ -12,7 +12,15 @@ export default function HomeStackLayout() {
 				headerTransparent: false,
 			}}
 		>
-			<Stack.Screen name="index" options={{ title: "Aujourd’hui" }} />
+			{/* The screen draws its own title (components/dashboard/header.tsx); this one names the back button
+			    of the screens pushed from it */}
+			<Stack.Screen
+				name="index"
+				options={{ title: "Aujourd’hui", headerShown: false }}
+			/>
+			<Stack.Screen name="short-day" options={{ title: "3 minutes" }} />
+			<Stack.Screen name="hard-day" options={{ title: "Journée difficile" }} />
+			<Stack.Screen name="details" options={{ title: "Vue détaillée" }} />
 		</Stack>
 	);
 }

@@ -128,6 +128,7 @@ export const PILL_HIDDEN_ON = [
 	"timer",
 	"logged-exercise/new",
 	"guided-session",
+	"quick-session",
 ];
 
 /**

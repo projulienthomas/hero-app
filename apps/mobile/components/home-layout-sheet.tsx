@@ -1,14 +1,13 @@
 import { Host, Switch } from "@expo/ui";
-import { Button } from "heroui-native";
 import { ChevronDown, ChevronUp } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 
 import { Sheet } from "@/components/sheet";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import {
-	editableLayout,
+	DEFAULT_LAYOUT,
 	layoutList,
-	mergeOrder,
 	moveWidget,
 	widgetOf,
 	type DashboardContext,
@@ -45,8 +44,8 @@ function MoveButton(props: {
 	);
 }
 
-// « Personnaliser l’accueil »: show or hide each widget of the home screen and move it up or down.
-// The main action and the watch rules that hold stay on top. Kept on the device, for this account.
+// « Personnaliser »: show or hide each widget of « Vue détaillée » and move it up or down. Kept on the
+// device, for this account.
 export function HomeLayoutSheet(props: {
 	isOpen: boolean;
 	onClose: () => void;
@@ -54,21 +53,15 @@ export function HomeLayoutSheet(props: {
 }) {
 	const layoutQuery = useHomeLayout();
 	const save = useSaveHomeLayout();
-	const layout = editableLayout(
-		props.ctx,
-		layoutQuery.data ?? { order: null, hidden: [] },
-	);
-	// The widgets that can be arranged now: the main action of the moment is left out, and keeps its
-	// saved place for when it is no longer the main one
+	const layout = layoutQuery.data ?? DEFAULT_LAYOUT;
 	const order = layoutList(props.ctx, layout);
-	const withSaved = (ids: WidgetId[]) => mergeOrder(layout.order, ids);
 
 	const update = (next: HomeLayout) => save.mutate(next);
 	const move = (id: WidgetId, direction: -1 | 1) =>
-		update({ ...layout, order: withSaved(moveWidget(order, id, direction)) });
+		update({ ...layout, order: moveWidget(order, id, direction) });
 	const toggle = (id: WidgetId, shown: boolean) =>
 		update({
-			order: withSaved(order),
+			order,
 			hidden: shown
 				? layout.hidden.filter((item) => item !== id)
 				: [...layout.hidden, id],
@@ -78,14 +71,13 @@ export function HomeLayoutSheet(props: {
 		<Sheet
 			isOpen={props.isOpen}
 			onClose={props.onClose}
-			title="Personnaliser l’accueil"
+			title="Personnaliser la vue détaillée"
 			snapPoints={["85%"]}
 		>
 			<View className="gap-4">
 				<Text className="text-sm text-muted">
-					Ce que tu as à faire maintenant et les points de vigilance restent
-					toujours en haut. Le reste s’affiche dans cet ordre, quand il y a
-					quelque chose à montrer.
+					Les blocs s’affichent dans cet ordre, quand il y a quelque chose à
+					montrer.
 				</Text>
 				<View className="rounded-card bg-surface px-4">
 					{order.map((id, index) => {
@@ -137,9 +129,9 @@ export function HomeLayoutSheet(props: {
 				<Button
 					variant="secondary"
 					onPress={() => save.mutate(null)}
-					isDisabled={layoutQuery.data?.order === null}
+					isDisabled={layout.order === null && layout.hidden.length === 0}
 				>
-					<Button.Label>Revenir à l’accueil par défaut</Button.Label>
+					<Button.Label>Revenir à l’ordre par défaut</Button.Label>
 				</Button>
 			</View>
 		</Sheet>

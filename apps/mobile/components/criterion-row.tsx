@@ -1,4 +1,3 @@
-import { Button } from "heroui-native";
 import {
 	Check,
 	CircleDashed,
@@ -10,6 +9,7 @@ import {
 import { View } from "react-native";
 
 import { ProgressRing } from "@/components/progress-ring";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { isDone, type CriterionResult } from "@/lib/pathway/criteria";
 import { useThemeColors } from "@/lib/theme";
@@ -169,7 +169,7 @@ export function CriterionRow(props: {
 								onPress={props.onConfirm}
 								isDisabled={props.isPending}
 							>
-								<Check size={14} color={colors.foreground} />
+								<Button.Icon icon={Check} />
 								<Button.Label>Confirmer</Button.Label>
 							</Button>
 						) : result.status === "confirmed" && props.onCancelConfirm ? (

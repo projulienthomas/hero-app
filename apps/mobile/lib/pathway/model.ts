@@ -157,6 +157,8 @@ export type CadenceProgram = {
 	name: string;
 	/** Set when the program is archived: its days are no longer expected (missing: not archived) */
 	archived_at?: string | null;
+	/** The plan the program is in, with its pathways (ADR-0011); null or missing: in no plan */
+	plan_id?: string | null;
 	program_days: {
 		id: string;
 		name: string;
@@ -187,12 +189,30 @@ export type StageDay = { stage_id: string; program_day_id: string };
  * The program days expected now, in the programs' and the days' order. The days of an archived
  * program are never expected. A day linked to no stage is always expected. A day linked to stages is
  * expected only while one of them is current, from the day it was entered; otherwise it is left out.
+ *
+ * A day with a cadence linked to no stage waits too when its program shares a plan with pathways and
+ * none of them has started: importing a plan must make nothing due. Once one starts, the day is
+ * expected from that start. A program in no plan, or in a plan without a pathway, never waits.
  */
 export function activeDays(
 	programs: CadenceProgram[],
 	stageDays: StageDay[] = [],
-	states: Pick<PathwayState, "status" | "stageId" | "enteredOn">[] = [],
+	states: (Pick<PathwayState, "status" | "stageId" | "enteredOn"> & {
+		startedOn?: DayKey | null;
+		planId?: string | null;
+	})[] = [],
 ): ActiveDay[] {
+	// The first start of each plan's pathways; null while none has started
+	const planStart = new Map<string, DayKey | null>();
+	for (const state of states) {
+		if (!state.planId) continue;
+		const known = planStart.get(state.planId) ?? null;
+		const day = state.startedOn ?? null;
+		planStart.set(
+			state.planId,
+			known !== null && (day === null || known < day) ? known : day,
+		);
+	}
 	const enteredOn = new Map<string, DayKey>();
 	for (const state of states) {
 		if (state.status === "active" && state.stageId && state.enteredOn) {
@@ -224,6 +244,11 @@ export function activeDays(
 				}
 				// A program list kept on the device by an earlier build has no cadence: free until refetched
 				const cadence = day.cadence ?? "free";
+				if (!stages && cadence !== "free" && program.plan_id) {
+					const start = planStart.get(program.plan_id);
+					if (start === null) return [];
+					activeSince = start ?? null;
+				}
 				return [
 					{
 						id: day.id,

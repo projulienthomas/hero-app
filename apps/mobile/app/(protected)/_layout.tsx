@@ -47,6 +47,12 @@ export default function ProtectedLayout() {
 					options={{ headerShown: false, title: "Retour" }}
 				/>
 				<Stack.Screen name="settings" options={{ headerTitle: "Réglages" }} />
+				<Stack.Screen name="journal" options={{ headerTitle: "Journal" }} />
+				<Stack.Screen
+					name="journal-all"
+					options={{ headerTitle: "Tout le journal" }}
+				/>
+				<Stack.Screen name="progress" options={{ headerTitle: "Progrès" }} />
 				<Stack.Screen name="session/[id]" options={{ headerTitle: "Séance" }} />
 				{/* A logged exercise is consulted (push); « Modifier » opens the same screen again with
 				    `edit=1`, as a modal */}
@@ -122,16 +128,6 @@ export default function ProtectedLayout() {
 				<Stack.Screen
 					name="place-edit/[id]"
 					options={{ ...EDIT_MODAL, headerTitle: "Lieu" }}
-				/>
-				{/* « Où es-tu ? » before a session: choosing is a sheet */}
-				<Stack.Screen
-					name="session-place"
-					options={{
-						presentation: "formSheet",
-						headerShown: false,
-						sheetAllowedDetents: [0.6, 1],
-						sheetGrabberVisible: true,
-					}}
 				/>
 				<Stack.Screen name="pathways" options={{ headerTitle: "Parcours" }} />
 				<Stack.Screen

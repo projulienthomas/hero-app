@@ -17,6 +17,7 @@ import {
 } from "./milestones.ts";
 import {
 	celebration,
+	movementsImproved,
 	newRecords,
 	personalRecords,
 	recentRecords,
@@ -125,6 +126,36 @@ test("a routine every day and the journal: a complete day, and complete days in 
 		"Journée complète",
 		"4 journées complètes d’affilée",
 	]);
+});
+
+test("an optional question is never expected, answered or not", () => {
+	const optional: RegularityIndicator = {
+		...daily,
+		id: "b",
+		group_name: "Matin · facultatif",
+	};
+	const entries = [16, 17].map((day) => entry("a", key(day)));
+	const without = compute({
+		days: [],
+		sessions: [],
+		indicators: [daily],
+		entries,
+	});
+	const unanswered = compute({
+		days: [],
+		sessions: [],
+		indicators: [daily, optional],
+		entries,
+	});
+	const answered = compute({
+		days: [],
+		sessions: [],
+		indicators: [daily, optional],
+		entries: [...entries, entry("b", key(17))],
+	});
+	assert.deepEqual(unanswered, without);
+	assert.deepEqual(answered, without);
+	assert.equal(without.today?.expected, 1);
 });
 
 test("today not complete yet: no miss, the streak runs up to yesterday", () => {
@@ -411,6 +442,18 @@ test("records by measure: load, best set, reps without a load, hold, duration, d
 		recentRecords(personalRecords(rows), key(13), 2).map((r) => r.movementName),
 		["Exercice D", "Exercice D", "Exercice E", "Exercice F"],
 	);
+});
+
+test("counts the movements done better than ever before in the last days", () => {
+	const rows = [
+		exercise("s1", 2, [set({ reps: 5, hold_seconds: 40 })]),
+		// Two records of one movement count once
+		exercise("s2", 12, [set({ reps: 8, hold_seconds: 45 })]),
+	];
+	assert.equal(movementsImproved(rows, key(13), 7), 1);
+	// Nothing before those days to compare with
+	assert.equal(movementsImproved(rows, key(13), 30), 0);
+	assert.equal(movementsImproved(rows, key(25), 7), 0);
 });
 
 test("a new record beats every earlier session; a first time or a tie sets none", () => {

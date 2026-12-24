@@ -1,4 +1,3 @@
-import { Platform } from "react-native";
 import { DarkTheme, DefaultTheme, type Theme } from "expo-router";
 import { useCSSVariable } from "uniwind";
 
@@ -14,9 +13,16 @@ const TOKENS = {
 	primary: "--color-foreground",
 	primaryForeground: "--color-background",
 	input: "--color-field",
-	brand: "--color-accent",
+	/** The accent to draw or write with: icons, lines, links */
+	brand: "--color-accent-text",
+	/** The accent to fill with, under accentForeground */
+	accent: "--color-accent",
 	accentForeground: "--color-accent-foreground",
-	destructive: "--color-danger",
+	/** The danger color to draw or write with */
+	destructive: "--color-danger-text",
+	/** The danger color to fill with, under dangerForeground */
+	danger: "--color-danger",
+	dangerForeground: "--color-danger-foreground",
 	success: "--color-success",
 	warning: "--color-warning",
 	successText: "--color-success-text",
@@ -76,17 +82,15 @@ export function useNavigationTheme(): Theme {
 			card: palette.background,
 			text: palette.foreground,
 			border: palette.border,
-			notification: palette.destructive,
+			notification: palette.danger,
 		},
 	};
 }
 
 /**
- * Background for an @expo/ui BottomSheet. iOS draws its own sheet material (glass), so the content
- * stays transparent on top of it; Android's sheet takes the overlay color.
+ * Background for an @expo/ui BottomSheet: the overlay color, so a sheet belongs to the theme. Left to
+ * iOS, its material is a neutral gray in the dark theme, next to tinted cards and controls.
  */
 export function sheetBackgroundStyle(colors: ThemeColors) {
-	return Platform.OS === "ios"
-		? undefined
-		: { backgroundColor: colors.popover };
+	return { backgroundColor: colors.popover };
 }

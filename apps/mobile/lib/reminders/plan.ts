@@ -32,6 +32,17 @@ export const DEFAULT_REMINDER_SETTINGS: ReminderSettings = {
 	journal: { enabled: false, hour: 20, minute: 30 },
 };
 
+/** The settings in one line, for the row that opens them: « Séances à 09:00 · journal à 20:30 » */
+export function remindersText(settings: ReminderSettings): string {
+	const on = [
+		settings.sessions.enabled && `séances à ${timeText(settings.sessions)}`,
+		settings.journal.enabled && `journal à ${timeText(settings.journal)}`,
+	].filter((text) => text !== false);
+	if (on.length === 0) return "Aucun";
+	const text = on.join(" · ");
+	return text[0].toLocaleUpperCase("fr") + text.slice(1);
+}
+
 /** Days planned ahead: without opening the app for a week, the reminders stop on their own */
 export const PLANNED_DAYS = 7;
 /** iOS keeps 64 pending local notifications per app: stay well under, the rest timer needs one */

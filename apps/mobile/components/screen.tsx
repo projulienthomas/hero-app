@@ -1,9 +1,8 @@
 import { useNavigation, useScrollToTop } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { Button } from "heroui-native";
+import { Skeleton } from "heroui-native";
 import { useRef, useState } from "react";
 import {
-	ActivityIndicator,
 	KeyboardAvoidingView,
 	Platform,
 	ScrollView,
@@ -17,6 +16,7 @@ import { useSafeAreaInsets, type Edge } from "react-native-safe-area-context";
 
 import type { FormScroll } from "@/components/form-screen";
 import { useTimerPillRoom } from "@/components/timer-pill";
+import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 
@@ -41,16 +41,24 @@ type MessageAction = { label: string; onPress: () => void };
 // The React types React Native is built with
 type Node = ViewProps["children"];
 
-/** A loading indicator, centred in what is left of the screen */
+/**
+ * What a screen shows while it loads: the shape of its first cards rather than a spinner, so opening a
+ * screen feels immediate. HeroUI's pulse stops with « Réduire les animations ».
+ */
 export function ScreenLoading(props: { className?: string }) {
 	return (
 		<View
-			className={cn(
-				"flex-1 items-center justify-center bg-background p-6",
-				props.className,
-			)}
+			className={cn("flex-1 bg-background p-5", props.className)}
+			accessible
+			accessibilityRole="progressbar"
+			accessibilityLabel="Chargement"
 		>
-			<ActivityIndicator size="large" />
+			<View className={cn(SCREEN_CONTENT, "gap-4")}>
+				<Skeleton variant="pulse" className="h-5 w-2/5 rounded-lg bg-default" />
+				<Skeleton variant="pulse" className="h-36 rounded-card bg-surface" />
+				<Skeleton variant="pulse" className="h-24 rounded-card bg-surface" />
+				<Skeleton variant="pulse" className="h-24 rounded-card bg-surface" />
+			</View>
 		</View>
 	);
 }
@@ -86,7 +94,7 @@ export function ScreenMessage(props: {
 }
 
 /**
- * What a screen shows instead of its content, in this order: a loading indicator, the message of a
+ * What a screen shows instead of its content, in this order: the shape of a loading screen, the message of a
  * failed load (with « Réessayer » when onRetry is given), the message of an empty screen.
  */
 export type ScreenState = {
@@ -171,6 +179,7 @@ export function Screen(props: {
 	contentContainerClassName?: string;
 	/** Fixed above the scrolling part, full width (a day navigation bar) */
 	header?: Node;
+	backdrop?: Node;
 	/** Fixed after the scrolling part, inside the keyboard area (a button laid over the content) */
 	footer?: Node;
 	/**
@@ -277,7 +286,12 @@ export function Screen(props: {
 	);
 
 	if (!keyboard) {
-		return <View className={cn("flex-1", background)}>{content}</View>;
+		return (
+			<View className={cn("flex-1", background)}>
+				{props.backdrop}
+				{content}
+			</View>
+		);
 	}
 	return (
 		<View
@@ -287,6 +301,7 @@ export function Screen(props: {
 				keyboardAreaRef.current?.measureInWindow((_x, y) => setWindowTop(y))
 			}
 		>
+			{props.backdrop}
 			<KeyboardAvoidingView
 				className="flex-1"
 				behavior={Platform.OS === "ios" ? "padding" : undefined}

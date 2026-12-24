@@ -1,10 +1,15 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	queryOptions,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 
 import { supabase } from "@/config/supabase";
 import type { Cues } from "@/lib/program/cues";
 import type { Tolerance } from "@/lib/session/tolerance";
 
-import { queryKeys, unwrap, unwrapMaybe } from "./client";
+import { queryClient, queryKeys, unwrap, unwrapMaybe } from "./client";
 import { useProfile } from "./profile";
 import {
 	ruleForSaveSlot,
@@ -46,10 +51,9 @@ function sortProgram(program: Program): Program {
 
 // One of the user's programs, its days in order, each day's slots with their movement, alternatives
 // and set prescriptions. A session reads its own program this way, whichever one is active.
-export function useProgram(programId: string | null) {
-	const query = useQuery({
+const programQuery = (programId: string | null) =>
+	queryOptions({
 		queryKey: queryKeys.program(programId ?? "none"),
-		enabled: Boolean(programId),
 		// Programs only change through the mutations below, which invalidate them: no background
 		// refetch that could reset a draft being edited
 		staleTime: Infinity,
@@ -64,7 +68,18 @@ export function useProgram(programId: string | null) {
 			return program ? sortProgram(program) : null;
 		},
 	});
+
+export function useProgram(programId: string | null) {
+	const query = useQuery({
+		...programQuery(programId),
+		enabled: Boolean(programId),
+	});
 	return { ...query, data: programId ? query.data : null };
+}
+
+/** Reads a program ahead, so that opening one of its days waits for nothing, even without a network */
+export function prefetchProgram(programId: string) {
+	return queryClient.prefetchQuery(programQuery(programId));
 }
 
 // The program the user trains with: the one whose next day is suggested first
