@@ -41,6 +41,8 @@ function summary(
 	indicator: Indicator,
 	names: Parameters<typeof conditionText>[1],
 ) {
+	const condition = conditionText(indicator, names);
+	const group = indicator.group_name;
 	return [
 		indicator.kind === "scale"
 			? `Note de ${indicator.min_value} à ${indicator.max_value}`
@@ -50,9 +52,12 @@ function summary(
 					? "Choix multiple"
 					: KIND_LABELS[indicator.kind],
 		indicator.cadence === "daily" ? null : cadenceText(indicator),
-		conditionText(indicator, names),
+		condition,
 		windowText(indicator, shortDay),
-		indicator.group_name,
+		// A group named after the condition would say it twice
+		condition && group && condition.endsWith(group.toLowerCase())
+			? null
+			: group,
 	]
 		.filter(Boolean)
 		.join(" · ");

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { View } from "react-native";
 
 import { ProgressRing } from "@/components/progress-ring";
@@ -20,8 +21,11 @@ export function TimerCompact(props: {
 	const timer = useCountdown();
 	const signal = useEndSignal(timer.phase, timer.endsAt);
 
-	const isDone = timer.phase === "done";
-	const isActive = timer.countdown !== null && !isDone;
+	// The countdown is shared by every screen: one that ended before this exercise opened is not its own
+	const [openedAt] = useState(() => Date.now());
+	const isOver = timer.phase === "done";
+	const isDone = isOver && (timer.endsAt === null || timer.endsAt >= openedAt);
+	const isActive = timer.countdown !== null && !isOver;
 	const label =
 		timer.phase === "paused"
 			? "En pause"

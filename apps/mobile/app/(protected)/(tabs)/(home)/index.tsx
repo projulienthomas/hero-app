@@ -128,6 +128,9 @@ export default function Home() {
 		days: home.doableDays,
 		items: home.items,
 		activeProgramId: activeProgram?.id ?? null,
+		hasCadence: activeProgram?.program_days.some(
+			(day) => (day.cadence ?? "free") !== "free",
+		),
 		sessions: home.sessions,
 		journal: home.journal,
 		isNotStarted,

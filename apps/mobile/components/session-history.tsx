@@ -21,6 +21,7 @@ import { Text } from "@/components/ui/text";
 import { errorMessage } from "@/lib/errors";
 import { dayKeyOf } from "@/lib/journal/dates";
 import { splitHistory, unfinishedText } from "@/lib/session/history";
+import { AS_PLANNED_NOTE } from "@/lib/session/routine-done";
 import { useSessionsPages } from "@/lib/queries/sessions";
 import type { SessionListItem } from "@/lib/queries/types";
 import { useThemeColors } from "@/lib/theme";
@@ -59,17 +60,21 @@ function SessionRow(props: {
 	const themeColors = useThemeColors();
 	const date = new Date(props.session.date_session);
 	const count = props.session.logged_exercises[0]?.count ?? 0;
-	const hasNote = Boolean(props.session.comment?.trim());
+	const comment = props.session.comment?.trim() ?? "";
+	// Noted in one tap, without a set: "0 exercice · note" would read as nothing done
+	const isAsPlanned = count === 0 && comment === AS_PLANNED_NOTE;
+	const hasNote = comment !== "" && !isAsPlanned;
+	const content = isAsPlanned
+		? AS_PLANNED_NOTE.toLocaleLowerCase("fr")
+		: exerciseCount(count);
 	const unfinished = unfinishedText(props.session, props.today);
-	const details = [
-		shortDate(date),
-		exerciseCount(count),
-		...(hasNote ? ["note"] : []),
-	].join(" · ");
+	const details = [shortDate(date), content, ...(hasNote ? ["note"] : [])].join(
+		" · ",
+	);
 	const spoken = [
 		props.session.label ?? "Séance libre",
 		longDate(date),
-		exerciseCount(count),
+		content,
 		...(hasNote ? ["avec une note"] : []),
 		...(unfinished ? [unfinished.toLocaleLowerCase("fr")] : []),
 	].join(", ");
@@ -169,6 +174,8 @@ export function SessionHistory(props: { onNewSession: () => void }) {
 				keyExtractor={(item) => item.id}
 				// Two lines of text and the badge, with their padding
 				estimatedItemSize={80}
+				// On by default, whatever its documentation says: a session just added stayed hidden above the first row
+				maintainVisibleContentPosition={false}
 				contentInsetAdjustmentBehavior="automatic"
 				// The last session stays above the timer's pill
 				contentContainerStyle={{ paddingBottom: pillRoom + 16 }}

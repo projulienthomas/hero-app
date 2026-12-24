@@ -101,7 +101,8 @@ function heroText(task: HomeTask, context: TaskContext): HeroText {
 	const program = context.shared.has(day.name) ? day.program : null;
 	const base = {
 		eyebrow: "Maintenant",
-		title: day.name,
+		// "Routine bureau · phase 1": the number never stands alone on the last line
+		title: day.name.replace(/ (\d+)$/, "\u00a0$1"),
 		time: minutes !== null ? aboutText(minutes) : null,
 		action: "Commencer",
 		pattern: "lines",

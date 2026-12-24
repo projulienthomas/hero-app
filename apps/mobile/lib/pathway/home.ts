@@ -157,6 +157,11 @@ export function homeDay(input: {
 	/** dueToday of those days */
 	items: DueItem[];
 	activeProgramId: string | null;
+	/**
+	 * The active program has days with a cadence, even waiting for their stage: its days without one are
+	 * then extras (a short version, a hard day), never the rotation
+	 */
+	hasCadence?: boolean;
 	sessions: HomeSession[];
 	/** Its parts, those without a question left out or not */
 	journal: JournalProgress[];
@@ -182,6 +187,7 @@ export function homeDay(input: {
 	// with a cadence, a day without one is only a possibility.
 	const expectsNext =
 		input.items.length === 0 &&
+		!input.hasCadence &&
 		!doneSessions.some((session) =>
 			free.some((day) => day.id === session.program_day_id),
 		);
@@ -341,7 +347,11 @@ export function shortDays(input: {
 		),
 		...fits.filter((day) =>
 			input.items.some(
-				(item) => item.dayId === day.id && item.status === "due",
+				(item) =>
+					item.dayId === day.id &&
+					item.status === "due" &&
+					// Done today, a day expected a few times a week waits for another day
+					(item.cadence === "per_day" || !input.doneToday.has(day.id)),
 			),
 		),
 	];

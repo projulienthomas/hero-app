@@ -257,6 +257,21 @@ test("a rotation alone proposes its next day, once a day", () => {
 	assert.deepEqual(ids(mixed.others), ["r1"]);
 });
 
+test("beside days that wait for their stage, a day without a cadence is not the next one", () => {
+	const result = homeDay({
+		now: local(2026, 6, 10, 20),
+		days: rotation,
+		items: [],
+		activeProgramId: rotation[0].programId,
+		hasCadence: true,
+		sessions: [],
+		journal: [],
+	});
+	assert.equal(result.now, null);
+	assert.deepEqual(ids(result.later), []);
+	assert.deepEqual(ids(result.others), ["r1"]);
+});
+
 test("a session under way today comes first, and is not offered twice", () => {
 	const now = local(2026, 6, 10, 10);
 	const open = row("d2", local(2026, 6, 10, 9, 40), { done: false });
@@ -374,6 +389,17 @@ test("three minutes: the user's short days first, then what is due and fits", ()
 		),
 		[],
 	);
+	// A day expected a few times a week is not proposed twice the same day
+	const weekly = day({ id: "w1", cadence: "per_week", count: 5 });
+	const ofWeek = (rows: SessionRow[], doneToday: string[]) =>
+		shortDays({
+			days: [weekly],
+			items: dueToday([weekly], sessionFacts(rows), now),
+			doneToday: new Set(doneToday),
+			minutesOf: () => 2,
+		}).length;
+	assert.equal(ofWeek([], []), 1);
+	assert.equal(ofWeek([row("w1", local(2026, 6, 10, 8))], ["w1"]), 0);
 });
 
 test("three days without a trace are asked about, never two, nor without something daily", () => {

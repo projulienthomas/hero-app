@@ -58,13 +58,13 @@ function ProgramDayChoices(props: {
 							isNext ? "Séance suivante du programme" : undefined
 						}
 						className={cn(
-							"flex-row items-center justify-between rounded-md border bg-surface px-4 py-3 active:opacity-70",
+							"flex-row items-center justify-between gap-3 rounded-md border bg-surface px-4 py-3 active:opacity-70",
 							isNext ? "border-accent" : "border-border",
 						)}
 					>
 						<View className="flex-1 gap-0.5">
-							<View className="flex-row items-center gap-2">
-								<Text className="text-lg font-medium text-foreground">
+							<View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+								<Text className="shrink text-lg font-medium text-foreground">
 									{day.name}
 								</Text>
 								{isNext && (
